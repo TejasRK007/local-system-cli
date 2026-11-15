@@ -148,9 +148,17 @@ export default {
       });
     }
 
-    if (pathname === '/ui/assets/icon-192.svg' || pathname === '/ui/assets/icon-192.png') {
+    if (
+      pathname === '/ui/assets/icon-192.svg' ||
+      pathname === '/ui/assets/icon-192.png' ||
+      pathname === '/favicon.ico' ||
+      pathname === '/favicon.svg'
+    ) {
       return new Response(getAppIconSvg(192), {
-        headers: { 'Content-Type': 'image/svg+xml; charset=utf-8' }
+        headers: {
+          'Content-Type': 'image/svg+xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=86400'
+        }
       });
     }
 
@@ -656,6 +664,13 @@ export default {
 
       if (!sId || !sName) {
         return jsonResponse({ success: false, error: 'Both Student ID (USN) and Full Name are required.' }, 400);
+      }
+
+      if (!body.is_standalone) {
+        return jsonResponse({
+          success: false,
+          error: 'Attendance must be submitted through the installed official Attendance App.'
+        }, 403);
       }
 
       if (!token) {

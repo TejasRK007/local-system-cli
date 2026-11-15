@@ -19,6 +19,8 @@ export function getLecturerHtml() {
   <title>Lecturer Live Attendance Console</title>
 
   <link rel="icon" type="image/svg+xml" href="/ui/assets/icon-192.svg">
+  <link rel="shortcut icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/ui/assets/icon-192.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -75,12 +77,12 @@ export function getLecturerHtml() {
     .brand-icon {
       width: 36px;
       height: 36px;
-      background: #eff6ff;
-      border-radius: 10px;
       display: flex;
       align-items: center;
       justify-content: center;
-      color: var(--brand-blue);
+      border-radius: 10px;
+      overflow: hidden;
+      flex-shrink: 0;
     }
 
     .brand-title {
@@ -454,6 +456,52 @@ export function getLecturerHtml() {
 
     .pill-btn-danger:hover {
       background: #b91c1c;
+    }
+
+    /* Start & Stop Attendance Buttons */
+    .btn-session-main {
+      width: 100%;
+      height: 48px;
+      padding: 0 20px;
+      background: #0f172a;
+      color: #ffffff;
+      border: 1px solid #0f172a;
+      border-radius: 12px;
+      font-family: var(--font-heading);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: all 0.2s ease;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.15);
+      outline: none;
+    }
+
+    .btn-session-main:hover {
+      background: #1e293b;
+      border-color: #1e293b;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
+    }
+
+    .btn-session-main:active {
+      transform: translateY(0);
+    }
+
+    .btn-session-main.btn-stop-session, .btn-session-main.active {
+      background: #dc2626;
+      border-color: #dc2626;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25);
+    }
+
+    .btn-session-main.btn-stop-session:hover, .btn-session-main.active:hover {
+      background: #b91c1c;
+      border-color: #b91c1c;
+      box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35);
     }
 
     /* Two-column layout */
@@ -1044,10 +1092,11 @@ export function getLecturerHtml() {
   <nav class="top-nav">
     <div class="brand-wrap">
       <div class="brand-icon">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
-          <path d="M2 17l10 5 10-5"></path>
-          <path d="M2 12l10 5 10-5"></path>
+        <svg width="36" height="36" viewBox="0 0 100 100">
+          <rect width="100" height="100" rx="22" fill="#2563eb" />
+          <circle cx="50" cy="50" r="36" fill="#1d4ed8" />
+          <path d="M30 52 L43 65 L70 38" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="50" cy="22" r="4" fill="#60a5fa" />
         </svg>
       </div>
       <div>
@@ -1189,23 +1238,22 @@ export function getLecturerHtml() {
 
           <!-- Start Session Button placed below class & rotation -->
           <div style="margin-top: 16px;">
-            <button class="btn-session-main" id="btn-session-toggle">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"></circle>
-                <polygon points="10 8 16 12 10 16 10 8"></polygon>
+            <button type="button" class="btn-session-main" id="btn-session-toggle">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M8 5v14l11-7z"/>
               </svg>
               <span id="btn-session-label">Start Attendance Session</span>
             </button>
           </div>
         </div>
 
-        <!-- End Session Button (shown when active) -->
+        <!-- Stop Session Button (shown when active) -->
         <div id="active-session-actions" style="display: none; margin-bottom: 14px;">
-          <button class="btn-session-main active" id="btn-session-end">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="6" y="6" width="12" height="12"></rect>
+          <button type="button" class="btn-session-main btn-stop-session" id="btn-session-end">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 6h12v12H6z"/>
             </svg>
-            <span>End Attendance Session</span>
+            <span>Stop Attendance Session</span>
           </button>
         </div>
 

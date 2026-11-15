@@ -431,12 +431,6 @@ export function getStudentHtml() {
           <strong>iPhone (Safari):</strong> Tap the <strong>Share</strong> button (⎋) at the bottom &rarr; Scroll down and tap <strong>"Add to Home Screen"</strong> (⊞).
         </div>
       </div>
-
-      <div style="margin-top: 14px;">
-        <button type="button" id="btn-web-override" style="background: none; border: none; font-size: 11px; color: #94a3b8; text-decoration: underline; cursor: pointer;">
-          Testing / Desktop Browser Override
-        </button>
-      </div>
     </div>
 
     <!-- Student Profile Form Card -->
@@ -835,6 +829,10 @@ export function getStudentHtml() {
     }
 
     async function submitAttendance(sessionId, token, profile) {
+      if (!isPwaStandalone()) {
+        showError('App Installation Required', 'Attendance check-in is strictly protected. Please install and open the official Attendance App to submit attendance.');
+        return;
+      }
       stopCamera();
       showInfo('Verifying Attendance...', 'Validating dynamic rotating token with server...');
 
@@ -849,7 +847,8 @@ export function getStudentHtml() {
             student_id: profile.id,
             student_name: profile.name,
             device_info: navigator.userAgent.substring(0, 100),
-            device_id: deviceId
+            device_id: deviceId,
+            is_standalone: true
           })
         });
 
@@ -904,7 +903,6 @@ export function getStudentHtml() {
     const profileCard = document.getElementById('profile-card');
     const scannerCard = document.getElementById('scanner-card');
     const btnPwaInstall = document.getElementById('btn-pwa-install');
-    const btnWebOverride = document.getElementById('btn-web-override');
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -925,15 +923,7 @@ export function getStudentHtml() {
       });
     }
 
-    if (btnWebOverride) {
-      btnWebOverride.addEventListener('click', () => {
-        sessionStorage.setItem('attendance_pwa_override', 'true');
-        activateAppViews();
-      });
-    }
-
     function isPwaStandalone() {
-      if (sessionStorage.getItem('attendance_pwa_override') === 'true') return true;
       const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
                            window.navigator.standalone === true ||
                            document.referrer.includes('android-app://');
