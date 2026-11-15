@@ -962,7 +962,7 @@ export function getLecturerHtml() {
 
       <div class="header-actions">
         <!-- In-Website Matrix Sheet Button -->
-        <button class="pill-btn pill-btn-primary" id="btn-view-matrix-sheet" title="Open interactive attendance sheet matrix within the website">
+        <button class="pill-btn pill-btn-primary" id="btn-view-matrix-sheet" title="Open interactive attendance sheet matrix to view different classes">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
             <line x1="3" y1="9" x2="21" y2="9"></line>
@@ -970,7 +970,7 @@ export function getLecturerHtml() {
             <line x1="9" y1="3" x2="9" y2="21"></line>
             <line x1="15" y1="3" x2="15" y2="21"></line>
           </svg>
-          <span>View Attendance Sheet</span>
+          <span>View Class Attendance</span>
         </button>
 
         <button class="pill-btn pill-btn-outline" id="btn-export-session" disabled title="Export current session attendance as CSV">
@@ -1231,13 +1231,13 @@ export function getLecturerHtml() {
     <div class="modal-box large">
       <div class="modal-header">
         <div>
-          <h3 class="modal-title" id="matrix-modal-title">Subject Attendance Sheet</h3>
+          <h3 class="modal-title" id="matrix-modal-title">Class Attendance Records</h3>
           <p style="font-size: 12.5px; color: #64748b; margin-top: 2px;" id="matrix-modal-subtitle">
-            Interactive semester matrix &bull; Click any P/A pill to toggle attendance
+            Switch between classes below &bull; Click any P/A pill to toggle attendance
           </p>
         </div>
         <div style="display: flex; gap: 8px; align-items: center;">
-          <button class="pill-btn pill-btn-outline" id="btn-matrix-download-csv">
+          <button class="pill-btn pill-btn-outline" id="btn-matrix-download-csv" title="Download CSV for this class">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="7 10 12 15 17 10"></polyline>
@@ -1249,9 +1249,23 @@ export function getLecturerHtml() {
         </div>
       </div>
 
+      <!-- Class Picker Bar: Allows viewing attendance across different classes! -->
+      <div style="background: #f8fafc; border: 1px solid var(--border-subtle); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+        <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 280px;">
+          <label style="font-size: 13px; font-weight: 700; color: #334155; white-space: nowrap;" for="matrix-class-picker">Select Class to View:</label>
+          <select class="form-input" id="matrix-class-picker" style="height: 38px; font-weight: 600; background: #ffffff;">
+            <!-- Populated with all classes that have attendance or are registered -->
+          </select>
+        </div>
+        <div style="display: flex; gap: 8px;" id="matrix-class-stats-pills">
+          <span style="background: #eff6ff; color: #1e40af; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 9999px;" id="matrix-stat-sessions">0 Sessions</span>
+          <span style="background: #ecfdf5; color: #065f46; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 9999px;" id="matrix-stat-students">0 Students</span>
+        </div>
+      </div>
+
       <!-- Search & Filters inside Sheet -->
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 4px;">
-        <input type="text" class="form-input" id="matrix-search-input" placeholder="Search USN or Student Name..." style="height: 36px; max-width: 260px; font-size: 13px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px;">
+        <input type="text" class="form-input" id="matrix-search-input" placeholder="Filter USN or Student Name..." style="height: 36px; max-width: 280px; font-size: 13px;">
         <label style="font-size: 12.5px; color: #475569; display: flex; align-items: center; gap: 6px; cursor: pointer;">
           <input type="checkbox" id="matrix-filter-shortage">
           <span>Show Shortage Only (&lt;75%)</span>
@@ -1660,9 +1674,7 @@ export function getLecturerHtml() {
           body: JSON.stringify({ session_id: activeSession.session_id })
         });
         const data = await res.json();
-        if (data.export_url) {
-          window.location.href = data.export_url;
-        }
+        // Auto-download removed per user request: session ends cleanly and stays on screen
         activeSession = null;
         renderIdleSession();
       } else {
@@ -1869,9 +1881,14 @@ export function getLecturerHtml() {
       }
     });
 
-    // In-Website Matrix Sheet Logic
+    // In-Website Matrix Sheet Logic with Class Switcher
+    const matrixClassPicker = document.getElementById('matrix-class-picker');
+    const matrixStatSessions = document.getElementById('matrix-stat-sessions');
+    const matrixStatStudents = document.getElementById('matrix-stat-students');
+    let matrixAllClasses = [];
+
     btnViewMatrixSheet.addEventListener('click', async () => {
-      await loadMatrixSheetData();
+      await initMatrixClassesAndLoad();
       modalMatrixSheet.style.display = 'flex';
     });
 
@@ -1879,29 +1896,65 @@ export function getLecturerHtml() {
       modalMatrixSheet.style.display = 'none';
     });
 
-    async function loadMatrixSheetData() {
-      let course = 'CS401: Distributed Systems';
-      let section = 'Section Alpha';
-      if (activeSession) {
-        course = activeSession.course_name;
-        section = activeSession.section;
+    async function initMatrixClassesAndLoad() {
+      try {
+        const res = await fetch('/api/attendance/classes');
+        const data = await res.json();
+        matrixAllClasses = data.classes || [];
+      } catch (e) {
+        matrixAllClasses = [];
+      }
+
+      // Populate class picker dropdown
+      matrixClassPicker.innerHTML = '';
+      if (matrixAllClasses.length === 0) {
+        matrixClassPicker.innerHTML = '<option value="CS401: Distributed Systems:::Section Alpha">CS401: Distributed Systems — Section Alpha</option>';
       } else {
-        const idx = selectClassDropdown.value;
-        if (registeredClasses[idx]) {
-          course = registeredClasses[idx].course_name;
-          section = registeredClasses[idx].section_name;
+        matrixAllClasses.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = \`\${c.course_name}:::\${c.section}\`;
+          const countInfo = c.total_sessions ? \`(\${c.total_sessions} session\${c.total_sessions > 1 ? 's' : ''})\` : '(No sessions yet)';
+          opt.textContent = \`\${c.course_name} — \${c.section} \${countInfo}\`;
+          matrixClassPicker.appendChild(opt);
+        });
+      }
+
+      // Pre-select current class if active, otherwise keep first option
+      let targetCourse = activeSession ? activeSession.course_name : (registeredClasses[selectClassDropdown.value]?.course_name);
+      let targetSection = activeSession ? activeSession.section : (registeredClasses[selectClassDropdown.value]?.section_name);
+      if (targetCourse && targetSection) {
+        const targetVal = \`\${targetCourse}:::\${targetSection}\`;
+        for (let i = 0; i < matrixClassPicker.options.length; i++) {
+          if (matrixClassPicker.options[i].value === targetVal) {
+            matrixClassPicker.selectedIndex = i;
+            break;
+          }
         }
       }
 
-      matrixModalTitle.textContent = \`Attendance Sheet: \${course}\`;
-      matrixModalSubtitle.textContent = \`Section: \${section} \bull; Click any P / A mark to toggle attendance\`;
+      await loadMatrixForCurrentPicker();
+    }
 
+    matrixClassPicker.addEventListener('change', async () => {
+      await loadMatrixForCurrentPicker();
+    });
+
+    async function loadMatrixForCurrentPicker() {
+      const selectedVal = matrixClassPicker.value || 'CS401: Distributed Systems:::Section Alpha';
+      const [course, section] = selectedVal.split(':::');
+
+      matrixModalTitle.textContent = \`Attendance Sheet: \${course}\`;
+      matrixModalSubtitle.textContent = \`Section: \${section} • Click any P/A pill to toggle attendance\`;
       matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #64748b;">Loading attendance matrix...</div>';
 
       try {
         const res = await fetch(\`/api/attendance/matrix/data?course_name=\${encodeURIComponent(course)}&section=\${encodeURIComponent(section)}\`);
         const data = await res.json();
         matrixDataCache = data;
+
+        matrixStatSessions.textContent = \`\${data.total_sessions || 0} Sessions\`;
+        matrixStatStudents.textContent = \`\${(data.students && data.students.length) || 0} Students\`;
+
         renderMatrixSheet(data);
       } catch (e) {
         matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #dc2626;">Error loading matrix sheet.</div>';
@@ -1989,8 +2042,7 @@ export function getLecturerHtml() {
         });
         const data = await res.json();
         if (data.success) {
-          // Refresh matrix data
-          await loadMatrixSheetData();
+          await loadMatrixForCurrentPicker();
         }
       } catch (e) {
         console.error('Error toggling attendance:', e);
@@ -1998,19 +2050,9 @@ export function getLecturerHtml() {
     };
 
     btnMatrixDownloadCsv.addEventListener('click', () => {
-      let course = 'CS401: Distributed Systems';
-      let section = 'Section Alpha';
-      if (activeSession) {
-        course = activeSession.course_name;
-        section = activeSession.section;
-      } else {
-        const idx = selectClassDropdown.value;
-        if (registeredClasses[idx]) {
-          course = registeredClasses[idx].course_name;
-          section = registeredClasses[idx].section_name;
-        }
-      }
-      window.location.href = \`/api/attendance/export/matrix?course_name=\${encodeURIComponent(course)}&section=\${encodeURIComponent(section)}\`;
+      const selectedVal = matrixClassPicker.value || 'CS401: Distributed Systems:::Section Alpha';
+      const [course, section] = selectedVal.split(':::');
+      window.location.href = '/api/attendance/export/matrix?course_name=' + encodeURIComponent(course) + '&section=' + encodeURIComponent(section);
     });
 
     // Projector Mode

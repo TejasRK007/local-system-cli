@@ -359,6 +359,48 @@ export default {
       return jsonResponse({ success: true });
     }
 
+    // Get all classes (combining registered classes and past sessions) for the Attendance Sheets viewer
+    if (pathname === '/api/attendance/classes' && method === 'GET') {
+      const { results: past } = await env.DB.prepare(
+        `SELECT course_name, section, COUNT(id) as total_sessions, MAX(created_at) as last_session
+         FROM attendance_sessions
+         GROUP BY course_name, section
+         ORDER BY course_name ASC, section ASC`
+      ).all();
+
+      const { results: reg } = await env.DB.prepare(
+        'SELECT course_name, section_name as section FROM registered_classes ORDER BY course_name ASC, section_name ASC'
+      ).all();
+
+      const classMap = new Map();
+      (past || []).forEach((p) => {
+        const key = `${p.course_name}:::${p.section}`;
+        classMap.set(key, {
+          course_name: p.course_name,
+          section: p.section,
+          total_sessions: p.total_sessions || 0,
+          last_session: p.last_session ? formatIST(p.last_session) : null
+        });
+      });
+
+      (reg || []).forEach((r) => {
+        const key = `${r.course_name}:::${r.section}`;
+        if (!classMap.has(key)) {
+          classMap.set(key, {
+            course_name: r.course_name,
+            section: r.section,
+            total_sessions: 0,
+            last_session: null
+          });
+        }
+      });
+
+      return jsonResponse({
+        success: true,
+        classes: Array.from(classMap.values())
+      });
+    }
+
     // -------------------------------------------------------------------------
     // Attendance Session Management (Default 5s, min 2s)
     // -------------------------------------------------------------------------
