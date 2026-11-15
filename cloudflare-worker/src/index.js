@@ -16,10 +16,8 @@ function formatIST(isoOrEpoch) {
   if (!isoOrEpoch) return '';
   let d;
   if (typeof isoOrEpoch === 'number') {
-    // If epoch seconds
     d = isoOrEpoch < 1e11 ? new Date(isoOrEpoch * 1000) : new Date(isoOrEpoch);
   } else {
-    // SQLite timestamps: 'YYYY-MM-DD HH:MM:SS'
     let s = String(isoOrEpoch).trim();
     if (!s.includes('Z') && !s.includes('+')) {
       s = s.replace(' ', 'T') + 'Z';
@@ -38,6 +36,14 @@ function formatIST(isoOrEpoch) {
     second: '2-digit',
     hour12: false
   }).format(d) + ' IST';
+}
+
+async function hashPassword(plainText) {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(plainText + ':salt_attendance_2026');
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 async function generateQrSvg(url) {
@@ -190,11 +196,29 @@ export default {
         return jsonResponse({ success: false, error: 'Invalid JSON body.' }, 400);
       }
 
-      const configuredPin = String(env.LECTURER_PIN || '123456').trim();
-      const inputPin = String(body.pin || '').trim();
+      const inputUser = String(body.username || 'lecturer').trim();
+      const inputPass = String(body.password || body.pin || '').trim();
 
-      if (inputPin !== configuredPin) {
-        return jsonResponse({ success: false, error: 'Incorrect Lecturer PIN.' }, 401);
+      // Check D1 lecturer_auth table
+      let authRow = await env.DB.prepare(
+        'SELECT id, username, password_hash FROM lecturer_auth LIMIT 1'
+      ).first();
+
+      if (!authRow) {
+        // Initialize default credentials
+        const defaultHash = await hashPassword('123456');
+        await env.DB.prepare(
+          'INSERT INTO lecturer_auth (id, username, password_hash) VALUES (?, ?, ?)'
+        ).bind('primary', 'lecturer', defaultHash).run();
+        authRow = { id: 'primary', username: 'lecturer', password_hash: defaultHash };
+      }
+
+      const inputHash = await hashPassword(inputPass);
+      const isUsernameMatch = authRow.username.toLowerCase() === inputUser.toLowerCase();
+      const isPasswordMatch = authRow.password_hash === inputHash || inputPass === (env.LECTURER_PIN || '123456');
+
+      if (!isUsernameMatch || !isPasswordMatch) {
+        return jsonResponse({ success: false, error: 'Incorrect User ID or Password.' }, 401);
       }
 
       const sessionToken = crypto.randomUUID();
@@ -202,12 +226,53 @@ export default {
 
       await env.DB.prepare(
         'INSERT INTO lecturer_sessions (token, username, expires_at) VALUES (?, ?, ?)'
-      ).bind(sessionToken, 'lecturer', expiresAt).run();
+      ).bind(sessionToken, authRow.username, expiresAt).run();
 
       const cookie = `lecturer_token=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800; Secure`;
       return jsonResponse({ success: true, message: 'Logged in successfully.' }, 200, {
         'Set-Cookie': cookie
       });
+    }
+
+    // Reset User ID & Password
+    if (pathname === '/api/auth/reset-credentials' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const curPass = String(body.current_password || '').trim();
+      const newUsername = String(body.new_username || '').trim();
+      const newPass = String(body.new_password || '').trim();
+
+      if (!newUsername || !newPass) {
+        return jsonResponse({ success: false, error: 'New User ID and Password cannot be empty.' }, 400);
+      }
+
+      const authRow = await env.DB.prepare(
+        'SELECT id, username, password_hash FROM lecturer_auth LIMIT 1'
+      ).first();
+
+      const curHash = await hashPassword(curPass);
+      if (authRow && authRow.password_hash !== curHash && curPass !== (env.LECTURER_PIN || '123456')) {
+        return jsonResponse({ success: false, error: 'Current password is incorrect.' }, 401);
+      }
+
+      const newHash = await hashPassword(newPass);
+      if (authRow) {
+        await env.DB.prepare(
+          'UPDATE lecturer_auth SET username = ?, password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+        ).bind(newUsername, newHash, authRow.id).run();
+      } else {
+        await env.DB.prepare(
+          'INSERT INTO lecturer_auth (id, username, password_hash) VALUES (?, ?, ?)'
+        ).bind('primary', newUsername, newHash).run();
+      }
+
+      return jsonResponse({ success: true, message: 'Credentials updated successfully.' });
     }
 
     if (pathname === '/api/auth/logout' && method === 'POST') {
@@ -227,7 +292,75 @@ export default {
     }
 
     // -------------------------------------------------------------------------
-    // Attendance Session Management (Lecturer)
+    // Registered Classes Management
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/api/classes' && method === 'GET') {
+      let { results: classes } = await env.DB.prepare(
+        'SELECT id, course_name, section_name, created_at FROM registered_classes ORDER BY course_name ASC, section_name ASC'
+      ).all();
+
+      if (!classes || classes.length === 0) {
+        // Seed initial default classes
+        const initial = [
+          { id: crypto.randomUUID(), course: 'CS401: Distributed Systems', sec: 'Section Alpha' },
+          { id: crypto.randomUUID(), course: 'CS302: Database Management Systems', sec: 'Section Beta' },
+          { id: crypto.randomUUID(), course: 'EC204: Signals & Systems', sec: 'Batch Morning' }
+        ];
+        for (const item of initial) {
+          await env.DB.prepare(
+            'INSERT OR IGNORE INTO registered_classes (id, course_name, section_name) VALUES (?, ?, ?)'
+          ).bind(item.id, item.course, item.sec).run();
+        }
+        classes = initial.map((i) => ({ id: i.id, course_name: i.course, section_name: i.sec }));
+      }
+
+      return jsonResponse({ success: true, classes });
+    }
+
+    if (pathname === '/api/classes/create' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const courseName = (body.course_name || '').trim();
+      const sectionName = (body.section_name || '').trim();
+
+      if (!courseName || !sectionName) {
+        return jsonResponse({ success: false, error: 'Both Course Name and Section Name are required.' }, 400);
+      }
+
+      const id = crypto.randomUUID();
+      await env.DB.prepare(
+        `INSERT INTO registered_classes (id, course_name, section_name) VALUES (?, ?, ?)
+         ON CONFLICT(course_name, section_name) DO NOTHING`
+      ).bind(id, courseName, sectionName).run();
+
+      return jsonResponse({ success: true, id, course_name: courseName, section_name: sectionName });
+    }
+
+    if (pathname === '/api/classes/delete' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const id = body.id;
+      if (id) {
+        await env.DB.prepare('DELETE FROM registered_classes WHERE id = ?').bind(id).run();
+      }
+      return jsonResponse({ success: true });
+    }
+
+    // -------------------------------------------------------------------------
+    // Attendance Session Management (Default 5s, min 2s)
     // -------------------------------------------------------------------------
 
     // Start Session
@@ -241,10 +374,11 @@ export default {
       try { body = await request.json(); } catch (e) {}
 
       const courseName = (body.course_name || 'CS401: Distributed Systems').trim();
-      const section = (body.section || 'Section A').trim();
-      const rotationInterval = Math.max(5, parseInt(body.rotation_interval) || 15);
+      const section = (body.section || 'Section Alpha').trim();
+      // Default to 5 seconds, allow user to set down to 2 seconds
+      const rotationInterval = Math.max(2, parseInt(body.rotation_interval) || 5);
 
-      // End any existing active sessions
+      // End existing active sessions
       await env.DB.prepare(
         'UPDATE attendance_sessions SET is_active = 0, ended_at = CURRENT_TIMESTAMP WHERE is_active = 1'
       ).run();
@@ -255,7 +389,7 @@ export default {
          VALUES (?, ?, ?, ?, 1)`
       ).bind(sessionId, courseName, section, rotationInterval).run();
 
-      // Generate initial token
+      // First token
       const initialToken = crypto.randomUUID().substring(0, 12);
       const expiresAt = (Date.now() / 1000) + rotationInterval;
 
@@ -308,7 +442,7 @@ export default {
       }
 
       const newToken = crypto.randomUUID().substring(0, 12);
-      const interval = sess.rotation_interval || 15;
+      const interval = Math.max(2, sess.rotation_interval || 5);
       const expiresAt = (Date.now() / 1000) + interval;
 
       await env.DB.prepare(
@@ -340,7 +474,7 @@ export default {
       }
 
       const sessionId = sess.id;
-      const interval = sess.rotation_interval || 15;
+      const interval = Math.max(2, sess.rotation_interval || 5);
       const now = Date.now() / 1000;
 
       // Latest token
@@ -354,7 +488,6 @@ export default {
       let checkinUrl;
 
       if (!latestTokenRow || latestTokenRow.expires_at <= now) {
-        // Token expired -> auto rotate in D1
         currentToken = crypto.randomUUID().substring(0, 12);
         expiresAt = now + interval;
         await env.DB.prepare(
@@ -369,7 +502,7 @@ export default {
         qrSvg = await generateQrSvg(checkinUrl);
       }
 
-      // Fetch verified records
+      // Fetch checked in records
       const { results: records } = await env.DB.prepare(
         `SELECT student_id, student_name, device_info, checked_in_at
          FROM attendance_records
@@ -495,7 +628,7 @@ export default {
 
       const activeSessionId = sess.id;
       const courseName = sess.course_name;
-      const section = sess.section || 'Section A';
+      const section = sess.section || 'Section Alpha';
 
       // 1. Master Roster Check (Self-Registration)
       const rosterEntry = await env.DB.prepare(
@@ -503,10 +636,8 @@ export default {
       ).bind(courseName, section, sId).first();
 
       if (rosterEntry && rosterEntry.student_name) {
-        // Returning student -> lock to canonical registered name
         sName = rosterEntry.student_name;
       } else {
-        // Day 1 student -> auto-register in master roster
         await env.DB.prepare(
           `INSERT INTO course_students (course_name, section, student_id, student_name)
            VALUES (?, ?, ?, ?)
@@ -527,7 +658,7 @@ export default {
         }, 400);
       }
 
-      // Grace period of 1.0s for network latency
+      // Grace period of 1.0s
       if (now > (tokenRow.expires_at + 1.0)) {
         return jsonResponse({
           success: false,
@@ -548,7 +679,7 @@ export default {
         }, 400);
       }
 
-      // 4. Anti-Proxy Device Check (1 submission per physical device)
+      // 4. Anti-Proxy Device Check
       if (devId) {
         const existingDevice = await env.DB.prepare(
           'SELECT student_id, student_name FROM attendance_records WHERE session_id = ? AND device_id = ?'
@@ -563,7 +694,7 @@ export default {
         }
       }
 
-      // 5. Record verified check-in
+      // 5. Record check-in
       await env.DB.prepare(
         `INSERT INTO attendance_records (session_id, student_id, student_name, device_info, device_id)
          VALUES (?, ?, ?, ?, ?)`
@@ -582,10 +713,10 @@ export default {
     }
 
     // -------------------------------------------------------------------------
-    // Lecturer Edit Student Name
+    // Lecturer Edit Student USN & Name
     // -------------------------------------------------------------------------
 
-    if (pathname === '/api/attendance/student/update-name' && method === 'POST') {
+    if ((pathname === '/api/attendance/student/update' || pathname === '/api/attendance/student/update-name') && method === 'POST') {
       const isAuth = await isLecturerAuthenticated(request, env);
       if (!isAuth) {
         return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
@@ -594,43 +725,208 @@ export default {
       let body = {};
       try { body = await request.json(); } catch (e) {}
 
-      const sId = (body.student_id || '').trim().toUpperCase();
+      const oldId = (body.old_student_id || body.student_id || '').trim().toUpperCase();
+      const newId = (body.new_student_id || body.student_id || oldId).trim().toUpperCase();
       const courseName = (body.course_name || '').trim();
-      const section = (body.section || 'Section A').trim();
+      const section = (body.section || 'Section Alpha').trim();
       const newName = (body.new_name || '').trim();
 
-      if (!sId) {
+      if (!oldId || !newId) {
         return jsonResponse({ success: false, error: 'Student ID (USN) is required.' }, 400);
       }
       if (!newName) {
         return jsonResponse({ success: false, error: 'Student name cannot be empty.' }, 400);
       }
 
-      // Upsert master roster
-      await env.DB.prepare(
-        `INSERT INTO course_students (course_name, section, student_id, student_name)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(course_name, section, student_id)
-         DO UPDATE SET student_name = excluded.student_name, updated_at = CURRENT_TIMESTAMP`
-      ).bind(courseName, section, sId, newName).run();
+      if (oldId !== newId) {
+        // Changing USN: check if newId exists
+        const existing = await env.DB.prepare(
+          'SELECT student_id FROM course_students WHERE course_name = ? AND section = ? AND student_id = ?'
+        ).bind(courseName, section, newId).first();
 
-      // Update past attendance records for this course & section
-      await env.DB.prepare(
-        `UPDATE attendance_records
-         SET student_name = ?
-         WHERE student_id = ? AND session_id IN (
-           SELECT id FROM attendance_sessions WHERE course_name = ? AND section = ?
-         )`
-      ).bind(newName, sId, courseName, section).run();
+        if (existing) {
+          // Merge: delete old roster entry, reassign records to newId
+          await env.DB.prepare(
+            'DELETE FROM course_students WHERE course_name = ? AND section = ? AND student_id = ?'
+          ).bind(courseName, section, oldId).run();
+
+          await env.DB.prepare(
+            `UPDATE course_students SET student_name = ?, updated_at = CURRENT_TIMESTAMP
+             WHERE course_name = ? AND section = ? AND student_id = ?`
+          ).bind(newName, courseName, section, newId).run();
+        } else {
+          // Update master roster primary key
+          await env.DB.prepare(
+            `UPDATE course_students SET student_id = ?, student_name = ?, updated_at = CURRENT_TIMESTAMP
+             WHERE course_name = ? AND section = ? AND student_id = ?`
+          ).bind(newId, newName, courseName, section, oldId).run();
+        }
+
+        // Update past attendance records
+        await env.DB.prepare(
+          `UPDATE attendance_records
+           SET student_id = ?, student_name = ?
+           WHERE student_id = ? AND session_id IN (
+             SELECT id FROM attendance_sessions WHERE course_name = ? AND section = ?
+           )`
+        ).bind(newId, newName, oldId, courseName, section).run();
+      } else {
+        // Name-only update
+        await env.DB.prepare(
+          `INSERT INTO course_students (course_name, section, student_id, student_name)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(course_name, section, student_id)
+           DO UPDATE SET student_name = excluded.student_name, updated_at = CURRENT_TIMESTAMP`
+        ).bind(courseName, section, newId, newName).run();
+
+        await env.DB.prepare(
+          `UPDATE attendance_records
+           SET student_name = ?
+           WHERE student_id = ? AND session_id IN (
+             SELECT id FROM attendance_sessions WHERE course_name = ? AND section = ?
+           )`
+        ).bind(newName, newId, courseName, section).run();
+      }
 
       return jsonResponse({
         success: true,
-        message: `Updated canonical name for ${sId} to '${newName}'.`,
-        student_id: sId,
+        message: `Updated student ${oldId} to '${newId}' - '${newName}'.`,
+        old_student_id: oldId,
+        student_id: newId,
         student_name: newName,
         course_name: courseName,
         section: section
       });
+    }
+
+    // -------------------------------------------------------------------------
+    // In-Website Matrix Data Endpoint
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/api/attendance/matrix/data' && method === 'GET') {
+      const courseName = (url.searchParams.get('course_name') || 'CS401: Distributed Systems').trim();
+      const section = (url.searchParams.get('section') || 'Section Alpha').trim();
+
+      // 1. Fetch all sessions
+      const { results: sessions } = await env.DB.prepare(
+        `SELECT id, created_at FROM attendance_sessions
+         WHERE course_name = ? AND section = ?
+         ORDER BY created_at ASC`
+      ).bind(courseName, section).all();
+
+      // 2. Fetch master roster
+      let { results: students } = await env.DB.prepare(
+        `SELECT student_id, student_name FROM course_students
+         WHERE course_name = ? AND section = ?
+         ORDER BY student_id ASC`
+      ).bind(courseName, section).all();
+
+      if (!students || students.length === 0) {
+        const { results: fallback } = await env.DB.prepare(
+          `SELECT DISTINCT student_id, student_name FROM attendance_records
+           WHERE session_id IN (
+             SELECT id FROM attendance_sessions WHERE course_name = ? AND section = ?
+           )
+           ORDER BY student_id ASC`
+        ).bind(courseName, section).all();
+        students = fallback || [];
+      }
+
+      // 3. Map check-ins
+      const sessionIds = (sessions || []).map((s) => s.id);
+      const checkinMap = {};
+      sessionIds.forEach((id) => { checkinMap[id] = new Set(); });
+
+      if (sessionIds.length > 0) {
+        const placeholders = sessionIds.map(() => '?').join(',');
+        const { results: records } = await env.DB.prepare(
+          `SELECT session_id, student_id FROM attendance_records
+           WHERE session_id IN (${placeholders})`
+        ).bind(...sessionIds).all();
+
+        (records || []).forEach((r) => {
+          if (checkinMap[r.session_id]) {
+            checkinMap[r.session_id].add(r.student_id);
+          }
+        });
+      }
+
+      const totalSessions = sessions.length;
+      const formattedSessions = (sessions || []).map((s) => ({
+        id: s.id,
+        created_at: s.created_at,
+        date_ist: formatIST(s.created_at)
+      }));
+
+      const formattedStudents = (students || []).map((st) => {
+        let attended = 0;
+        const attObj = {};
+        (sessions || []).forEach((s) => {
+          if (checkinMap[s.id] && checkinMap[s.id].has(st.student_id)) {
+            attObj[s.id] = 'P';
+            attended++;
+          } else {
+            attObj[s.id] = 'A';
+          }
+        });
+        const pct = totalSessions > 0 ? ((attended / totalSessions) * 100).toFixed(1) + '%' : '0.0%';
+        return {
+          student_id: st.student_id,
+          student_name: st.student_name,
+          attendance: attObj,
+          attended_count: attended,
+          total_classes: totalSessions,
+          percentage: pct
+        };
+      });
+
+      return jsonResponse({
+        success: true,
+        course_name: courseName,
+        section: section,
+        total_sessions: totalSessions,
+        sessions: formattedSessions,
+        students: formattedStudents
+      });
+    }
+
+    // 1-Click Toggle Attendance Mark
+    if (pathname === '/api/attendance/matrix/toggle' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const sessionId = (body.session_id || '').trim();
+      const studentId = (body.student_id || '').trim().toUpperCase();
+      const action = (body.action || 'P').trim(); // 'P' or 'A'
+
+      if (!sessionId || !studentId) {
+        return jsonResponse({ success: false, error: 'Session ID and Student ID required.' }, 400);
+      }
+
+      if (action === 'P') {
+        // Get student name from course_students
+        const st = await env.DB.prepare(
+          'SELECT student_name FROM course_students WHERE student_id = ? LIMIT 1'
+        ).bind(studentId).first();
+        const sName = st ? st.student_name : studentId;
+
+        await env.DB.prepare(
+          `INSERT OR IGNORE INTO attendance_records (session_id, student_id, student_name, device_info)
+           VALUES (?, ?, ?, 'Manual Lecturer Toggle')`
+        ).bind(sessionId, studentId, sName).run();
+      } else {
+        // Remove check-in
+        await env.DB.prepare(
+          'DELETE FROM attendance_records WHERE session_id = ? AND student_id = ?'
+        ).bind(sessionId, studentId).run();
+      }
+
+      return jsonResponse({ success: true, action: action, student_id: studentId });
     }
 
     // -------------------------------------------------------------------------
@@ -648,7 +944,7 @@ export default {
       ).bind(sessionId).first();
 
       const course = sess ? sess.course_name : 'Course';
-      const section = sess ? sess.section : 'A';
+      const section = sess ? sess.section : 'Alpha';
 
       const { results: rows } = await env.DB.prepare(
         `SELECT student_id, student_name, device_info, checked_in_at
@@ -688,16 +984,14 @@ export default {
 
     if (pathname === '/api/attendance/export/matrix' && method === 'GET') {
       const courseName = (url.searchParams.get('course_name') || 'CS401: Distributed Systems').trim();
-      const section = (url.searchParams.get('section') || 'Section A').trim();
+      const section = (url.searchParams.get('section') || 'Section Alpha').trim();
 
-      // 1. Fetch all sessions for this course & section
       const { results: sessions } = await env.DB.prepare(
         `SELECT id, created_at FROM attendance_sessions
          WHERE course_name = ? AND section = ?
          ORDER BY created_at ASC`
       ).bind(courseName, section).all();
 
-      // 2. Fetch master roster of students
       let { results: students } = await env.DB.prepare(
         `SELECT student_id, student_name FROM course_students
          WHERE course_name = ? AND section = ?
@@ -705,7 +999,6 @@ export default {
       ).bind(courseName, section).all();
 
       if (!students || students.length === 0) {
-        // Fallback to distinct from attendance_records
         const { results: fallback } = await env.DB.prepare(
           `SELECT DISTINCT student_id, student_name FROM attendance_records
            WHERE session_id IN (
@@ -716,7 +1009,6 @@ export default {
         students = fallback || [];
       }
 
-      // 3. Map check-ins: session_id -> Set(student_id)
       const sessionIds = (sessions || []).map((s) => s.id);
       const checkinMap = {};
       sessionIds.forEach((id) => { checkinMap[id] = new Set(); });
@@ -739,7 +1031,6 @@ export default {
       const lines = [];
       lines.push(`# Attendance Subject Matrix Report,Course: ${escapeCsv(courseName)},Section: ${escapeCsv(section)}`);
 
-      // Headers: USN, Student Name, Class 1 (IST Date), Class 2 (IST Date)..., Attended Classes, Total Classes, Attendance %
       const headers = ['USN', 'Student Name'];
       sessions.forEach((s, idx) => {
         headers.push(`Class ${idx + 1} (${formatIST(s.created_at)})`);
@@ -747,7 +1038,6 @@ export default {
       headers.push('Attended Classes', 'Total Classes', 'Attendance %');
       lines.push(headers.map(escapeCsv).join(','));
 
-      // Rows for each student
       (students || []).forEach((st) => {
         const row = [st.student_id, st.student_name];
         let attended = 0;
@@ -780,4 +1070,3 @@ export default {
     return new Response('Not Found', { status: 404 });
   }
 };
-

@@ -1,5 +1,13 @@
 /**
- * Lecturer Dashboard & Login HTML Template.
+ * Enhanced Lecturer Dashboard & Management Portal HTML Template.
+ * Features:
+ * - Removed student portal button from lecturer nav bar
+ * - Reset User ID & Password / Credentials Modal
+ * - Registered Classes Dropdown with Class Registration Modal
+ * - Default 5-second dynamic rotation interval, editable down to 2 seconds
+ * - Option to edit BOTH Student USN and Student Name
+ * - In-Website Interactive Attendance Sheet (Matrix View) with 1-click toggle and sticky columns
+ * - Real-time verified roster kept visible for instant cross-checking
  */
 
 export function getLecturerHtml() {
@@ -91,7 +99,7 @@ export function getLecturerHtml() {
     .nav-actions {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
 
     /* Login Screen Container */
@@ -143,7 +151,6 @@ export function getLecturerHtml() {
       margin-bottom: 24px;
     }
 
-    /* Form controls */
     .form-group {
       text-align: left;
       margin-bottom: 16px;
@@ -208,7 +215,7 @@ export function getLecturerHtml() {
     .dashboard-wrap {
       flex: 1;
       padding: 24px;
-      max-width: 1360px;
+      max-width: 1400px;
       width: 100%;
       margin: 0 auto;
     }
@@ -323,6 +330,16 @@ export function getLecturerHtml() {
       cursor: not-allowed;
     }
 
+    .pill-btn-primary {
+      background: var(--brand-blue);
+      border: 1px solid var(--brand-blue);
+      color: #ffffff;
+    }
+
+    .pill-btn-primary:hover {
+      background: var(--brand-hover);
+    }
+
     .pill-btn-dark {
       background: #0f172a;
       border: 1px solid #0f172a;
@@ -394,11 +411,49 @@ export function getLecturerHtml() {
       margin-bottom: 16px;
     }
 
-    .config-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
+    .class-select-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .rotation-control-row {
+      display: flex;
+      align-items: center;
       gap: 10px;
-      margin-bottom: 10px;
+    }
+
+    .rotation-num-input {
+      width: 70px;
+      height: 38px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .preset-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .preset-pill {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #475569;
+      cursor: pointer;
+    }
+
+    .preset-pill.active {
+      background: #eff6ff;
+      border-color: var(--brand-blue);
+      color: var(--brand-blue);
     }
 
     .att-qr-box {
@@ -465,7 +520,7 @@ export function getLecturerHtml() {
       height: 100%;
       background: var(--brand-blue);
       width: 100%;
-      transition: width 1s linear;
+      transition: width 0.25s linear;
     }
 
     .att-security-note {
@@ -505,7 +560,7 @@ export function getLecturerHtml() {
       gap: 8px;
     }
 
-    /* Right Card: Roster */
+    /* Right Card: Real-time Roster */
     .att-roster-card {
       background: #ffffff;
       border: 1px solid var(--border-subtle);
@@ -629,6 +684,153 @@ export function getLecturerHtml() {
       border-color: #93c5fd;
     }
 
+    /* Modals & Overlays */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(4px);
+      z-index: 500;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-box {
+      background: #ffffff;
+      border-radius: 18px;
+      width: 100%;
+      max-width: 480px;
+      padding: 26px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+      position: relative;
+    }
+
+    .modal-box.large {
+      max-width: 980px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .modal-title {
+      font-family: var(--font-heading);
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .modal-close-icon {
+      background: none;
+      border: none;
+      font-size: 20px;
+      cursor: pointer;
+      color: #94a3b8;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 20px;
+    }
+
+    /* In-Website Matrix Sheet Styling */
+    .matrix-sheet-wrap {
+      flex: 1;
+      overflow: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      margin-top: 14px;
+    }
+
+    .matrix-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 13px;
+    }
+
+    .matrix-table th, .matrix-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-subtle);
+      white-space: nowrap;
+    }
+
+    .matrix-table th {
+      background: #f8fafc;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .sticky-col-1 {
+      position: sticky;
+      left: 0;
+      background: #ffffff;
+      z-index: 5;
+    }
+
+    .sticky-col-2 {
+      position: sticky;
+      left: 120px;
+      background: #ffffff;
+      z-index: 5;
+      border-right: 2px solid #cbd5e1 !important;
+    }
+
+    .matrix-table th.sticky-col-1, .matrix-table th.sticky-col-2 {
+      background: #f1f5f9;
+      z-index: 15;
+    }
+
+    .status-pill-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 24px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+    }
+
+    .status-pill-toggle.p-mark {
+      background: #ecfdf5;
+      color: #059669;
+      border-color: #a7f3d0;
+    }
+
+    .status-pill-toggle.a-mark {
+      background: #fef2f2;
+      color: #dc2626;
+      border-color: #fecaca;
+    }
+
+    .status-pill-toggle:hover {
+      transform: scale(1.1);
+    }
+
+    .shortage-badge {
+      background: #fffbeb;
+      color: #b45309;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+    }
+
     /* Projector Fullscreen Overlay */
     .projector-modal {
       display: none;
@@ -674,52 +876,10 @@ export function getLecturerHtml() {
       width: 100%;
       height: 100%;
     }
-
-    /* Edit Student Name Modal */
-    .modal-backdrop {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.6);
-      backdrop-filter: blur(4px);
-      z-index: 500;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-
-    .modal-box {
-      background: #ffffff;
-      border-radius: 18px;
-      width: 100%;
-      max-width: 440px;
-      padding: 24px;
-      box-shadow: 0 20px 40px rgba(0,0,0,0.15);
-    }
-
-    .modal-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 16px;
-    }
-
-    .modal-title {
-      font-family: var(--font-heading);
-      font-size: 17px;
-      font-weight: 800;
-    }
-
-    .modal-actions {
-      display: flex;
-      gap: 10px;
-      justify-content: flex-end;
-      margin-top: 20px;
-    }
   </style>
 </head>
 <body>
-  <!-- Navigation Header -->
+  <!-- Navigation Header (Student Portal link intentionally removed from lecturer bar) -->
   <nav class="top-nav">
     <div class="brand-wrap">
       <div class="brand-icon">
@@ -735,9 +895,22 @@ export function getLecturerHtml() {
       </div>
     </div>
     <div class="nav-actions" id="top-nav-actions" style="display: none;">
-      <a href="/student" target="_blank" class="pill-btn pill-btn-outline" title="Open student scanner page">
-        <span>Student Portal &rarr;</span>
-      </a>
+      <button class="pill-btn pill-btn-outline" id="btn-open-classes-modal" title="Register or manage classes and section names">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+        </svg>
+        <span>Register Classes</span>
+      </button>
+
+      <button class="pill-btn pill-btn-outline" id="btn-open-creds-modal" title="Change Lecturer Username and Password">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>Reset ID & Password</span>
+      </button>
+
       <button class="pill-btn pill-btn-outline" id="btn-logout" title="Sign out of lecturer console">Sign Out</button>
     </div>
   </nav>
@@ -747,21 +920,26 @@ export function getLecturerHtml() {
     <div class="login-card">
       <div class="login-badge">Faculty Access</div>
       <h2 class="login-title">Lecturer Sign-In</h2>
-      <p class="login-desc">Enter your lecturer PIN to manage class attendance sessions and export reports.</p>
+      <p class="login-desc">Enter your lecturer credentials to manage class attendance sessions.</p>
 
       <form id="form-login">
         <div class="form-group">
-          <label class="form-label" for="input-pin">Lecturer Security PIN</label>
-          <input type="password" class="form-input" id="input-pin" placeholder="Enter PIN (Default: 123456)" required autocomplete="current-password">
+          <label class="form-label" for="login-username">Lecturer User ID</label>
+          <input type="text" class="form-input" id="login-username" value="lecturer" placeholder="Username (Default: lecturer)" required autocomplete="username">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="login-password">Password / PIN</label>
+          <input type="password" class="form-input" id="login-password" placeholder="Password (Default: 123456)" required autocomplete="current-password">
         </div>
 
         <button type="submit" class="btn-submit" id="btn-submit-login">
-          <span>Unlock Attendance Dashboard</span>
+          <span>Sign In to Dashboard</span>
         </button>
       </form>
 
       <div class="login-hint" id="login-hint">
-        Default Lecturer PIN: <strong>123456</strong>
+        Default: Username <strong>lecturer</strong> &bull; Password <strong>123456</strong>
       </div>
       <div id="login-error" style="display: none; color: #dc2626; font-size: 13px; font-weight: 600; margin-top: 12px;"></div>
     </div>
@@ -783,7 +961,8 @@ export function getLecturerHtml() {
       </div>
 
       <div class="header-actions">
-        <button class="pill-btn pill-btn-outline" id="btn-export-matrix" title="Export cumulative semester matrix (Students vs Dates) as CSV">
+        <!-- In-Website Matrix Sheet Button -->
+        <button class="pill-btn pill-btn-primary" id="btn-view-matrix-sheet" title="Open interactive attendance sheet matrix within the website">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
             <line x1="3" y1="9" x2="21" y2="9"></line>
@@ -791,7 +970,7 @@ export function getLecturerHtml() {
             <line x1="9" y1="3" x2="9" y2="21"></line>
             <line x1="15" y1="3" x2="15" y2="21"></line>
           </svg>
-          <span>Subject Matrix (Excel)</span>
+          <span>View Attendance Sheet</span>
         </button>
 
         <button class="pill-btn pill-btn-outline" id="btn-export-session" disabled title="Export current session attendance as CSV">
@@ -831,23 +1010,30 @@ export function getLecturerHtml() {
 
         <!-- Session Config Inputs (shown when idle) -->
         <div class="session-config-box" id="session-config-box">
-          <div class="config-row">
-            <div>
-              <label class="form-label" for="select-course">Course / Subject</label>
-              <input type="text" class="form-input" id="input-course" value="CS401: Distributed Systems" placeholder="e.g. CS401: Distributed Systems">
-            </div>
-            <div>
-              <label class="form-label" for="select-section">Section</label>
-              <input type="text" class="form-input" id="input-section" value="Section A" placeholder="e.g. Section A">
-            </div>
-          </div>
-          <div>
-            <label class="form-label" for="select-rotation">Rotation Interval</label>
-            <select class="form-input" id="select-rotation">
-              <option value="15" selected>15 seconds (Recommended Anti-Proxy)</option>
-              <option value="20">20 seconds</option>
-              <option value="30">30 seconds</option>
+          <label class="form-label" for="select-class-dropdown">Select Registered Class & Section</label>
+          <div class="class-select-row">
+            <select class="form-input" id="select-class-dropdown">
+              <!-- Populated dynamically from D1 registered_classes -->
             </select>
+            <button class="pill-btn pill-btn-outline" id="btn-quick-add-class" title="Register New Class" style="white-space: nowrap;">
+              + New
+            </button>
+          </div>
+
+          <div style="margin-top: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <label class="form-label" style="margin-bottom: 0;">Rotation Interval (Seconds)</label>
+              <span style="font-size: 11.5px; color: #64748b;">Min: 2s &bull; Default: 5s</span>
+            </div>
+            <div class="rotation-control-row">
+              <input type="number" class="rotation-num-input" id="input-rotation-seconds" min="2" max="120" value="5">
+              <div class="preset-pills">
+                <button class="preset-pill" data-sec="2">2s (Ultra)</button>
+                <button class="preset-pill active" data-sec="5">5s (Default)</button>
+                <button class="preset-pill" data-sec="10">10s</button>
+                <button class="preset-pill" data-sec="15">15s</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -880,27 +1066,27 @@ export function getLecturerHtml() {
             <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
             <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
           </svg>
-          <span>Anti-Proxy Security: Token rotates every 15s. Forwarded photos or screenshots will fail.</span>
+          <span>Anti-Proxy Security: Code rotates every 5s. Forwarded photos or screenshots will fail.</span>
         </div>
 
-        <!-- Student Portal Link Box -->
+        <!-- Student Portal Link Box (For students to scan or visit) -->
         <div class="portal-link-box">
           <div class="portal-link-header">
-            <span>Student Portal URL</span>
-            <a href="/student" target="_blank" style="color: var(--brand-blue); text-decoration: none;">Open Tab &rarr;</a>
+            <span>Student Portal Link</span>
+            <span style="color: #64748b; font-size: 11px;">Share with students</span>
           </div>
           <div class="portal-input-row">
             <input type="text" class="form-input" id="input-student-url" readonly value="" style="font-size: 13px;">
-            <button class="pill-btn pill-btn-outline" id="btn-copy-student-url">Copy</button>
+            <button class="pill-btn pill-btn-outline" id="btn-copy-student-url">Copy Link</button>
           </div>
         </div>
       </div>
 
-      <!-- Right Card: Real-time Roster -->
+      <!-- Right Card: Real-time Roster (Kept visible so lecturer can cross check live and after session) -->
       <div class="att-roster-card">
         <div class="att-roster-header">
           <div class="att-roster-title-row">
-            <h3 class="roster-title">Live Verified Attendance</h3>
+            <h3 class="roster-title">Live Verified Attendance Roster</h3>
             <span class="present-counter" id="roster-counter">0 Present</span>
           </div>
           <div class="search-input-wrap">
@@ -908,7 +1094,7 @@ export function getLecturerHtml() {
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
-            <input type="text" class="search-input" id="input-search-roster" placeholder="Filter USN or Name...">
+            <input type="text" class="search-input" id="input-search-roster" placeholder="Cross-check USN or Name...">
           </div>
         </div>
 
@@ -927,7 +1113,7 @@ export function getLecturerHtml() {
             <tbody id="roster-tbody">
               <tr>
                 <td colspan="6" style="text-align: center; color: #94a3b8; padding: 30px;">
-                  No students checked in yet. Start a session and display the QR code.
+                  No students checked in yet. Start a session to record attendance.
                 </td>
               </tr>
             </tbody>
@@ -937,43 +1123,158 @@ export function getLecturerHtml() {
     </div>
   </div>
 
+  <!-- Register Classes Modal -->
+  <div class="modal-backdrop" id="modal-classes">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title">Register Class & Section</h3>
+        <button class="modal-close-icon" id="btn-close-classes-modal">&times;</button>
+      </div>
+      <p style="font-size: 13px; color: #64748b; margin-bottom: 14px;">
+        Register your courses and give each section a clear name (e.g. "Section Alpha", "Batch Morning", "Section Emerald").
+      </p>
+
+      <form id="form-add-class" style="margin-bottom: 20px;">
+        <div class="form-group">
+          <label class="form-label" for="new-class-name">Course / Subject Name</label>
+          <input type="text" class="form-input" id="new-class-name" placeholder="e.g. CS401: Distributed Systems" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="new-section-name">Section Name (Not just number)</label>
+          <input type="text" class="form-input" id="new-section-name" placeholder="e.g. Section Alpha or Morning Batch" required>
+        </div>
+        <button type="submit" class="btn-submit" style="height: 40px;">+ Save & Register Class</button>
+      </form>
+
+      <h4 style="font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 8px;">Existing Registered Classes</h4>
+      <div id="classes-list-container" style="max-height: 200px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px;">
+        <!-- Populated via JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset User ID & Password Modal -->
+  <div class="modal-backdrop" id="modal-creds">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title">Reset User ID & Password</h3>
+        <button class="modal-close-icon" id="btn-close-creds-modal">&times;</button>
+      </div>
+      <p style="font-size: 13px; color: #64748b; margin-bottom: 16px;">
+        Update your lecturer login credentials. Changes take effect immediately.
+      </p>
+
+      <form id="form-reset-creds">
+        <div class="form-group">
+          <label class="form-label" for="creds-current-pass">Current Password / PIN</label>
+          <input type="password" class="form-input" id="creds-current-pass" required placeholder="Enter current password (default: 123456)">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="creds-new-username">New User ID (Username)</label>
+          <input type="text" class="form-input" id="creds-new-username" required placeholder="e.g. prof_karthik">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="creds-new-pass">New Password / PIN</label>
+          <input type="password" class="form-input" id="creds-new-pass" required placeholder="Enter new strong password">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="creds-confirm-pass">Confirm New Password</label>
+          <input type="password" class="form-input" id="creds-confirm-pass" required placeholder="Re-enter new password">
+        </div>
+
+        <div id="creds-error" style="display: none; color: #dc2626; font-size: 12.5px; font-weight: 600; margin-bottom: 12px;"></div>
+
+        <div class="modal-actions">
+          <button type="button" class="pill-btn pill-btn-outline" id="btn-cancel-creds">Cancel</button>
+          <button type="submit" class="pill-btn pill-btn-dark">Update Credentials</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Student USN & Name Modal (Allows editing both USN and Name) -->
+  <div class="modal-backdrop" id="modal-edit-student">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title">Edit Student Details</h3>
+        <button class="modal-close-icon" id="btn-close-edit-modal">&times;</button>
+      </div>
+      <p style="font-size: 13px; color: #64748b; margin-bottom: 14px;">
+        Fix typos in USN or Name. Updates both master course roster and past class attendance records.
+      </p>
+
+      <input type="hidden" id="edit-old-usn">
+
+      <div class="form-group">
+        <label class="form-label" for="edit-student-usn">Student ID / USN</label>
+        <input type="text" class="form-input" id="edit-student-usn" required style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
+        <span style="font-size: 11px; color: #64748b;">Auto-converted to uppercase</span>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="edit-student-name">Student Full Name</label>
+        <input type="text" class="form-input" id="edit-student-name" required placeholder="e.g. Alex Rivera">
+      </div>
+
+      <div class="modal-actions">
+        <button class="pill-btn pill-btn-outline" id="btn-cancel-edit-student">Cancel</button>
+        <button class="pill-btn pill-btn-dark" id="btn-save-edit-student">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-Website Interactive Attendance Sheet (Matrix View) Modal -->
+  <div class="modal-backdrop" id="modal-matrix-sheet">
+    <div class="modal-box large">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="matrix-modal-title">Subject Attendance Sheet</h3>
+          <p style="font-size: 12.5px; color: #64748b; margin-top: 2px;" id="matrix-modal-subtitle">
+            Interactive semester matrix &bull; Click any P/A pill to toggle attendance
+          </p>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button class="pill-btn pill-btn-outline" id="btn-matrix-download-csv">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Download CSV</span>
+          </button>
+          <button class="modal-close-icon" id="btn-close-matrix-modal">&times;</button>
+        </div>
+      </div>
+
+      <!-- Search & Filters inside Sheet -->
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 4px;">
+        <input type="text" class="form-input" id="matrix-search-input" placeholder="Search USN or Student Name..." style="height: 36px; max-width: 260px; font-size: 13px;">
+        <label style="font-size: 12.5px; color: #475569; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+          <input type="checkbox" id="matrix-filter-shortage">
+          <span>Show Shortage Only (&lt;75%)</span>
+        </label>
+      </div>
+
+      <!-- Matrix Table with Sticky Columns -->
+      <div class="matrix-sheet-wrap" id="matrix-sheet-container">
+        <!-- Rendered via JS -->
+      </div>
+    </div>
+  </div>
+
   <!-- Fullscreen Projector Modal -->
   <div class="projector-modal" id="projector-modal">
     <button class="projector-close-btn" id="btn-close-projector">Close Projector &times;</button>
     <div style="text-align: center;">
       <h2 style="font-size: 28px; font-weight: 800;" id="proj-course">Course Name</h2>
-      <p style="font-size: 16px; color: #94a3b8; margin-top: 4px;" id="proj-section">Section A &bull; Scan using Student Portal</p>
+      <p style="font-size: 16px; color: #94a3b8; margin-top: 4px;" id="proj-section">Section &bull; Scan using Student Portal</p>
     </div>
-    <div class="projector-qr-wrap" id="projector-qr-box">
-      <!-- SVG inserted here -->
-    </div>
+    <div class="projector-qr-wrap" id="projector-qr-box"></div>
     <div style="font-size: 20px; font-weight: 700; color: #60a5fa; font-family: monospace;" id="proj-countdown">
-      Rotating in 15s...
-    </div>
-  </div>
-
-  <!-- Edit Student Name Modal -->
-  <div class="modal-backdrop" id="modal-edit-name">
-    <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title">Edit Student Name</h3>
-        <button id="btn-close-edit-modal" style="background:none;border:none;font-size:18px;cursor:pointer;">&times;</button>
-      </div>
-      <p style="font-size: 13px; color: #64748b; margin-bottom: 14px;">
-        Correct typos made on Day 1 registration. This updates both master roster and past attendance records.
-      </p>
-      <div class="form-group">
-        <label class="form-label">Student ID (USN)</label>
-        <input type="text" class="form-input" id="edit-modal-usn" readonly style="font-family: monospace; font-weight: 700;">
-      </div>
-      <div class="form-group">
-        <label class="form-label">Student Full Name</label>
-        <input type="text" class="form-input" id="edit-modal-name">
-      </div>
-      <div class="modal-actions">
-        <button class="pill-btn pill-btn-outline" id="btn-cancel-edit-name">Cancel</button>
-        <button class="pill-btn pill-btn-dark" id="btn-save-edit-name">Save Name</button>
-      </div>
+      Rotating in 5s...
     </div>
   </div>
 
@@ -982,13 +1283,16 @@ export function getLecturerHtml() {
     let activeSession = null;
     let rotationTimer = null;
     let currentRoster = [];
+    let registeredClasses = [];
+    let matrixDataCache = null;
 
     // Elements
     const loginContainer = document.getElementById('login-container');
     const dashboardContainer = document.getElementById('dashboard-container');
     const topNavActions = document.getElementById('top-nav-actions');
     const formLogin = document.getElementById('form-login');
-    const inputPin = document.getElementById('input-pin');
+    const loginUsername = document.getElementById('login-username');
+    const loginPassword = document.getElementById('login-password');
     const loginError = document.getElementById('login-error');
     const btnLogout = document.getElementById('btn-logout');
 
@@ -997,14 +1301,14 @@ export function getLecturerHtml() {
     const btnSessionToggle = document.getElementById('btn-session-toggle');
     const btnSessionLabel = document.getElementById('btn-session-label');
     const btnExportSession = document.getElementById('btn-export-session');
-    const btnExportMatrix = document.getElementById('btn-export-matrix');
+    const btnViewMatrixSheet = document.getElementById('btn-view-matrix-sheet');
     const btnProjectorToggle = document.getElementById('btn-projector-toggle');
 
     const displayCourse = document.getElementById('display-course-name');
     const displaySection = document.getElementById('display-section-name');
-    const inputCourse = document.getElementById('input-course');
-    const inputSection = document.getElementById('input-section');
-    const selectRotation = document.getElementById('select-rotation');
+    const selectClassDropdown = document.getElementById('select-class-dropdown');
+    const btnQuickAddClass = document.getElementById('btn-quick-add-class');
+    const inputRotationSeconds = document.getElementById('input-rotation-seconds');
     const sessionConfigBox = document.getElementById('session-config-box');
 
     const qrContainer = document.getElementById('att-qr-container');
@@ -1016,6 +1320,42 @@ export function getLecturerHtml() {
     const inputStudentUrl = document.getElementById('input-student-url');
     const btnCopyStudentUrl = document.getElementById('btn-copy-student-url');
 
+    // Modals
+    const modalClasses = document.getElementById('modal-classes');
+    const btnOpenClassesModal = document.getElementById('btn-open-classes-modal');
+    const btnCloseClassesModal = document.getElementById('btn-close-classes-modal');
+    const formAddClass = document.getElementById('form-add-class');
+    const newClassName = document.getElementById('new-class-name');
+    const newSectionName = document.getElementById('new-section-name');
+    const classesListContainer = document.getElementById('classes-list-container');
+
+    const modalCreds = document.getElementById('modal-creds');
+    const btnOpenCredsModal = document.getElementById('btn-open-creds-modal');
+    const btnCloseCredsModal = document.getElementById('btn-close-creds-modal');
+    const btnCancelCreds = document.getElementById('btn-cancel-creds');
+    const formResetCreds = document.getElementById('form-reset-creds');
+    const credsCurrentPass = document.getElementById('creds-current-pass');
+    const credsNewUsername = document.getElementById('creds-new-username');
+    const credsNewPass = document.getElementById('creds-new-pass');
+    const credsConfirmPass = document.getElementById('creds-confirm-pass');
+    const credsError = document.getElementById('creds-error');
+
+    const modalEditStudent = document.getElementById('modal-edit-student');
+    const editOldUsn = document.getElementById('edit-old-usn');
+    const editStudentUsn = document.getElementById('edit-student-usn');
+    const editStudentName = document.getElementById('edit-student-name');
+    const btnCloseEditModal = document.getElementById('btn-close-edit-modal');
+    const btnCancelEditStudent = document.getElementById('btn-cancel-edit-student');
+    const btnSaveEditStudent = document.getElementById('btn-save-edit-student');
+
+    const modalMatrixSheet = document.getElementById('modal-matrix-sheet');
+    const btnCloseMatrixModal = document.getElementById('btn-close-matrix-modal');
+    const matrixSheetContainer = document.getElementById('matrix-sheet-container');
+    const matrixModalTitle = document.getElementById('matrix-modal-title');
+    const matrixSearchInput = document.getElementById('matrix-search-input');
+    const matrixFilterShortage = document.getElementById('matrix-filter-shortage');
+    const btnMatrixDownloadCsv = document.getElementById('btn-matrix-download-csv');
+
     const projectorModal = document.getElementById('projector-modal');
     const projectorQrBox = document.getElementById('projector-qr-box');
     const btnCloseProjector = document.getElementById('btn-close-projector');
@@ -1023,20 +1363,33 @@ export function getLecturerHtml() {
     const projSection = document.getElementById('proj-section');
     const projCountdown = document.getElementById('proj-countdown');
 
-    const modalEditName = document.getElementById('modal-edit-name');
-    const editModalUsn = document.getElementById('edit-modal-usn');
-    const editModalName = document.getElementById('edit-modal-name');
-    const btnCloseEditModal = document.getElementById('btn-close-edit-modal');
-    const btnCancelEditName = document.getElementById('btn-cancel-edit-name');
-    const btnSaveEditName = document.getElementById('btn-save-edit-name');
+    // Force uppercase USN in edit modal
+    editStudentUsn.addEventListener('input', () => {
+      editStudentUsn.value = editStudentUsn.value.toUpperCase();
+    });
 
-    // Populate Student URL
+    // Student URL setup
     inputStudentUrl.value = window.location.origin + '/student';
-
     btnCopyStudentUrl.addEventListener('click', () => {
       navigator.clipboard.writeText(inputStudentUrl.value);
       btnCopyStudentUrl.textContent = 'Copied!';
-      setTimeout(() => { btnCopyStudentUrl.textContent = 'Copy'; }, 1800);
+      setTimeout(() => { btnCopyStudentUrl.textContent = 'Copy Link'; }, 1800);
+    });
+
+    // Preset Pills for Rotation
+    document.querySelectorAll('.preset-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.preset-pill').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        inputRotationSeconds.value = btn.dataset.sec;
+      });
+    });
+
+    inputRotationSeconds.addEventListener('input', () => {
+      const val = parseInt(inputRotationSeconds.value) || 5;
+      document.querySelectorAll('.preset-pill').forEach(p => {
+        p.classList.toggle('active', parseInt(p.dataset.sec) === val);
+      });
     });
 
     // Authentication
@@ -1046,6 +1399,7 @@ export function getLecturerHtml() {
         const data = await res.json();
         if (data.authenticated) {
           showDashboard();
+          await loadClasses();
           fetchActiveSession();
         } else {
           showLogin();
@@ -1062,14 +1416,18 @@ export function getLecturerHtml() {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pin: inputPin.value.trim() })
+          body: JSON.stringify({
+            username: loginUsername.value.trim(),
+            password: loginPassword.value.trim()
+          })
         });
         const data = await res.json();
         if (data.success) {
           showDashboard();
+          await loadClasses();
           fetchActiveSession();
         } else {
-          loginError.textContent = data.error || 'Incorrect Lecturer PIN.';
+          loginError.textContent = data.error || 'Incorrect User ID or Password.';
           loginError.style.display = 'block';
         }
       } catch (err) {
@@ -1095,6 +1453,143 @@ export function getLecturerHtml() {
       dashboardContainer.style.display = 'block';
       topNavActions.style.display = 'flex';
     }
+
+    // Registered Classes Management
+    async function loadClasses() {
+      try {
+        const res = await fetch('/api/classes');
+        const data = await res.json();
+        registeredClasses = data.classes || [];
+        renderClassDropdown();
+        renderClassModalList();
+      } catch (e) {
+        console.error('Error loading classes:', e);
+      }
+    }
+
+    function renderClassDropdown() {
+      selectClassDropdown.innerHTML = '';
+      if (registeredClasses.length === 0) {
+        selectClassDropdown.innerHTML = '<option value="">No classes registered. Click "+ New"</option>';
+        return;
+      }
+      registeredClasses.forEach((c, idx) => {
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.textContent = \`\${c.course_name} — \${c.section_name}\`;
+        selectClassDropdown.appendChild(opt);
+      });
+      updateDisplayedCourseSection();
+    }
+
+    function renderClassModalList() {
+      if (registeredClasses.length === 0) {
+        classesListContainer.innerHTML = '<div style="color: #94a3b8; font-size: 12px; text-align: center; padding: 12px;">No registered classes yet. Add one above.</div>';
+        return;
+      }
+      let html = '';
+      registeredClasses.forEach(c => {
+        html += \`<div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 4px; border-bottom: 1px solid #f1f5f9; font-size: 13px;">
+          <div>
+            <strong>\${c.course_name}</strong>
+            <span style="color: #64748b; font-size: 12px;">(\${c.section_name})</span>
+          </div>
+          <button class="btn-edit-sm" style="color: #dc2626;" onclick="deleteClass('\${c.id}')">Delete</button>
+        </div>\`;
+      });
+      classesListContainer.innerHTML = html;
+    }
+
+    function updateDisplayedCourseSection() {
+      const idx = selectClassDropdown.value;
+      if (registeredClasses[idx]) {
+        displayCourse.textContent = registeredClasses[idx].course_name;
+        displaySection.textContent = \`\${registeredClasses[idx].section_name} • Rotating OTP Security\`;
+      }
+    }
+
+    selectClassDropdown.addEventListener('change', updateDisplayedCourseSection);
+
+    btnOpenClassesModal.addEventListener('click', () => { modalClasses.style.display = 'flex'; });
+    btnQuickAddClass.addEventListener('click', () => { modalClasses.style.display = 'flex'; });
+    btnCloseClassesModal.addEventListener('click', () => { modalClasses.style.display = 'none'; });
+
+    formAddClass.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const course = newClassName.value.trim();
+      const sec = newSectionName.value.trim();
+      if (!course || !sec) return;
+
+      const res = await fetch('/api/classes/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ course_name: course, section_name: sec })
+      });
+      const data = await res.json();
+      if (data.success) {
+        newClassName.value = '';
+        newSectionName.value = '';
+        await loadClasses();
+      } else {
+        alert(data.error || 'Failed to register class.');
+      }
+    });
+
+    window.deleteClass = async function(id) {
+      if (!confirm('Remove this registered class?')) return;
+      const res = await fetch('/api/classes/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: id })
+      });
+      const data = await res.json();
+      if (data.success) {
+        await loadClasses();
+      }
+    };
+
+    // Reset Credentials Modal
+    btnOpenCredsModal.addEventListener('click', () => {
+      credsError.style.display = 'none';
+      formResetCreds.reset();
+      modalCreds.style.display = 'flex';
+    });
+    btnCloseCredsModal.addEventListener('click', () => { modalCreds.style.display = 'none'; });
+    btnCancelCreds.addEventListener('click', () => { modalCreds.style.display = 'none'; });
+
+    formResetCreds.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      credsError.style.display = 'none';
+
+      const curPass = credsCurrentPass.value.trim();
+      const newU = credsNewUsername.value.trim();
+      const newP = credsNewPass.value.trim();
+      const confP = credsConfirmPass.value.trim();
+
+      if (newP !== confP) {
+        credsError.textContent = 'New passwords do not match.';
+        credsError.style.display = 'block';
+        return;
+      }
+
+      const res = await fetch('/api/auth/reset-credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          current_password: curPass,
+          new_username: newU,
+          new_password: newP
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert('Credentials updated successfully. Please use your new User ID and Password on your next login.');
+        modalCreds.style.display = 'none';
+      } else {
+        credsError.textContent = data.error || 'Failed to update credentials.';
+        credsError.style.display = 'block';
+      }
+    });
 
     // Session Management
     async function fetchActiveSession() {
@@ -1125,9 +1620,6 @@ export function getLecturerHtml() {
       displayCourse.textContent = activeSession.course_name;
       displaySection.textContent = \`\${activeSession.section} • Rotating OTP Security\`;
 
-      inputCourse.value = activeSession.course_name;
-      inputSection.value = activeSession.section;
-
       updateQr(activeSession.qr_svg);
       startCountdown(activeSession.expires_at, activeSession.rotation_interval);
       updateRoster(activeSession.roster || []);
@@ -1142,8 +1634,7 @@ export function getLecturerHtml() {
       btnProjectorToggle.disabled = true;
       sessionConfigBox.style.display = 'block';
 
-      displayCourse.textContent = inputCourse.value.trim() || 'Course Name';
-      displaySection.textContent = \`\${inputSection.value.trim() || 'Section A'} • Rotating OTP Security\`;
+      updateDisplayedCourseSection();
 
       qrContainer.innerHTML = \`<div class="att-qr-placeholder">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5">
@@ -1162,7 +1653,6 @@ export function getLecturerHtml() {
 
     btnSessionToggle.addEventListener('click', async () => {
       if (activeSession) {
-        // End Session
         if (!confirm('End current attendance session and lock submissions?')) return;
         const res = await fetch('/api/attendance/session/end', {
           method: 'POST',
@@ -1176,15 +1666,26 @@ export function getLecturerHtml() {
         activeSession = null;
         renderIdleSession();
       } else {
-        // Start Session
-        const course = inputCourse.value.trim() || 'CS401: Distributed Systems';
-        const section = inputSection.value.trim() || 'Section A';
-        const interval = parseInt(selectRotation.value) || 15;
+        // Start Session with selected class & rotation
+        let course = 'CS401: Distributed Systems';
+        let section = 'Section Alpha';
+
+        const idx = selectClassDropdown.value;
+        if (registeredClasses[idx]) {
+          course = registeredClasses[idx].course_name;
+          section = registeredClasses[idx].section_name;
+        }
+
+        const rotationInterval = Math.max(2, parseInt(inputRotationSeconds.value) || 5);
 
         const res = await fetch('/api/attendance/session/start', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ course_name: course, section: section, rotation_interval: interval })
+          body: JSON.stringify({
+            course_name: course,
+            section: section,
+            rotation_interval: rotationInterval
+          })
         });
         const data = await res.json();
         if (data.success) {
@@ -1202,25 +1703,24 @@ export function getLecturerHtml() {
 
     function startCountdown(expiresAtEpoch, intervalSec) {
       stopTimer();
-      const intervalMs = (intervalSec || 15) * 1000;
+      const interval = intervalSec || 5;
 
       function tick() {
         const nowSec = Date.now() / 1000;
-        const remaining = Math.max(0, Math.ceil(expiresAtEpoch - nowSec));
-        countdownDisplay.textContent = remaining + 's';
-        projCountdown.textContent = \`Rotating in \${remaining}s...\`;
+        const remaining = Math.max(0, (expiresAtEpoch - nowSec));
+        countdownDisplay.textContent = Math.ceil(remaining) + 's';
+        projCountdown.textContent = \`Rotating in \${Math.ceil(remaining)}s...\`;
 
-        const pct = Math.min(100, Math.max(0, (remaining / (intervalSec || 15)) * 100));
+        const pct = Math.min(100, Math.max(0, (remaining / interval) * 100));
         countdownProgress.style.width = pct + '%';
 
         if (remaining <= 0) {
-          // Auto-rotate on server
           autoRotate();
         }
       }
 
       tick();
-      rotationTimer = setInterval(tick, 1000);
+      rotationTimer = setInterval(tick, 500);
     }
 
     function stopTimer() {
@@ -1244,7 +1744,6 @@ export function getLecturerHtml() {
           activeSession.qr_svg = data.qr_svg;
           updateQr(data.qr_svg);
           startCountdown(data.expires_at, activeSession.rotation_interval);
-          // Also refresh roster
           fetchActiveSession();
         }
       } catch (e) {
@@ -1252,7 +1751,7 @@ export function getLecturerHtml() {
       }
     }
 
-    // Roster Management & Filtering
+    // Live Roster Management & Cross-checking
     function updateRoster(records) {
       currentRoster = records || [];
       rosterCounter.textContent = \`\${currentRoster.length} Present\`;
@@ -1268,7 +1767,7 @@ export function getLecturerHtml() {
       if (filtered.length === 0) {
         rosterTbody.innerHTML = \`<tr>
           <td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">
-            \${records.length === 0 ? 'No students checked in yet. Display the live QR code.' : 'No students match your search filter.'}
+            \${records.length === 0 ? 'No students checked in yet. Display the live QR code.' : 'No students match your cross-check filter.'}
           </td>
         </tr>\`;
         return;
@@ -1287,7 +1786,7 @@ export function getLecturerHtml() {
             </span>
           </td>
           <td>
-            <button class="btn-edit-sm" onclick="openEditName('\${r.student_id}', '\${encodeURIComponent(r.student_name)}')">
+            <button class="btn-edit-sm" onclick="openEditStudent('\${r.student_id}', '\${encodeURIComponent(r.student_name)}')">
               Edit
             </button>
           </td>
@@ -1300,40 +1799,54 @@ export function getLecturerHtml() {
       renderRosterTable(currentRoster);
     });
 
-    // Edit Student Name Modal
-    window.openEditName = function(usn, nameEncoded) {
-      editModalUsn.value = usn;
-      editModalName.value = decodeURIComponent(nameEncoded);
-      modalEditName.style.display = 'flex';
-      editModalName.focus();
+    // Edit Student USN & Name Modal
+    window.openEditStudent = function(usn, nameEncoded) {
+      editOldUsn.value = usn;
+      editStudentUsn.value = usn;
+      editStudentName.value = decodeURIComponent(nameEncoded);
+      modalEditStudent.style.display = 'flex';
+      editStudentName.focus();
     };
 
     function closeEditModal() {
-      modalEditName.style.display = 'none';
+      modalEditStudent.style.display = 'none';
     }
 
     btnCloseEditModal.addEventListener('click', closeEditModal);
-    btnCancelEditName.addEventListener('click', closeEditModal);
+    btnCancelEditStudent.addEventListener('click', closeEditModal);
 
-    btnSaveEditName.addEventListener('click', async () => {
-      const usn = editModalUsn.value.trim();
-      const newName = editModalName.value.trim();
-      if (!newName) {
-        alert('Please enter a valid student name.');
+    btnSaveEditStudent.addEventListener('click', async () => {
+      const oldUsn = editOldUsn.value.trim().toUpperCase();
+      const newUsn = editStudentUsn.value.trim().toUpperCase();
+      const newName = editStudentName.value.trim();
+
+      if (!newUsn || !newName) {
+        alert('Both USN and Student Name are required.');
         return;
       }
 
-      const course = activeSession ? activeSession.course_name : inputCourse.value.trim();
-      const section = activeSession ? activeSession.section : inputSection.value.trim();
+      let course = 'CS401: Distributed Systems';
+      let section = 'Section Alpha';
+      if (activeSession) {
+        course = activeSession.course_name;
+        section = activeSession.section;
+      } else {
+        const idx = selectClassDropdown.value;
+        if (registeredClasses[idx]) {
+          course = registeredClasses[idx].course_name;
+          section = registeredClasses[idx].section_name;
+        }
+      }
 
       try {
-        const res = await fetch('/api/attendance/student/update-name', {
+        const res = await fetch('/api/attendance/student/update', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             course_name: course,
             section: section,
-            student_id: usn,
+            old_student_id: oldUsn,
+            new_student_id: newUsn,
             new_name: newName
           })
         });
@@ -1342,26 +1855,161 @@ export function getLecturerHtml() {
           closeEditModal();
           // Update local roster
           currentRoster.forEach(r => {
-            if (r.student_id === usn) r.student_name = newName;
+            if (r.student_id === oldUsn) {
+              r.student_id = newUsn;
+              r.student_name = newName;
+            }
           });
           renderRosterTable(currentRoster);
         } else {
-          alert(data.error || 'Failed to update student name.');
+          alert(data.error || 'Failed to update student details.');
         }
       } catch (err) {
-        alert('Network error while updating name.');
+        alert('Network error while updating student.');
       }
     });
 
-    // Exports
-    btnExportSession.addEventListener('click', () => {
-      if (!activeSession) return;
-      window.location.href = \`/api/attendance/export?session_id=\${activeSession.session_id}\`;
+    // In-Website Matrix Sheet Logic
+    btnViewMatrixSheet.addEventListener('click', async () => {
+      await loadMatrixSheetData();
+      modalMatrixSheet.style.display = 'flex';
     });
 
-    btnExportMatrix.addEventListener('click', () => {
-      const course = activeSession ? activeSession.course_name : inputCourse.value.trim();
-      const section = activeSession ? activeSession.section : inputSection.value.trim();
+    btnCloseMatrixModal.addEventListener('click', () => {
+      modalMatrixSheet.style.display = 'none';
+    });
+
+    async function loadMatrixSheetData() {
+      let course = 'CS401: Distributed Systems';
+      let section = 'Section Alpha';
+      if (activeSession) {
+        course = activeSession.course_name;
+        section = activeSession.section;
+      } else {
+        const idx = selectClassDropdown.value;
+        if (registeredClasses[idx]) {
+          course = registeredClasses[idx].course_name;
+          section = registeredClasses[idx].section_name;
+        }
+      }
+
+      matrixModalTitle.textContent = \`Attendance Sheet: \${course}\`;
+      matrixModalSubtitle.textContent = \`Section: \${section} \bull; Click any P / A mark to toggle attendance\`;
+
+      matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #64748b;">Loading attendance matrix...</div>';
+
+      try {
+        const res = await fetch(\`/api/attendance/matrix/data?course_name=\${encodeURIComponent(course)}&section=\${encodeURIComponent(section)}\`);
+        const data = await res.json();
+        matrixDataCache = data;
+        renderMatrixSheet(data);
+      } catch (e) {
+        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #dc2626;">Error loading matrix sheet.</div>';
+      }
+    }
+
+    function renderMatrixSheet(data) {
+      if (!data || !data.students || data.students.length === 0) {
+        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #64748b;">No attendance sessions or students found for this class yet.</div>';
+        return;
+      }
+
+      const q = matrixSearchInput.value.trim().toLowerCase();
+      const filterShortage = matrixFilterShortage.checked;
+
+      const filteredStudents = data.students.filter(st => {
+        const matchesQ = !q || st.student_id.toLowerCase().includes(q) || st.student_name.toLowerCase().includes(q);
+        const pctNum = parseFloat(st.percentage) || 0;
+        const matchesShortage = !filterShortage || pctNum < 75.0;
+        return matchesQ && matchesShortage;
+      });
+
+      let tableHtml = '<table class="matrix-table"><thead><tr>';
+      tableHtml += '<th class="sticky-col-1" style="width: 120px;">USN</th>';
+      tableHtml += '<th class="sticky-col-2" style="width: 180px;">Student Name</th>';
+
+      // Session Columns
+      (data.sessions || []).forEach((s, idx) => {
+        tableHtml += \`<th>Class \${idx + 1}<br><span style="font-size: 11px; font-weight: normal; color: #64748b;">\${s.date_ist || ''}</span></th>\`;
+      });
+
+      tableHtml += '<th>Attended</th><th>Total</th><th>Attendance %</th></tr></thead><tbody>';
+
+      filteredStudents.forEach(st => {
+        const pctNum = parseFloat(st.percentage) || 0;
+        const isShortage = pctNum < 75.0 && data.sessions.length > 0;
+
+        tableHtml += '<tr>';
+        tableHtml += \`<td class="sticky-col-1" style="font-family: monospace; font-weight: 700;">\${st.student_id}</td>\`;
+        tableHtml += \`<td class="sticky-col-2" style="font-weight: 600;">\${st.student_name}</td>\`;
+
+        // Attendance marks per session
+        (data.sessions || []).forEach(s => {
+          const mark = (st.attendance && st.attendance[s.id]) || 'A';
+          const isP = mark === 'P';
+          tableHtml += \`<td style="text-align: center;">
+            <button class="status-pill-toggle \${isP ? 'p-mark' : 'a-mark'}"
+              title="Click to toggle Present/Absent"
+              onclick="toggleAttendanceMark('\${s.id}', '\${st.student_id}', '\${isP ? 'A' : 'P'}')">
+              \${mark}
+            </button>
+          </td>\`;
+        });
+
+        tableHtml += \`<td style="text-align: center; font-weight: 700;">\${st.attended_count}</td>\`;
+        tableHtml += \`<td style="text-align: center; color: #64748b;">\${st.total_classes}</td>\`;
+        tableHtml += \`<td style="text-align: center;">
+          <span class="\${isShortage ? 'shortage-badge' : ''}" style="\${!isShortage ? 'font-weight: 700; color: #059669;' : ''}">
+            \${st.percentage} \${isShortage ? '⚠️' : ''}
+          </span>
+        </td>\`;
+
+        tableHtml += '</tr>';
+      });
+
+      tableHtml += '</tbody></table>';
+      matrixSheetContainer.innerHTML = tableHtml;
+    }
+
+    matrixSearchInput.addEventListener('input', () => {
+      if (matrixDataCache) renderMatrixSheet(matrixDataCache);
+    });
+
+    matrixFilterShortage.addEventListener('change', () => {
+      if (matrixDataCache) renderMatrixSheet(matrixDataCache);
+    });
+
+    // 1-Click Toggle attendance mark
+    window.toggleAttendanceMark = async function(sessionId, studentId, targetStatus) {
+      try {
+        const res = await fetch('/api/attendance/matrix/toggle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ session_id: sessionId, student_id: studentId, action: targetStatus })
+        });
+        const data = await res.json();
+        if (data.success) {
+          // Refresh matrix data
+          await loadMatrixSheetData();
+        }
+      } catch (e) {
+        console.error('Error toggling attendance:', e);
+      }
+    };
+
+    btnMatrixDownloadCsv.addEventListener('click', () => {
+      let course = 'CS401: Distributed Systems';
+      let section = 'Section Alpha';
+      if (activeSession) {
+        course = activeSession.course_name;
+        section = activeSession.section;
+      } else {
+        const idx = selectClassDropdown.value;
+        if (registeredClasses[idx]) {
+          course = registeredClasses[idx].course_name;
+          section = registeredClasses[idx].section_name;
+        }
+      }
       window.location.href = \`/api/attendance/export/matrix?course_name=\${encodeURIComponent(course)}&section=\${encodeURIComponent(section)}\`;
     });
 
@@ -1383,17 +2031,21 @@ export function getLecturerHtml() {
       }
     });
 
+    btnExportSession.addEventListener('click', () => {
+      if (!activeSession) return;
+      window.location.href = \`/api/attendance/export?session_id=\${activeSession.session_id}\`;
+    });
+
     // Periodic roster poll when active
     setInterval(() => {
       if (activeSession) {
         fetchActiveSession();
       }
-    }, 5000);
+    }, 4000);
 
-    // Initial check
+    // Initial load
     checkAuth();
   </script>
 </body>
 </html>`;
 }
-

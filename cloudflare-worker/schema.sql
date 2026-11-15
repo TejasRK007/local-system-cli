@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS attendance_sessions (
     id TEXT PRIMARY KEY,
     course_name TEXT NOT NULL,
     section TEXT NOT NULL,
-    rotation_interval INTEGER NOT NULL DEFAULT 15,
+    rotation_interval INTEGER NOT NULL DEFAULT 5,
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     ended_at TIMESTAMP
@@ -41,6 +41,21 @@ CREATE TABLE IF NOT EXISTS course_students (
     PRIMARY KEY(course_name, section, student_id)
 );
 
+CREATE TABLE IF NOT EXISTS registered_classes (
+    id TEXT PRIMARY KEY,
+    course_name TEXT NOT NULL,
+    section_name TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(course_name, section_name)
+);
+
+CREATE TABLE IF NOT EXISTS lecturer_auth (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS lecturer_sessions (
     token TEXT PRIMARY KEY,
     username TEXT NOT NULL,
@@ -52,4 +67,4 @@ CREATE INDEX IF NOT EXISTS idx_tokens_session ON attendance_tokens(session_id, t
 CREATE INDEX IF NOT EXISTS idx_records_session ON attendance_records(session_id);
 CREATE INDEX IF NOT EXISTS idx_records_device ON attendance_records(session_id, device_id);
 CREATE INDEX IF NOT EXISTS idx_course_students ON course_students(course_name, section, student_id);
-
+CREATE INDEX IF NOT EXISTS idx_registered_classes ON registered_classes(course_name, section_name);
