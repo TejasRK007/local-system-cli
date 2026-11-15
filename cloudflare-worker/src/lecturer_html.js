@@ -1311,19 +1311,28 @@ export function getLecturerHtml() {
       <!-- Right Card: Real-time Roster (Kept visible so lecturer can cross check live and after session) -->
       <div class="att-roster-card">
         <div class="att-roster-header">
-          <div class="att-roster-title-row" style="display: flex; justify-content: space-between; align-items: center;">
+          <div class="att-roster-title-row" style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
             <div style="display: flex; align-items: center; gap: 10px;">
               <h3 class="roster-title" style="margin: 0;">Live Attendance</h3>
               <span class="present-counter" id="roster-counter">0 Present</span>
             </div>
-            <button class="pill-btn pill-btn-outline" id="btn-export-session" disabled title="Export current session attendance as CSV">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
-              <span>Export CSV</span>
-            </button>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <button type="button" class="pill-btn pill-btn-outline" id="btn-manual-entry" title="Manually record attendance if student could not scan">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+                <span>+ Manual Entry</span>
+              </button>
+              <button class="pill-btn pill-btn-outline" id="btn-export-session" disabled title="Export current session attendance as CSV">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                <span>Export CSV</span>
+              </button>
+            </div>
           </div>
           <div class="search-input-wrap" style="margin-top: 10px;">
             <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1461,6 +1470,62 @@ export function getLecturerHtml() {
     </div>
   </div>
 
+  <!-- Manual Student Check-in Modal (Live Session) -->
+  <div class="modal-backdrop" id="modal-manual-entry" style="display: none;">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title">Manual Student Entry</h3>
+        <button type="button" class="modal-close-icon" id="btn-close-manual-modal">&times;</button>
+      </div>
+      <p style="font-size: 13px; color: #64748b; margin-bottom: 14px;">
+        Manually record attendance for a student present in class who could not scan the live QR code.
+      </p>
+      <form id="form-manual-entry">
+        <div class="form-group">
+          <label class="form-label" for="manual-student-usn">Student ID / USN</label>
+          <input type="text" class="form-input" id="manual-student-usn" required placeholder="e.g. 1MS21CS042" style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="manual-student-name">Full Student Name</label>
+          <input type="text" class="form-input" id="manual-student-name" required placeholder="e.g. Alex Rivera">
+        </div>
+        <div id="manual-entry-error" style="display: none; color: #dc2626; font-size: 13px; font-weight: 600; margin-bottom: 12px;"></div>
+        <div class="modal-actions">
+          <button type="button" class="pill-btn pill-btn-outline" id="btn-cancel-manual-entry">Cancel</button>
+          <button type="submit" class="pill-btn pill-btn-dark" id="btn-submit-manual-entry">Mark Present</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add Student to Roster Modal (Attendance Storage) -->
+  <div class="modal-backdrop" id="modal-matrix-add-student" style="display: none;">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title">Add Student to Class Roster</h3>
+        <button type="button" class="modal-close-icon" id="btn-close-matrix-student-modal">&times;</button>
+      </div>
+      <p style="font-size: 13px; color: #64748b; margin-bottom: 14px;" id="matrix-add-student-desc">
+        Add a student to the master roster for this class even if they have not scanned yet.
+      </p>
+      <form id="form-matrix-add-student">
+        <div class="form-group">
+          <label class="form-label" for="matrix-new-student-usn">Student ID / USN</label>
+          <input type="text" class="form-input" id="matrix-new-student-usn" required placeholder="e.g. 1MS21CS042" style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="matrix-new-student-name">Full Student Name</label>
+          <input type="text" class="form-input" id="matrix-new-student-name" required placeholder="e.g. Alex Rivera">
+        </div>
+        <div id="matrix-student-error" style="display: none; color: #dc2626; font-size: 13px; font-weight: 600; margin-bottom: 12px;"></div>
+        <div class="modal-actions">
+          <button type="button" class="pill-btn pill-btn-outline" id="btn-cancel-matrix-student">Cancel</button>
+          <button type="submit" class="pill-btn pill-btn-dark" id="btn-submit-matrix-student">Add to Roster</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Full Screen Attendance Ledger Page (Not a popup) -->
   <div class="attendance-records-page" id="attendance-records-page" style="display: none;">
     <!-- Top Action / Header Bar -->
@@ -1502,7 +1567,16 @@ export function getLecturerHtml() {
         </select>
       </div>
 
-      <div style="display: flex; gap: 10px; align-items: center;">
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <button type="button" class="pill-btn pill-btn-outline" id="btn-matrix-add-student" title="Add student to class roster (even if never scanned once)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="8.5" cy="7" r="4"></circle>
+            <line x1="20" y1="8" x2="20" y2="14"></line>
+            <line x1="23" y1="11" x2="17" y2="11"></line>
+          </svg>
+          <span>+ Add Student</span>
+        </button>
         <button class="pill-btn pill-btn-primary" id="btn-edit-attendance" style="background: #2563eb; color: #ffffff; border: none; font-weight: 600;">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
@@ -1650,6 +1724,29 @@ export function getLecturerHtml() {
     const btnSessionEnd = document.getElementById('btn-session-end');
     const activeSessionActions = document.getElementById('active-session-actions');
 
+    // Manual Entry during Live Session Elements
+    const btnManualEntry = document.getElementById('btn-manual-entry');
+    const modalManualEntry = document.getElementById('modal-manual-entry');
+    const btnCloseManualModal = document.getElementById('btn-close-manual-modal');
+    const btnCancelManualEntry = document.getElementById('btn-cancel-manual-entry');
+    const formManualEntry = document.getElementById('form-manual-entry');
+    const manualStudentUsn = document.getElementById('manual-student-usn');
+    const manualStudentName = document.getElementById('manual-student-name');
+    const manualEntryError = document.getElementById('manual-entry-error');
+    const btnSubmitManualEntry = document.getElementById('btn-submit-manual-entry');
+
+    // Add Student to Class Roster Elements
+    const btnMatrixAddStudent = document.getElementById('btn-matrix-add-student');
+    const modalMatrixAddStudent = document.getElementById('modal-matrix-add-student');
+    const btnCloseMatrixStudentModal = document.getElementById('btn-close-matrix-student-modal');
+    const btnCancelMatrixStudent = document.getElementById('btn-cancel-matrix-student');
+    const formMatrixAddStudent = document.getElementById('form-matrix-add-student');
+    const matrixNewStudentUsn = document.getElementById('matrix-new-student-usn');
+    const matrixNewStudentName = document.getElementById('matrix-new-student-name');
+    const matrixStudentError = document.getElementById('matrix-student-error');
+    const btnSubmitMatrixStudent = document.getElementById('btn-submit-matrix-student');
+    const matrixAddStudentDesc = document.getElementById('matrix-add-student-desc');
+
     let isAttendanceEditMode = false;
     let pendingMatrixChanges = new Map();
 
@@ -1660,10 +1757,158 @@ export function getLecturerHtml() {
     const projSection = document.getElementById('proj-section');
     const projCountdown = document.getElementById('proj-countdown');
 
-    // Force uppercase USN in edit modal
+    // Force uppercase USN in modals
     editStudentUsn.addEventListener('input', () => {
       editStudentUsn.value = editStudentUsn.value.toUpperCase();
     });
+    if (manualStudentUsn) {
+      manualStudentUsn.addEventListener('input', () => {
+        manualStudentUsn.value = manualStudentUsn.value.toUpperCase();
+      });
+    }
+    if (matrixNewStudentUsn) {
+      matrixNewStudentUsn.addEventListener('input', () => {
+        matrixNewStudentUsn.value = matrixNewStudentUsn.value.toUpperCase();
+      });
+    }
+
+    // Manual Entry Modal Listeners
+    if (btnManualEntry) {
+      btnManualEntry.addEventListener('click', () => {
+        if (!activeSession) {
+          alert('Start an attendance session first before recording manual attendance.');
+          return;
+        }
+        manualEntryError.style.display = 'none';
+        formManualEntry.reset();
+        modalManualEntry.style.display = 'flex';
+        manualStudentUsn.focus();
+      });
+    }
+
+    if (btnCloseManualModal) btnCloseManualModal.addEventListener('click', () => { modalManualEntry.style.display = 'none'; });
+    if (btnCancelManualEntry) btnCancelManualEntry.addEventListener('click', () => { modalManualEntry.style.display = 'none'; });
+
+    if (formManualEntry) {
+      formManualEntry.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!activeSession) {
+          alert('No active attendance session.');
+          return;
+        }
+        manualEntryError.style.display = 'none';
+        const usn = manualStudentUsn.value.trim().toUpperCase();
+        const name = manualStudentName.value.trim();
+        if (!usn || !name) {
+          manualEntryError.textContent = 'Both USN and Student Name are required.';
+          manualEntryError.style.display = 'block';
+          return;
+        }
+
+        const origBtnText = btnSubmitManualEntry.innerHTML;
+        btnSubmitManualEntry.disabled = true;
+        btnSubmitManualEntry.innerHTML = '<span>Marking...</span>';
+
+        try {
+          const res = await fetch('/api/attendance/manual-checkin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              session_id: activeSession.session_id,
+              student_id: usn,
+              student_name: name
+            })
+          });
+          const data = await res.json();
+          if (data.success) {
+            modalManualEntry.style.display = 'none';
+            formManualEntry.reset();
+            fetchActiveSession();
+          } else {
+            manualEntryError.textContent = data.error || 'Failed to record manual attendance.';
+            manualEntryError.style.display = 'block';
+          }
+        } catch (err) {
+          manualEntryError.textContent = 'Network error while recording attendance.';
+          manualEntryError.style.display = 'block';
+        } finally {
+          btnSubmitManualEntry.disabled = false;
+          btnSubmitManualEntry.innerHTML = origBtnText;
+        }
+      });
+    }
+
+    // Add Student to Class Roster Listeners (Attendance Storage)
+    if (btnMatrixAddStudent) {
+      btnMatrixAddStudent.addEventListener('click', () => {
+        const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : 'CS401: Distributed Systems:::Section A';
+        const parts = selectedVal.split(':::');
+        const course = parts[0] || 'CS401: Distributed Systems';
+        const section = parts[1] || 'Section A';
+
+        if (matrixAddStudentDesc) {
+          matrixAddStudentDesc.textContent = 'Add student to ' + course + ' (' + section + ') master roster.';
+        }
+        matrixStudentError.style.display = 'none';
+        formMatrixAddStudent.reset();
+        modalMatrixAddStudent.style.display = 'flex';
+        matrixNewStudentUsn.focus();
+      });
+    }
+
+    if (btnCloseMatrixStudentModal) btnCloseMatrixStudentModal.addEventListener('click', () => { modalMatrixAddStudent.style.display = 'none'; });
+    if (btnCancelMatrixStudent) btnCancelMatrixStudent.addEventListener('click', () => { modalMatrixAddStudent.style.display = 'none'; });
+
+    if (formMatrixAddStudent) {
+      formMatrixAddStudent.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : 'CS401: Distributed Systems:::Section A';
+        const parts = selectedVal.split(':::');
+        const course = parts[0] || 'CS401: Distributed Systems';
+        const section = parts[1] || 'Section A';
+
+        matrixStudentError.style.display = 'none';
+        const usn = matrixNewStudentUsn.value.trim().toUpperCase();
+        const name = matrixNewStudentName.value.trim();
+        if (!usn || !name) {
+          matrixStudentError.textContent = 'Both USN and Student Name are required.';
+          matrixStudentError.style.display = 'block';
+          return;
+        }
+
+        const origBtnText = btnSubmitMatrixStudent.innerHTML;
+        btnSubmitMatrixStudent.disabled = true;
+        btnSubmitMatrixStudent.innerHTML = '<span>Adding...</span>';
+
+        try {
+          const res = await fetch('/api/classes/students/add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              course_name: course,
+              section: section,
+              student_id: usn,
+              student_name: name
+            })
+          });
+          const data = await res.json();
+          if (data.success) {
+            modalMatrixAddStudent.style.display = 'none';
+            formMatrixAddStudent.reset();
+            await loadMatrixForCurrentPicker();
+          } else {
+            matrixStudentError.textContent = data.error || 'Failed to add student to roster.';
+            matrixStudentError.style.display = 'block';
+          }
+        } catch (err) {
+          matrixStudentError.textContent = 'Network error while adding student.';
+          matrixStudentError.style.display = 'block';
+        } finally {
+          btnSubmitMatrixStudent.disabled = false;
+          btnSubmitMatrixStudent.innerHTML = origBtnText;
+        }
+      });
+    }
 
     // Student URL setup
     inputStudentUrl.value = window.location.origin + '/student';

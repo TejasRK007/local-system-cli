@@ -870,6 +870,92 @@ export default {
       });
     }
 
+    // Lecturer Manual Entry during Live Attendance
+    if (pathname === '/api/attendance/manual-checkin' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const sessionId = (body.session_id || '').trim();
+      const sId = (body.student_id || '').trim().toUpperCase();
+      const sName = (body.student_name || '').trim();
+
+      if (!sessionId || !sId || !sName) {
+        return jsonResponse({ success: false, error: 'Session ID, Student USN, and Name are required.' }, 400);
+      }
+
+      const sess = await env.DB.prepare(
+        'SELECT course_name, section, is_active FROM attendance_sessions WHERE id = ?'
+      ).bind(sessionId).first();
+
+      if (!sess) {
+        return jsonResponse({ success: false, error: 'Session not found.' }, 404);
+      }
+
+      // Add to course_students master roster
+      await env.DB.prepare(
+        `INSERT INTO course_students (course_name, section, student_id, student_name)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(course_name, section, student_id)
+         DO UPDATE SET student_name = excluded.student_name, updated_at = CURRENT_TIMESTAMP`
+      ).bind(sess.course_name, sess.section, sId, sName).run();
+
+      // Record attendance for this session
+      await env.DB.prepare(
+        `INSERT INTO attendance_records (session_id, student_id, student_name, device_info)
+         VALUES (?, ?, ?, 'Manual Lecturer Entry')
+         ON CONFLICT(session_id, student_id)
+         DO UPDATE SET student_name = excluded.student_name`
+      ).bind(sessionId, sId, sName).run();
+
+      return jsonResponse({
+        success: true,
+        message: `Student ${sId} (${sName}) marked present manually.`,
+        student_id: sId,
+        student_name: sName
+      });
+    }
+
+    // Add Student to Class Roster in Attendance Storage (even if never marked once)
+    if (pathname === '/api/classes/students/add' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const courseName = (body.course_name || '').trim();
+      const section = (body.section || 'Section A').trim();
+      const sId = (body.student_id || '').trim().toUpperCase();
+      const sName = (body.student_name || '').trim();
+
+      if (!courseName || !section || !sId || !sName) {
+        return jsonResponse({ success: false, error: 'Course name, section, student USN, and name are required.' }, 400);
+      }
+
+      await env.DB.prepare(
+        `INSERT INTO course_students (course_name, section, student_id, student_name)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(course_name, section, student_id)
+         DO UPDATE SET student_name = excluded.student_name, updated_at = CURRENT_TIMESTAMP`
+      ).bind(courseName, section, sId, sName).run();
+
+      return jsonResponse({
+        success: true,
+        message: `Added student ${sId} (${sName}) to roster for ${courseName} - ${section}.`,
+        student_id: sId,
+        student_name: sName,
+        course_name: courseName,
+        section: section
+      });
+    }
+
     // -------------------------------------------------------------------------
     // In-Website Matrix Data Endpoint
     // -------------------------------------------------------------------------
