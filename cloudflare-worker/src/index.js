@@ -1,0 +1,783 @@
+/**
+ * Live Classroom Attendance System - Cloudflare Worker
+ * Fully persistent on Cloudflare D1 with zero-loss on reload.
+ */
+
+import QRCode from 'qrcode';
+import { getLecturerHtml } from './lecturer_html.js';
+import { getStudentHtml } from './student_html.js';
+import { getManifestJson, getServiceWorkerJs, getAppIconSvg } from './manifest_sw.js';
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function formatIST(isoOrEpoch) {
+  if (!isoOrEpoch) return '';
+  let d;
+  if (typeof isoOrEpoch === 'number') {
+    // If epoch seconds
+    d = isoOrEpoch < 1e11 ? new Date(isoOrEpoch * 1000) : new Date(isoOrEpoch);
+  } else {
+    // SQLite timestamps: 'YYYY-MM-DD HH:MM:SS'
+    let s = String(isoOrEpoch).trim();
+    if (!s.includes('Z') && !s.includes('+')) {
+      s = s.replace(' ', 'T') + 'Z';
+    }
+    d = new Date(s);
+  }
+  if (isNaN(d.getTime())) return String(isoOrEpoch);
+
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  }).format(d) + ' IST';
+}
+
+async function generateQrSvg(url) {
+  try {
+    return await QRCode.toString(url, {
+      type: 'svg',
+      margin: 1,
+      width: 320,
+      color: {
+        dark: '#000000',
+        light: '#ffffff'
+      }
+    });
+  } catch (err) {
+    return '<svg><text>Error generating QR code</text></svg>';
+  }
+}
+
+function parseCookies(request) {
+  const cookieHeader = request.headers.get('Cookie') || '';
+  const cookies = {};
+  cookieHeader.split(';').forEach((part) => {
+    const [name, ...rest] = part.trim().split('=');
+    if (name) {
+      cookies[name] = decodeURIComponent(rest.join('='));
+    }
+  });
+  return cookies;
+}
+
+async function isLecturerAuthenticated(request, env) {
+  const cookies = parseCookies(request);
+  const token = cookies['lecturer_token'];
+  if (!token) return false;
+
+  try {
+    const now = Date.now() / 1000;
+    const row = await env.DB.prepare(
+      'SELECT token FROM lecturer_sessions WHERE token = ? AND expires_at > ?'
+    ).bind(token, now).first();
+    return !!row;
+  } catch (e) {
+    return false;
+  }
+}
+
+function jsonResponse(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      ...headers
+    }
+  });
+}
+
+function escapeCsv(val) {
+  if (val === null || val === undefined) return '';
+  const str = String(val);
+  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+// ---------------------------------------------------------------------------
+// Main Worker Fetch Handler
+// ---------------------------------------------------------------------------
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const pathname = url.pathname;
+    const method = request.method;
+    const origin = url.origin;
+
+    // CORS preflight
+    if (method === 'OPTIONS') {
+      return new Response(null, {
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Device-Id'
+        }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // Static PWA & Asset Routes
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/manifest.json') {
+      return new Response(getManifestJson(), {
+        headers: { 'Content-Type': 'application/manifest+json; charset=utf-8' }
+      });
+    }
+
+    if (pathname === '/sw.js') {
+      return new Response(getServiceWorkerJs(), {
+        headers: { 'Content-Type': 'application/javascript; charset=utf-8' }
+      });
+    }
+
+    if (pathname === '/ui/assets/icon-192.svg' || pathname === '/ui/assets/icon-192.png') {
+      return new Response(getAppIconSvg(192), {
+        headers: { 'Content-Type': 'image/svg+xml; charset=utf-8' }
+      });
+    }
+
+    if (pathname === '/ui/assets/icon-512.svg' || pathname === '/ui/assets/icon-512.png') {
+      return new Response(getAppIconSvg(512), {
+        headers: { 'Content-Type': 'image/svg+xml; charset=utf-8' }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // Student Check-in & Scanner Views
+    // -------------------------------------------------------------------------
+
+    if (
+      pathname === '/student' ||
+      pathname === '/attendance/student' ||
+      pathname === '/attendance/checkin'
+    ) {
+      return new Response(getStudentHtml(), {
+        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // Lecturer UI
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/' || pathname === '/lecturer') {
+      return new Response(getLecturerHtml(), {
+        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // Authentication Endpoints
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/api/auth/login' && method === 'POST') {
+      let body;
+      try {
+        body = await request.json();
+      } catch (e) {
+        return jsonResponse({ success: false, error: 'Invalid JSON body.' }, 400);
+      }
+
+      const configuredPin = String(env.LECTURER_PIN || '123456').trim();
+      const inputPin = String(body.pin || '').trim();
+
+      if (inputPin !== configuredPin) {
+        return jsonResponse({ success: false, error: 'Incorrect Lecturer PIN.' }, 401);
+      }
+
+      const sessionToken = crypto.randomUUID();
+      const expiresAt = (Date.now() / 1000) + (7 * 24 * 3600); // 7 days
+
+      await env.DB.prepare(
+        'INSERT INTO lecturer_sessions (token, username, expires_at) VALUES (?, ?, ?)'
+      ).bind(sessionToken, 'lecturer', expiresAt).run();
+
+      const cookie = `lecturer_token=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800; Secure`;
+      return jsonResponse({ success: true, message: 'Logged in successfully.' }, 200, {
+        'Set-Cookie': cookie
+      });
+    }
+
+    if (pathname === '/api/auth/logout' && method === 'POST') {
+      const cookies = parseCookies(request);
+      const token = cookies['lecturer_token'];
+      if (token) {
+        await env.DB.prepare('DELETE FROM lecturer_sessions WHERE token = ?').bind(token).run();
+      }
+      return jsonResponse({ success: true }, 200, {
+        'Set-Cookie': 'lecturer_token=; Path=/; HttpOnly; Max-Age=0; Secure'
+      });
+    }
+
+    if (pathname === '/api/auth/check' && method === 'GET') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      return jsonResponse({ authenticated: isAuth });
+    }
+
+    // -------------------------------------------------------------------------
+    // Attendance Session Management (Lecturer)
+    // -------------------------------------------------------------------------
+
+    // Start Session
+    if (pathname === '/api/attendance/session/start' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const courseName = (body.course_name || 'CS401: Distributed Systems').trim();
+      const section = (body.section || 'Section A').trim();
+      const rotationInterval = Math.max(5, parseInt(body.rotation_interval) || 15);
+
+      // End any existing active sessions
+      await env.DB.prepare(
+        'UPDATE attendance_sessions SET is_active = 0, ended_at = CURRENT_TIMESTAMP WHERE is_active = 1'
+      ).run();
+
+      const sessionId = crypto.randomUUID();
+      await env.DB.prepare(
+        `INSERT INTO attendance_sessions (id, course_name, section, rotation_interval, is_active)
+         VALUES (?, ?, ?, ?, 1)`
+      ).bind(sessionId, courseName, section, rotationInterval).run();
+
+      // Generate initial token
+      const initialToken = crypto.randomUUID().substring(0, 12);
+      const expiresAt = (Date.now() / 1000) + rotationInterval;
+
+      await env.DB.prepare(
+        'INSERT INTO attendance_tokens (session_id, token, expires_at) VALUES (?, ?, ?)'
+      ).bind(sessionId, initialToken, expiresAt).run();
+
+      const checkinUrl = `${origin}/student?session_id=${sessionId}&token=${initialToken}`;
+      const qrSvg = await generateQrSvg(checkinUrl);
+
+      return jsonResponse({
+        success: true,
+        session_id: sessionId,
+        course_name: courseName,
+        section: section,
+        rotation_interval: rotationInterval,
+        current_token: initialToken,
+        expires_at: expiresAt,
+        seconds_remaining: rotationInterval,
+        checkin_url: checkinUrl,
+        qr_svg: qrSvg
+      });
+    }
+
+    // Rotate Token
+    if (pathname === '/api/attendance/session/rotate' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      let targetSessionId = body.session_id;
+      let sess;
+
+      if (targetSessionId) {
+        sess = await env.DB.prepare(
+          'SELECT * FROM attendance_sessions WHERE id = ? AND is_active = 1'
+        ).bind(targetSessionId).first();
+      } else {
+        sess = await env.DB.prepare(
+          'SELECT * FROM attendance_sessions WHERE is_active = 1 ORDER BY created_at DESC LIMIT 1'
+        ).first();
+      }
+
+      if (!sess) {
+        return jsonResponse({ success: false, error: 'No active session found.' }, 404);
+      }
+
+      const newToken = crypto.randomUUID().substring(0, 12);
+      const interval = sess.rotation_interval || 15;
+      const expiresAt = (Date.now() / 1000) + interval;
+
+      await env.DB.prepare(
+        'INSERT INTO attendance_tokens (session_id, token, expires_at) VALUES (?, ?, ?)'
+      ).bind(sess.id, newToken, expiresAt).run();
+
+      const checkinUrl = `${origin}/student?session_id=${sess.id}&token=${newToken}`;
+      const qrSvg = await generateQrSvg(checkinUrl);
+
+      return jsonResponse({
+        success: true,
+        session_id: sess.id,
+        new_token: newToken,
+        expires_at: expiresAt,
+        seconds_remaining: interval,
+        checkin_url: checkinUrl,
+        qr_svg: qrSvg
+      });
+    }
+
+    // Get Active Session (auto-refreshes expired tokens and fetches roster)
+    if (pathname === '/api/attendance/session/active' && method === 'GET') {
+      const sess = await env.DB.prepare(
+        'SELECT * FROM attendance_sessions WHERE is_active = 1 ORDER BY created_at DESC LIMIT 1'
+      ).first();
+
+      if (!sess) {
+        return jsonResponse({ success: true, active: false, message: 'No active session.' });
+      }
+
+      const sessionId = sess.id;
+      const interval = sess.rotation_interval || 15;
+      const now = Date.now() / 1000;
+
+      // Latest token
+      const latestTokenRow = await env.DB.prepare(
+        'SELECT token, expires_at FROM attendance_tokens WHERE session_id = ? ORDER BY id DESC LIMIT 1'
+      ).bind(sessionId).first();
+
+      let currentToken;
+      let expiresAt;
+      let qrSvg;
+      let checkinUrl;
+
+      if (!latestTokenRow || latestTokenRow.expires_at <= now) {
+        // Token expired -> auto rotate in D1
+        currentToken = crypto.randomUUID().substring(0, 12);
+        expiresAt = now + interval;
+        await env.DB.prepare(
+          'INSERT INTO attendance_tokens (session_id, token, expires_at) VALUES (?, ?, ?)'
+        ).bind(sessionId, currentToken, expiresAt).run();
+        checkinUrl = `${origin}/student?session_id=${sessionId}&token=${currentToken}`;
+        qrSvg = await generateQrSvg(checkinUrl);
+      } else {
+        currentToken = latestTokenRow.token;
+        expiresAt = latestTokenRow.expires_at;
+        checkinUrl = `${origin}/student?session_id=${sessionId}&token=${currentToken}`;
+        qrSvg = await generateQrSvg(checkinUrl);
+      }
+
+      // Fetch verified records
+      const { results: records } = await env.DB.prepare(
+        `SELECT student_id, student_name, device_info, checked_in_at
+         FROM attendance_records
+         WHERE session_id = ?
+         ORDER BY checked_in_at DESC`
+      ).bind(sessionId).all();
+
+      const formattedRoster = (records || []).map((r) => ({
+        student_id: r.student_id,
+        student_name: r.student_name,
+        device_info: r.device_info || 'Mobile Web Client',
+        checked_in_at: formatIST(r.checked_in_at)
+      }));
+
+      return jsonResponse({
+        success: true,
+        active: true,
+        session_id: sessionId,
+        course_name: sess.course_name,
+        section: sess.section,
+        rotation_interval: interval,
+        current_token: currentToken,
+        expires_at: expiresAt,
+        seconds_remaining: Math.max(0, Math.ceil(expiresAt - now)),
+        checkin_url: checkinUrl,
+        qr_svg: qrSvg,
+        present_count: formattedRoster.length,
+        roster: formattedRoster
+      });
+    }
+
+    // End Session
+    if (pathname === '/api/attendance/session/end' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      let targetId = body.session_id;
+      if (!targetId) {
+        const row = await env.DB.prepare(
+          'SELECT id FROM attendance_sessions WHERE is_active = 1 ORDER BY created_at DESC LIMIT 1'
+        ).first();
+        if (row) targetId = row.id;
+      }
+
+      if (targetId) {
+        await env.DB.prepare(
+          'UPDATE attendance_sessions SET is_active = 0, ended_at = CURRENT_TIMESTAMP WHERE id = ?'
+        ).bind(targetId).run();
+      } else {
+        await env.DB.prepare(
+          'UPDATE attendance_sessions SET is_active = 0, ended_at = CURRENT_TIMESTAMP WHERE is_active = 1'
+        ).run();
+      }
+
+      let totalPresent = 0;
+      if (targetId) {
+        const cntRow = await env.DB.prepare(
+          'SELECT COUNT(*) as cnt FROM attendance_records WHERE session_id = ?'
+        ).bind(targetId).first();
+        if (cntRow) totalPresent = cntRow.cnt;
+      }
+
+      return jsonResponse({
+        success: true,
+        message: `Attendance session closed (${totalPresent} students recorded).`,
+        session_id: targetId,
+        total_present: totalPresent,
+        export_url: targetId ? `/api/attendance/export?session_id=${targetId}` : null
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // Student Check-in Endpoint
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/api/attendance/checkin' && method === 'POST') {
+      let body;
+      try {
+        body = await request.json();
+      } catch (e) {
+        return jsonResponse({ success: false, error: 'Invalid JSON payload.' }, 400);
+      }
+
+      const sessionId = (body.session_id || '').trim();
+      const token = (body.token || '').trim();
+      const sId = (body.student_id || '').trim().toUpperCase();
+      let sName = (body.student_name || '').trim();
+      const devInfo = (body.device_info || 'Mobile Client').trim();
+      const devId = (body.device_id || '').trim();
+
+      if (!sId || !sName) {
+        return jsonResponse({ success: false, error: 'Both Student ID (USN) and Full Name are required.' }, 400);
+      }
+
+      if (!token) {
+        return jsonResponse({ success: false, error: 'Valid QR code token is required.' }, 400);
+      }
+
+      // Check Session Active
+      let sess;
+      if (sessionId) {
+        sess = await env.DB.prepare(
+          'SELECT id, course_name, section, is_active FROM attendance_sessions WHERE id = ?'
+        ).bind(sessionId).first();
+      } else {
+        sess = await env.DB.prepare(
+          'SELECT id, course_name, section, is_active FROM attendance_sessions WHERE is_active = 1 ORDER BY created_at DESC LIMIT 1'
+        ).first();
+      }
+
+      if (!sess) {
+        return jsonResponse({ success: false, error: 'Attendance session not found or has ended.' }, 404);
+      }
+
+      if (!sess.is_active) {
+        return jsonResponse({ success: false, error: 'This attendance session has already ended.' }, 400);
+      }
+
+      const activeSessionId = sess.id;
+      const courseName = sess.course_name;
+      const section = sess.section || 'Section A';
+
+      // 1. Master Roster Check (Self-Registration)
+      const rosterEntry = await env.DB.prepare(
+        'SELECT student_name FROM course_students WHERE course_name = ? AND section = ? AND student_id = ?'
+      ).bind(courseName, section, sId).first();
+
+      if (rosterEntry && rosterEntry.student_name) {
+        // Returning student -> lock to canonical registered name
+        sName = rosterEntry.student_name;
+      } else {
+        // Day 1 student -> auto-register in master roster
+        await env.DB.prepare(
+          `INSERT INTO course_students (course_name, section, student_id, student_name)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(course_name, section, student_id) DO NOTHING`
+        ).bind(courseName, section, sId, sName).run();
+      }
+
+      // 2. Token Validity Check
+      const now = Date.now() / 1000;
+      const tokenRow = await env.DB.prepare(
+        'SELECT expires_at FROM attendance_tokens WHERE session_id = ? AND token = ? ORDER BY id DESC LIMIT 1'
+      ).bind(activeSessionId, token).first();
+
+      if (!tokenRow) {
+        return jsonResponse({
+          success: false,
+          error: 'Invalid QR code token. Please scan the live QR code on the screen.'
+        }, 400);
+      }
+
+      // Grace period of 1.0s for network latency
+      if (now > (tokenRow.expires_at + 1.0)) {
+        return jsonResponse({
+          success: false,
+          error: 'QR code token expired. Screenshots cannot be used. Scan the live screen.'
+        }, 400);
+      }
+
+      // 3. Duplicate Student Check
+      const existingStudent = await env.DB.prepare(
+        'SELECT id FROM attendance_records WHERE session_id = ? AND student_id = ?'
+      ).bind(activeSessionId, sId).first();
+
+      if (existingStudent) {
+        return jsonResponse({
+          success: false,
+          already_checked_in: true,
+          error: `Student '${sId}' has already checked in for this session.`
+        }, 400);
+      }
+
+      // 4. Anti-Proxy Device Check (1 submission per physical device)
+      if (devId) {
+        const existingDevice = await env.DB.prepare(
+          'SELECT student_id, student_name FROM attendance_records WHERE session_id = ? AND device_id = ?'
+        ).bind(activeSessionId, devId).first();
+
+        if (existingDevice) {
+          return jsonResponse({
+            success: false,
+            device_already_used: true,
+            error: `Proxy attendance blocked: This device has already checked in for '${existingDevice.student_name}' (${existingDevice.student_id}). Only one submission per device is permitted.`
+          }, 400);
+        }
+      }
+
+      // 5. Record verified check-in
+      await env.DB.prepare(
+        `INSERT INTO attendance_records (session_id, student_id, student_name, device_info, device_id)
+         VALUES (?, ?, ?, ?, ?)`
+      ).bind(activeSessionId, sId, sName, devInfo, devId || null).run();
+
+      const istFormattedTime = formatIST(new Date());
+
+      return jsonResponse({
+        success: true,
+        message: `Attendance verified for ${sName} (${sId}).`,
+        student_id: sId,
+        student_name: sName,
+        course_name: courseName,
+        timestamp: istFormattedTime
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // Lecturer Edit Student Name
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/api/attendance/student/update-name' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const sId = (body.student_id || '').trim().toUpperCase();
+      const courseName = (body.course_name || '').trim();
+      const section = (body.section || 'Section A').trim();
+      const newName = (body.new_name || '').trim();
+
+      if (!sId) {
+        return jsonResponse({ success: false, error: 'Student ID (USN) is required.' }, 400);
+      }
+      if (!newName) {
+        return jsonResponse({ success: false, error: 'Student name cannot be empty.' }, 400);
+      }
+
+      // Upsert master roster
+      await env.DB.prepare(
+        `INSERT INTO course_students (course_name, section, student_id, student_name)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(course_name, section, student_id)
+         DO UPDATE SET student_name = excluded.student_name, updated_at = CURRENT_TIMESTAMP`
+      ).bind(courseName, section, sId, newName).run();
+
+      // Update past attendance records for this course & section
+      await env.DB.prepare(
+        `UPDATE attendance_records
+         SET student_name = ?
+         WHERE student_id = ? AND session_id IN (
+           SELECT id FROM attendance_sessions WHERE course_name = ? AND section = ?
+         )`
+      ).bind(newName, sId, courseName, section).run();
+
+      return jsonResponse({
+        success: true,
+        message: `Updated canonical name for ${sId} to '${newName}'.`,
+        student_id: sId,
+        student_name: newName,
+        course_name: courseName,
+        section: section
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // CSV Session Export
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/api/attendance/export' && method === 'GET') {
+      const sessionId = url.searchParams.get('session_id');
+      if (!sessionId) {
+        return new Response('Missing session_id parameter.', { status: 400 });
+      }
+
+      const sess = await env.DB.prepare(
+        'SELECT course_name, section, created_at FROM attendance_sessions WHERE id = ?'
+      ).bind(sessionId).first();
+
+      const course = sess ? sess.course_name : 'Course';
+      const section = sess ? sess.section : 'A';
+
+      const { results: rows } = await env.DB.prepare(
+        `SELECT student_id, student_name, device_info, checked_in_at
+         FROM attendance_records
+         WHERE session_id = ?
+         ORDER BY checked_in_at ASC`
+      ).bind(sessionId).all();
+
+      const lines = [];
+      lines.push(`# Attendance Roster,Course: ${escapeCsv(course)},Section: ${escapeCsv(section)}`);
+      lines.push('Student ID,Student Name,Check-in Timestamp (IST),Status,Device Info');
+
+      (rows || []).forEach((r) => {
+        lines.push([
+          escapeCsv(r.student_id),
+          escapeCsv(r.student_name),
+          escapeCsv(formatIST(r.checked_in_at)),
+          'Verified Present',
+          escapeCsv(r.device_info)
+        ].join(','));
+      });
+
+      const csvContent = lines.join('\r\n');
+      const filename = `attendance_${course.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}.csv`;
+
+      return new Response(csvContent, {
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${filename}"`
+        }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // Subject Matrix CSV Export (Cumulative Semester Matrix)
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/api/attendance/export/matrix' && method === 'GET') {
+      const courseName = (url.searchParams.get('course_name') || 'CS401: Distributed Systems').trim();
+      const section = (url.searchParams.get('section') || 'Section A').trim();
+
+      // 1. Fetch all sessions for this course & section
+      const { results: sessions } = await env.DB.prepare(
+        `SELECT id, created_at FROM attendance_sessions
+         WHERE course_name = ? AND section = ?
+         ORDER BY created_at ASC`
+      ).bind(courseName, section).all();
+
+      // 2. Fetch master roster of students
+      let { results: students } = await env.DB.prepare(
+        `SELECT student_id, student_name FROM course_students
+         WHERE course_name = ? AND section = ?
+         ORDER BY student_id ASC`
+      ).bind(courseName, section).all();
+
+      if (!students || students.length === 0) {
+        // Fallback to distinct from attendance_records
+        const { results: fallback } = await env.DB.prepare(
+          `SELECT DISTINCT student_id, student_name FROM attendance_records
+           WHERE session_id IN (
+             SELECT id FROM attendance_sessions WHERE course_name = ? AND section = ?
+           )
+           ORDER BY student_id ASC`
+        ).bind(courseName, section).all();
+        students = fallback || [];
+      }
+
+      // 3. Map check-ins: session_id -> Set(student_id)
+      const sessionIds = (sessions || []).map((s) => s.id);
+      const checkinMap = {};
+      sessionIds.forEach((id) => { checkinMap[id] = new Set(); });
+
+      if (sessionIds.length > 0) {
+        const placeholders = sessionIds.map(() => '?').join(',');
+        const { results: records } = await env.DB.prepare(
+          `SELECT session_id, student_id FROM attendance_records
+           WHERE session_id IN (${placeholders})`
+        ).bind(...sessionIds).all();
+
+        (records || []).forEach((r) => {
+          if (checkinMap[r.session_id]) {
+            checkinMap[r.session_id].add(r.student_id);
+          }
+        });
+      }
+
+      const totalSessions = sessions.length;
+      const lines = [];
+      lines.push(`# Attendance Subject Matrix Report,Course: ${escapeCsv(courseName)},Section: ${escapeCsv(section)}`);
+
+      // Headers: USN, Student Name, Class 1 (IST Date), Class 2 (IST Date)..., Attended Classes, Total Classes, Attendance %
+      const headers = ['USN', 'Student Name'];
+      sessions.forEach((s, idx) => {
+        headers.push(`Class ${idx + 1} (${formatIST(s.created_at)})`);
+      });
+      headers.push('Attended Classes', 'Total Classes', 'Attendance %');
+      lines.push(headers.map(escapeCsv).join(','));
+
+      // Rows for each student
+      (students || []).forEach((st) => {
+        const row = [st.student_id, st.student_name];
+        let attended = 0;
+
+        sessions.forEach((s) => {
+          if (checkinMap[s.id] && checkinMap[s.id].has(st.student_id)) {
+            row.push('P');
+            attended++;
+          } else {
+            row.push('A');
+          }
+        });
+
+        const pct = totalSessions > 0 ? ((attended / totalSessions) * 100).toFixed(1) + '%' : '0.0%';
+        row.push(attended, totalSessions, pct);
+        lines.push(row.map(escapeCsv).join(','));
+      });
+
+      const csvContent = lines.join('\r\n');
+      const filename = `matrix_${courseName.replace(/[^a-zA-Z0-9]/g, '_')}_${section.replace(/[^a-zA-Z0-9]/g, '_')}.csv`;
+
+      return new Response(csvContent, {
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${filename}"`
+        }
+      });
+    }
+
+    return new Response('Not Found', { status: 404 });
+  }
+};
+

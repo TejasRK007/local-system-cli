@@ -47,4 +47,8 @@ manual_test/
 my_sandbox/
 cloudflared.exe
 *.zip
+node_modules/
+.wrangler/
+cloudflare-worker/node_modules/
+
 

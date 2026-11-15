@@ -1,6 +1,7 @@
 """Tests for the Local Agent Web UI FastAPI server endpoints."""
 
 from fastapi.testclient import TestClient
+import uuid
 
 from app.server import app
 from app.workspaces import WorkspaceManager
@@ -813,9 +814,14 @@ def test_lecturer_update_student_name() -> None:
     assert "Alx Rivra" not in export_res.text
 
 
+
+
+
+
+
 def test_attendance_matrix_export() -> None:
     """Ensure cumulative matrix export formats students vs dates correctly with P and A marks."""
-    course = "Computer Networks"
+    course = f"Net_{uuid.uuid4().hex[:8]}"
     sec = "Section C"
 
     # Class 1
@@ -878,7 +884,6 @@ def test_attendance_matrix_export() -> None:
     assert "1MS21CS001,Student One,P,P,2,2,100.0%" in csv_text
     # Student 2 attended 1/2 -> 50.0% (P for class 1, A for class 2)
     assert "1MS21CS002,Student Two,P,A,1,2,50.0%" in csv_text
-
 
 
 def test_canvas_fp_allows_different_devices() -> None:
@@ -1029,70 +1034,6 @@ def test_lecturer_update_student_name() -> None:
     assert "Alx Rivra" not in export_res.text
 
 
-def test_attendance_matrix_export() -> None:
-    """Ensure cumulative matrix export formats students vs dates correctly with P and A marks."""
-    course = "Computer Networks"
-    sec = "Section C"
 
-    # Class 1
-    s1 = client.post(
-        "/api/attendance/session/start",
-        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
-    ).json()
-
-    # Student 1 present, Student 2 present
-    client.post(
-        "/api/attendance/checkin",
-        json={
-            "session_id": s1["session_id"],
-            "token": s1["current_token"],
-            "student_id": "1MS21CS001",
-            "student_name": "Student One",
-            "device_id": "d1_" + ("1" * 61),
-        },
-    )
-    client.post(
-        "/api/attendance/checkin",
-        json={
-            "session_id": s1["session_id"],
-            "token": s1["current_token"],
-            "student_id": "1MS21CS002",
-            "student_name": "Student Two",
-            "device_id": "d2_" + ("2" * 61),
-        },
-    )
-    client.post("/api/attendance/session/end")
-
-    # Class 2
-    s2 = client.post(
-        "/api/attendance/session/start",
-        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
-    ).json()
-
-    # Only Student 1 present (Student 2 absent)
-    client.post(
-        "/api/attendance/checkin",
-        json={
-            "session_id": s2["session_id"],
-            "token": s2["current_token"],
-            "student_id": "1MS21CS001",
-            "student_name": "Student One",
-            "device_id": "d1_" + ("1" * 61),
-        },
-    )
-    client.post("/api/attendance/session/end")
-
-    # Download Matrix CSV
-    matrix_res = client.get(f"/api/attendance/export/matrix?course_name={course}&section={sec}")
-    assert matrix_res.status_code == 200
-    assert "text/csv" in matrix_res.headers["content-type"]
-    csv_text = matrix_res.text
-
-    assert "USN,Student Name" in csv_text
-    assert "Attended Classes,Total Classes,Attendance %" in csv_text
-    # Student 1 attended 2/2 -> 100.0%
-    assert "1MS21CS001,Student One,P,P,2,2,100.0%" in csv_text
-    # Student 2 attended 1/2 -> 50.0% (P for class 1, A for class 2)
-    assert "1MS21CS002,Student Two,P,A,1,2,50.0%" in csv_text
 
 
