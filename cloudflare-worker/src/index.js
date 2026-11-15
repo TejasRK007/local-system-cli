@@ -288,7 +288,21 @@ export default {
 
     if (pathname === '/api/auth/check' && method === 'GET') {
       const isAuth = await isLecturerAuthenticated(request, env);
-      return jsonResponse({ authenticated: isAuth });
+      let username = 'Lecturer';
+      if (isAuth) {
+        try {
+          const cookies = parseCookies(request);
+          const token = cookies['lecturer_token'];
+          const sess = await env.DB.prepare('SELECT username FROM lecturer_sessions WHERE token = ?').bind(token).first();
+          if (sess && sess.username) {
+            username = sess.username;
+          } else {
+            const authRow = await env.DB.prepare('SELECT username FROM lecturer_auth LIMIT 1').first();
+            if (authRow && authRow.username) username = authRow.username;
+          }
+        } catch (e) {}
+      }
+      return jsonResponse({ authenticated: isAuth, username });
     }
 
     // -------------------------------------------------------------------------
@@ -303,9 +317,9 @@ export default {
       if (!classes || classes.length === 0) {
         // Seed initial default classes
         const initial = [
-          { id: crypto.randomUUID(), course: 'CS401: Distributed Systems', sec: 'Section Alpha' },
-          { id: crypto.randomUUID(), course: 'CS302: Database Management Systems', sec: 'Section Beta' },
-          { id: crypto.randomUUID(), course: 'EC204: Signals & Systems', sec: 'Batch Morning' }
+          { id: crypto.randomUUID(), course: 'CS401: Distributed Systems', sec: 'Section A' },
+          { id: crypto.randomUUID(), course: 'CS302: Database Management Systems', sec: 'Section B' },
+          { id: crypto.randomUUID(), course: 'EC204: Signals & Systems', sec: 'Section C' }
         ];
         for (const item of initial) {
           await env.DB.prepare(
@@ -416,7 +430,7 @@ export default {
       try { body = await request.json(); } catch (e) {}
 
       const courseName = (body.course_name || 'CS401: Distributed Systems').trim();
-      const section = (body.section || 'Section Alpha').trim();
+      const section = (body.section || 'Section A').trim();
       // Default to 5 seconds, allow user to set down to 2 seconds
       const rotationInterval = Math.max(2, parseInt(body.rotation_interval) || 5);
 
@@ -670,7 +684,7 @@ export default {
 
       const activeSessionId = sess.id;
       const courseName = sess.course_name;
-      const section = sess.section || 'Section Alpha';
+      const section = sess.section || 'Section A';
 
       // 1. Master Roster Check (Self-Registration)
       const rosterEntry = await env.DB.prepare(
@@ -770,7 +784,7 @@ export default {
       const oldId = (body.old_student_id || body.student_id || '').trim().toUpperCase();
       const newId = (body.new_student_id || body.student_id || oldId).trim().toUpperCase();
       const courseName = (body.course_name || '').trim();
-      const section = (body.section || 'Section Alpha').trim();
+      const section = (body.section || 'Section A').trim();
       const newName = (body.new_name || '').trim();
 
       if (!oldId || !newId) {
@@ -847,7 +861,7 @@ export default {
 
     if (pathname === '/api/attendance/matrix/data' && method === 'GET') {
       const courseName = (url.searchParams.get('course_name') || 'CS401: Distributed Systems').trim();
-      const section = (url.searchParams.get('section') || 'Section Alpha').trim();
+      const section = (url.searchParams.get('section') || 'Section A').trim();
 
       // 1. Fetch all sessions
       const { results: sessions } = await env.DB.prepare(
@@ -986,7 +1000,7 @@ export default {
       ).bind(sessionId).first();
 
       const course = sess ? sess.course_name : 'Course';
-      const section = sess ? sess.section : 'Alpha';
+      const section = sess ? sess.section : 'Section A';
 
       const { results: rows } = await env.DB.prepare(
         `SELECT student_id, student_name, device_info, checked_in_at
@@ -1026,7 +1040,7 @@ export default {
 
     if (pathname === '/api/attendance/export/matrix' && method === 'GET') {
       const courseName = (url.searchParams.get('course_name') || 'CS401: Distributed Systems').trim();
-      const section = (url.searchParams.get('section') || 'Section Alpha').trim();
+      const section = (url.searchParams.get('section') || 'Section A').trim();
 
       const { results: sessions } = await env.DB.prepare(
         `SELECT id, created_at FROM attendance_sessions

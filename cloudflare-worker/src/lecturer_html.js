@@ -102,6 +102,102 @@ export function getLecturerHtml() {
       gap: 10px;
     }
 
+    /* Top Right Profile Avatar & Dropdown Menu */
+    .profile-menu-container {
+      position: relative;
+    }
+
+    .profile-avatar-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #f1f5f9;
+      border: 1.5px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #334155;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      outline: none;
+    }
+
+    .profile-avatar-btn:hover {
+      background: #e2e8f0;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+
+    .profile-dropdown-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 220px;
+      background: #ffffff;
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1);
+      z-index: 1000;
+      padding: 6px;
+      display: none;
+    }
+
+    .profile-dropdown-menu.show {
+      display: block;
+    }
+
+    .profile-menu-header {
+      padding: 8px 12px 6px;
+    }
+
+    .profile-menu-user {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .profile-menu-role {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .profile-menu-divider {
+      height: 1px;
+      background: #f1f5f9;
+      margin: 6px 0;
+    }
+
+    .profile-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      background: transparent;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #334155;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .profile-menu-item:hover {
+      background: #f8fafc;
+      color: #0f172a;
+    }
+
+    .profile-menu-danger {
+      color: var(--error-red);
+    }
+
+    .profile-menu-danger:hover {
+      background: var(--error-bg);
+      color: #b91c1c;
+    }
+
     /* Login Screen Container */
     .login-container {
       flex: 1;
@@ -463,12 +559,20 @@ export function getLecturerHtml() {
       width: 100%;
       aspect-ratio: 1 / 1;
       max-width: 380px;
-      margin: 0 auto 16px auto;
+      margin: 0 auto 8px auto;
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
       padding: 16px;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+
+    .att-qr-box:hover {
+      transform: scale(1.015);
+      border-color: var(--brand-blue);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07);
     }
 
     .att-qr-box svg {
@@ -903,15 +1007,47 @@ export function getLecturerHtml() {
         <span>Register Classes</span>
       </button>
 
-      <button class="pill-btn pill-btn-outline" id="btn-open-creds-modal" title="Change Lecturer Username and Password">
+      <button class="pill-btn pill-btn-outline" id="btn-top-view-records" title="View stored attendance for all classes">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="3" y1="9" x2="21" y2="9"></line>
+          <line x1="3" y1="15" x2="21" y2="15"></line>
+          <line x1="9" y1="3" x2="9" y2="21"></line>
+          <line x1="15" y1="3" x2="15" y2="21"></line>
         </svg>
-        <span>Reset ID & Password</span>
+        <span>View Attendance</span>
       </button>
 
-      <button class="pill-btn pill-btn-outline" id="btn-logout" title="Sign out of lecturer console">Sign Out</button>
+      <div class="profile-menu-container" id="profile-menu-container">
+        <button class="profile-avatar-btn" id="btn-profile-avatar" title="Account profile and settings" aria-label="Lecturer profile menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+        </button>
+        <div class="profile-dropdown-menu" id="profile-dropdown-menu">
+          <div class="profile-menu-header">
+            <div class="profile-menu-user" id="profile-username-display">Lecturer</div>
+            <div class="profile-menu-role">Faculty Administrator</div>
+          </div>
+          <div class="profile-menu-divider"></div>
+          <button class="profile-menu-item" id="btn-menu-reset-creds">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span>Reset ID & Password</span>
+          </button>
+          <button class="profile-menu-item profile-menu-danger" id="btn-menu-logout">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </div>
     </div>
   </nav>
 
@@ -920,27 +1056,23 @@ export function getLecturerHtml() {
     <div class="login-card">
       <div class="login-badge">Faculty Access</div>
       <h2 class="login-title">Lecturer Sign-In</h2>
-      <p class="login-desc">Enter your lecturer credentials to manage class attendance sessions.</p>
+      <p class="login-desc">Enter your credentials to manage class attendance sessions.</p>
 
       <form id="form-login">
         <div class="form-group">
-          <label class="form-label" for="login-username">Lecturer User ID</label>
-          <input type="text" class="form-input" id="login-username" value="lecturer" placeholder="Username (Default: lecturer)" required autocomplete="username">
+          <label class="form-label" for="login-username">User ID</label>
+          <input type="text" class="form-input" id="login-username" placeholder="Enter User ID" required autocomplete="username">
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="login-password">Password / PIN</label>
-          <input type="password" class="form-input" id="login-password" placeholder="Password (Default: 123456)" required autocomplete="current-password">
+          <label class="form-label" for="login-password">Password</label>
+          <input type="password" class="form-input" id="login-password" placeholder="Enter Password" required autocomplete="current-password">
         </div>
 
         <button type="submit" class="btn-submit" id="btn-submit-login">
           <span>Sign In to Dashboard</span>
         </button>
       </form>
-
-      <div class="login-hint" id="login-hint">
-        Default: Username <strong>lecturer</strong> &bull; Password <strong>123456</strong>
-      </div>
       <div id="login-error" style="display: none; color: #dc2626; font-size: 13px; font-weight: 600; margin-top: 12px;"></div>
     </div>
   </div>
@@ -980,13 +1112,6 @@ export function getLecturerHtml() {
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
           <span>Export Session CSV</span>
-        </button>
-
-        <button class="pill-btn pill-btn-outline" id="btn-projector-toggle" disabled title="Open classroom projector view">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
-          </svg>
-          <span>Projector Mode</span>
         </button>
 
         <button class="pill-btn pill-btn-dark" id="btn-session-toggle">
@@ -1038,7 +1163,7 @@ export function getLecturerHtml() {
         </div>
 
         <!-- Main QR Display -->
-        <div class="att-qr-box" id="att-qr-container">
+        <div class="att-qr-box" id="att-qr-container" title="Click QR to enter fullscreen projector view">
           <div class="att-qr-placeholder" id="att-placeholder">
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5">
               <rect x="3" y="3" width="7" height="7"></rect>
@@ -1048,6 +1173,12 @@ export function getLecturerHtml() {
             </svg>
             <span>Click "Start Session" to project the live rotating QR code</span>
           </div>
+        </div>
+        <div class="qr-click-hint" style="font-size: 11.5px; color: #64748b; text-align: center; margin-bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 5px;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>
+          </svg>
+          <span>Click QR code to enter fullscreen projector view</span>
         </div>
 
         <!-- Rotation Countdown -->
@@ -1131,7 +1262,7 @@ export function getLecturerHtml() {
         <button class="modal-close-icon" id="btn-close-classes-modal">&times;</button>
       </div>
       <p style="font-size: 13px; color: #64748b; margin-bottom: 14px;">
-        Register your courses and give each section a clear name (e.g. "Section Alpha", "Batch Morning", "Section Emerald").
+        Register your courses and define class sections for attendance tracking.
       </p>
 
       <form id="form-add-class" style="margin-bottom: 20px;">
@@ -1140,8 +1271,8 @@ export function getLecturerHtml() {
           <input type="text" class="form-input" id="new-class-name" placeholder="e.g. CS401: Distributed Systems" required>
         </div>
         <div class="form-group">
-          <label class="form-label" for="new-section-name">Section Name (Not just number)</label>
-          <input type="text" class="form-input" id="new-section-name" placeholder="e.g. Section Alpha or Morning Batch" required>
+          <label class="form-label" for="new-section-name">Section Name</label>
+          <input type="text" class="form-input" id="new-section-name" placeholder="e.g. Section A" required>
         </div>
         <button type="submit" class="btn-submit" style="height: 40px;">+ Save & Register Class</button>
       </form>
@@ -1172,7 +1303,7 @@ export function getLecturerHtml() {
 
         <div class="form-group">
           <label class="form-label" for="creds-new-username">New User ID (Username)</label>
-          <input type="text" class="form-input" id="creds-new-username" required placeholder="e.g. prof_karthik">
+          <input type="text" class="form-input" id="creds-new-username" required placeholder="Enter new User ID">
         </div>
 
         <div class="form-group">
@@ -1308,7 +1439,15 @@ export function getLecturerHtml() {
     const loginUsername = document.getElementById('login-username');
     const loginPassword = document.getElementById('login-password');
     const loginError = document.getElementById('login-error');
-    const btnLogout = document.getElementById('btn-logout');
+
+    // Top Row Navigation & Profile Menu
+    const btnTopViewRecords = document.getElementById('btn-top-view-records');
+    const profileMenuContainer = document.getElementById('profile-menu-container');
+    const btnProfileAvatar = document.getElementById('btn-profile-avatar');
+    const profileDropdownMenu = document.getElementById('profile-dropdown-menu');
+    const profileUsernameDisplay = document.getElementById('profile-username-display');
+    const btnMenuResetCreds = document.getElementById('btn-menu-reset-creds');
+    const btnMenuLogout = document.getElementById('btn-menu-logout');
 
     const statusBadge = document.getElementById('att-status-badge');
     const statusText = document.getElementById('att-status-text');
@@ -1316,7 +1455,6 @@ export function getLecturerHtml() {
     const btnSessionLabel = document.getElementById('btn-session-label');
     const btnExportSession = document.getElementById('btn-export-session');
     const btnViewMatrixSheet = document.getElementById('btn-view-matrix-sheet');
-    const btnProjectorToggle = document.getElementById('btn-projector-toggle');
 
     const displayCourse = document.getElementById('display-course-name');
     const displaySection = document.getElementById('display-section-name');
@@ -1344,7 +1482,6 @@ export function getLecturerHtml() {
     const classesListContainer = document.getElementById('classes-list-container');
 
     const modalCreds = document.getElementById('modal-creds');
-    const btnOpenCredsModal = document.getElementById('btn-open-creds-modal');
     const btnCloseCredsModal = document.getElementById('btn-close-creds-modal');
     const btnCancelCreds = document.getElementById('btn-cancel-creds');
     const formResetCreds = document.getElementById('form-reset-creds');
@@ -1412,6 +1549,9 @@ export function getLecturerHtml() {
         const res = await fetch('/api/auth/check');
         const data = await res.json();
         if (data.authenticated) {
+          if (data.username && profileUsernameDisplay) {
+            profileUsernameDisplay.textContent = data.username;
+          }
           showDashboard();
           await loadClasses();
           fetchActiveSession();
@@ -1426,17 +1566,22 @@ export function getLecturerHtml() {
     formLogin.addEventListener('submit', async (e) => {
       e.preventDefault();
       loginError.style.display = 'none';
+      const u = loginUsername.value.trim();
+      const p = loginPassword.value.trim();
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            username: loginUsername.value.trim(),
-            password: loginPassword.value.trim()
+            username: u,
+            password: p
           })
         });
         const data = await res.json();
         if (data.success) {
+          if (profileUsernameDisplay) {
+            profileUsernameDisplay.textContent = data.username || u;
+          }
           showDashboard();
           await loadClasses();
           fetchActiveSession();
@@ -1450,7 +1595,27 @@ export function getLecturerHtml() {
       }
     });
 
-    btnLogout.addEventListener('click', async () => {
+    // Profile Dropdown Actions
+    btnProfileAvatar.addEventListener('click', (e) => {
+      e.stopPropagation();
+      profileDropdownMenu.classList.toggle('show');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (profileDropdownMenu && !profileMenuContainer.contains(e.target)) {
+        profileDropdownMenu.classList.remove('show');
+      }
+    });
+
+    btnMenuResetCreds.addEventListener('click', () => {
+      profileDropdownMenu.classList.remove('show');
+      credsError.style.display = 'none';
+      formResetCreds.reset();
+      modalCreds.style.display = 'flex';
+    });
+
+    btnMenuLogout.addEventListener('click', async () => {
+      profileDropdownMenu.classList.remove('show');
       await fetch('/api/auth/logout', { method: 'POST' });
       showLogin();
     });
@@ -1459,6 +1624,7 @@ export function getLecturerHtml() {
       loginContainer.style.display = 'flex';
       dashboardContainer.style.display = 'none';
       topNavActions.style.display = 'none';
+      if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
       stopTimer();
     }
 
@@ -1503,13 +1669,13 @@ export function getLecturerHtml() {
       }
       let html = '';
       registeredClasses.forEach(c => {
-        html += \`<div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 4px; border-bottom: 1px solid #f1f5f9; font-size: 13px;">
-          <div>
-            <strong>\${c.course_name}</strong>
-            <span style="color: #64748b; font-size: 12px;">(\${c.section_name})</span>
-          </div>
-          <button class="btn-edit-sm" style="color: #dc2626;" onclick="deleteClass('\${c.id}')">Delete</button>
-        </div>\`;
+        html += '<div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 6px; border-bottom: 1px solid #f1f5f9; font-size: 13px;">' +
+          '<div>' +
+            '<strong>' + c.course_name + '</strong> ' +
+            '<span style="color: #64748b; font-size: 12px;">(' + c.section_name + ')</span>' +
+          '</div>' +
+          '<span style="color: #059669; font-size: 11px; font-weight: 600; background: #ecfdf5; padding: 3px 8px; border-radius: 999px;">Registered</span>' +
+        '</div>';
       });
       classesListContainer.innerHTML = html;
     }
@@ -1549,25 +1715,7 @@ export function getLecturerHtml() {
       }
     });
 
-    window.deleteClass = async function(id) {
-      if (!confirm('Remove this registered class?')) return;
-      const res = await fetch('/api/classes/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: id })
-      });
-      const data = await res.json();
-      if (data.success) {
-        await loadClasses();
-      }
-    };
-
     // Reset Credentials Modal
-    btnOpenCredsModal.addEventListener('click', () => {
-      credsError.style.display = 'none';
-      formResetCreds.reset();
-      modalCreds.style.display = 'flex';
-    });
     btnCloseCredsModal.addEventListener('click', () => { modalCreds.style.display = 'none'; });
     btnCancelCreds.addEventListener('click', () => { modalCreds.style.display = 'none'; });
 
@@ -1597,6 +1745,9 @@ export function getLecturerHtml() {
       });
       const data = await res.json();
       if (data.success) {
+        if (profileUsernameDisplay) {
+          profileUsernameDisplay.textContent = newU;
+        }
         alert('Credentials updated successfully. Please use your new User ID and Password on your next login.');
         modalCreds.style.display = 'none';
       } else {
@@ -1628,11 +1779,10 @@ export function getLecturerHtml() {
       btnSessionLabel.textContent = 'End Session';
       btnSessionToggle.className = 'pill-btn pill-btn-danger';
       btnExportSession.disabled = false;
-      btnProjectorToggle.disabled = false;
       sessionConfigBox.style.display = 'none';
 
       displayCourse.textContent = activeSession.course_name;
-      displaySection.textContent = \`\${activeSession.section} • Rotating OTP Security\`;
+      displaySection.textContent = activeSession.section + ' • Rotating OTP Security';
 
       updateQr(activeSession.qr_svg);
       startCountdown(activeSession.expires_at, activeSession.rotation_interval);
@@ -1645,20 +1795,19 @@ export function getLecturerHtml() {
       btnSessionLabel.textContent = 'Start Session';
       btnSessionToggle.className = 'pill-btn pill-btn-dark';
       btnExportSession.disabled = true;
-      btnProjectorToggle.disabled = true;
       sessionConfigBox.style.display = 'block';
 
       updateDisplayedCourseSection();
 
-      qrContainer.innerHTML = \`<div class="att-qr-placeholder">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5">
-          <rect x="3" y="3" width="7" height="7"></rect>
-          <rect x="14" y="3" width="7" height="7"></rect>
-          <rect x="14" y="14" width="7" height="7"></rect>
-          <rect x="3" y="14" width="7" height="7"></rect>
-        </svg>
-        <span>Click "Start Session" to project the live rotating QR code</span>
-      </div>\`;
+      qrContainer.innerHTML = '<div class="att-qr-placeholder">' +
+        '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5">' +
+          '<rect x="3" y="3" width="7" height="7"></rect>' +
+          '<rect x="14" y="3" width="7" height="7"></rect>' +
+          '<rect x="14" y="14" width="7" height="7"></rect>' +
+          '<rect x="3" y="14" width="7" height="7"></rect>' +
+        '</svg>' +
+        '<span>Click "Start Session" to project the live rotating QR code</span>' +
+      '</div>';
 
       stopTimer();
       countdownDisplay.textContent = '--s';
@@ -1680,7 +1829,7 @@ export function getLecturerHtml() {
       } else {
         // Start Session with selected class & rotation
         let course = 'CS401: Distributed Systems';
-        let section = 'Section Alpha';
+        let section = 'Section A';
 
         const idx = selectClassDropdown.value;
         if (registeredClasses[idx]) {
@@ -1838,7 +1987,7 @@ export function getLecturerHtml() {
       }
 
       let course = 'CS401: Distributed Systems';
-      let section = 'Section Alpha';
+      let section = 'Section A';
       if (activeSession) {
         course = activeSession.course_name;
         section = activeSession.section;
@@ -1887,10 +2036,23 @@ export function getLecturerHtml() {
     const matrixStatStudents = document.getElementById('matrix-stat-students');
     let matrixAllClasses = [];
 
-    btnViewMatrixSheet.addEventListener('click', async () => {
-      await initMatrixClassesAndLoad();
+    async function openMatrixModal() {
       modalMatrixSheet.style.display = 'flex';
-    });
+      matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #64748b;">Loading class attendance records...</div>';
+      try {
+        await initMatrixClassesAndLoad();
+      } catch (err) {
+        console.error('Error loading attendance records:', err);
+        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #dc2626;">Error loading attendance records. Please try again.</div>';
+      }
+    }
+
+    if (btnTopViewRecords) {
+      btnTopViewRecords.addEventListener('click', openMatrixModal);
+    }
+    if (btnViewMatrixSheet) {
+      btnViewMatrixSheet.addEventListener('click', openMatrixModal);
+    }
 
     btnCloseMatrixModal.addEventListener('click', () => {
       modalMatrixSheet.style.display = 'none';
@@ -1908,22 +2070,31 @@ export function getLecturerHtml() {
       // Populate class picker dropdown
       matrixClassPicker.innerHTML = '';
       if (matrixAllClasses.length === 0) {
-        matrixClassPicker.innerHTML = '<option value="CS401: Distributed Systems:::Section Alpha">CS401: Distributed Systems — Section Alpha</option>';
+        if (registeredClasses && registeredClasses.length > 0) {
+          registeredClasses.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.course_name + ':::' + c.section_name;
+            opt.textContent = c.course_name + ' — ' + c.section_name + ' (No sessions yet)';
+            matrixClassPicker.appendChild(opt);
+          });
+        } else {
+          matrixClassPicker.innerHTML = '<option value="CS401: Distributed Systems:::Section A">CS401: Distributed Systems — Section A</option>';
+        }
       } else {
         matrixAllClasses.forEach(c => {
           const opt = document.createElement('option');
-          opt.value = \`\${c.course_name}:::\${c.section}\`;
-          const countInfo = c.total_sessions ? \`(\${c.total_sessions} session\${c.total_sessions > 1 ? 's' : ''})\` : '(No sessions yet)';
-          opt.textContent = \`\${c.course_name} — \${c.section} \${countInfo}\`;
+          opt.value = c.course_name + ':::' + c.section;
+          const countInfo = c.total_sessions ? '(' + c.total_sessions + ' session' + (c.total_sessions > 1 ? 's' : '') + ')' : '(No sessions yet)';
+          opt.textContent = c.course_name + ' — ' + c.section + ' ' + countInfo;
           matrixClassPicker.appendChild(opt);
         });
       }
 
       // Pre-select current class if active, otherwise keep first option
-      let targetCourse = activeSession ? activeSession.course_name : (registeredClasses[selectClassDropdown.value]?.course_name);
-      let targetSection = activeSession ? activeSession.section : (registeredClasses[selectClassDropdown.value]?.section_name);
+      let targetCourse = activeSession ? activeSession.course_name : (registeredClasses[selectClassDropdown.value] && registeredClasses[selectClassDropdown.value].course_name);
+      let targetSection = activeSession ? activeSession.section : (registeredClasses[selectClassDropdown.value] && registeredClasses[selectClassDropdown.value].section_name);
       if (targetCourse && targetSection) {
-        const targetVal = \`\${targetCourse}:::\${targetSection}\`;
+        const targetVal = targetCourse + ':::' + targetSection;
         for (let i = 0; i < matrixClassPicker.options.length; i++) {
           if (matrixClassPicker.options[i].value === targetVal) {
             matrixClassPicker.selectedIndex = i;
@@ -1940,20 +2111,22 @@ export function getLecturerHtml() {
     });
 
     async function loadMatrixForCurrentPicker() {
-      const selectedVal = matrixClassPicker.value || 'CS401: Distributed Systems:::Section Alpha';
-      const [course, section] = selectedVal.split(':::');
+      const selectedVal = matrixClassPicker.value || 'CS401: Distributed Systems:::Section A';
+      const parts = selectedVal.split(':::');
+      const course = parts[0] || 'CS401: Distributed Systems';
+      const section = parts[1] || 'Section A';
 
-      matrixModalTitle.textContent = \`Attendance Sheet: \${course}\`;
-      matrixModalSubtitle.textContent = \`Section: \${section} • Click any P/A pill to toggle attendance\`;
+      matrixModalTitle.textContent = 'Attendance Sheet: ' + course;
+      matrixModalSubtitle.textContent = 'Section: ' + section + ' • Click any P/A pill to toggle attendance';
       matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #64748b;">Loading attendance matrix...</div>';
 
       try {
-        const res = await fetch(\`/api/attendance/matrix/data?course_name=\${encodeURIComponent(course)}&section=\${encodeURIComponent(section)}\`);
+        const res = await fetch('/api/attendance/matrix/data?course_name=' + encodeURIComponent(course) + '&section=' + encodeURIComponent(section));
         const data = await res.json();
         matrixDataCache = data;
 
-        matrixStatSessions.textContent = \`\${data.total_sessions || 0} Sessions\`;
-        matrixStatStudents.textContent = \`\${(data.students && data.students.length) || 0} Students\`;
+        matrixStatSessions.textContent = (data.total_sessions || 0) + ' Sessions';
+        matrixStatStudents.textContent = ((data.students && data.students.length) || 0) + ' Students';
 
         renderMatrixSheet(data);
       } catch (e) {
@@ -2050,16 +2223,22 @@ export function getLecturerHtml() {
     };
 
     btnMatrixDownloadCsv.addEventListener('click', () => {
-      const selectedVal = matrixClassPicker.value || 'CS401: Distributed Systems:::Section Alpha';
-      const [course, section] = selectedVal.split(':::');
+      const selectedVal = matrixClassPicker.value || 'CS401: Distributed Systems:::Section A';
+      const parts = selectedVal.split(':::');
+      const course = parts[0] || 'CS401: Distributed Systems';
+      const section = parts[1] || 'Section A';
       window.location.href = '/api/attendance/export/matrix?course_name=' + encodeURIComponent(course) + '&section=' + encodeURIComponent(section);
     });
 
-    // Projector Mode
-    btnProjectorToggle.addEventListener('click', () => {
-      if (!activeSession) return;
+    // Projector Mode: click the rotating QR code to bring up fullscreen projector view
+    qrContainer.addEventListener('click', () => {
+      if (!activeSession || !activeSession.qr_svg) {
+        alert('Start an attendance session first to display fullscreen projector mode.');
+        return;
+      }
       projCourse.textContent = activeSession.course_name;
-      projSection.textContent = \`\${activeSession.section} • Scan using Student Portal\`;
+      projSection.textContent = activeSession.section + ' • Scan using Student Portal';
+      projectorQrBox.innerHTML = activeSession.qr_svg;
       projectorModal.style.display = 'flex';
       if (document.documentElement.requestFullscreen) {
         document.documentElement.requestFullscreen().catch(() => {});

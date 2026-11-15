@@ -418,7 +418,7 @@ export function getStudentHtml() {
 
         <div class="form-group">
           <label class="form-label" for="input-student-name">Full Student Name</label>
-          <input type="text" class="form-input" id="input-student-name" placeholder="e.g. Karthik Mohan" required autocomplete="name">
+          <input type="text" class="form-input" id="input-student-name" placeholder="e.g. Alex Rivera" required autocomplete="name">
           <div class="form-hint">First-time entry registers your canonical name in the roster.</div>
         </div>
 
