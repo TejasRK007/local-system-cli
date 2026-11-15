@@ -88,12 +88,15 @@ server_app.add_middleware(
 ALLOWED_EXTERNAL_PREFIXES = (
     "/attendance/",
     "/static/",
+    "/ui/assets/",
     "/favicon.ico",
 )
 
 ALLOWED_EXTERNAL_EXACT = (
     "/api/attendance/checkin",
     "/api/attendance/session/active",
+    "/manifest.json",
+    "/sw.js",
 )
 
 
@@ -2693,6 +2696,55 @@ def serve_student_scanner():
 # -----------------------------------------------------------------------------
 if UI_DIR.exists():
     server_app.mount("/static", StaticFiles(directory=str(UI_DIR)), name="static")
+    # Serve ui/assets (PWA icons, etc.) at /ui/assets/
+    assets_dir = UI_DIR / "assets"
+    if assets_dir.exists():
+        server_app.mount("/ui/assets", StaticFiles(directory=str(assets_dir)), name="ui-assets")
+
+
+# -----------------------------------------------------------------------------
+# PWA Manifest and Service Worker
+# Must be served from root paths so the Service Worker scope covers /attendance/
+# -----------------------------------------------------------------------------
+
+@server_app.get("/manifest.json")
+def serve_pwa_manifest(request: Request) -> Response:
+    """Serve the PWA web manifest for the attendance check-in app."""
+    manifest_file = UI_DIR / "manifest.json"
+    if manifest_file.exists():
+        return FileResponse(
+            str(manifest_file),
+            media_type="application/manifest+json",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+    return JSONResponse(
+        status_code=404,
+        content={"detail": "PWA manifest not found."},
+    )
+
+
+@server_app.get("/sw.js")
+def serve_service_worker(request: Request) -> Response:
+    """
+    Serve the PWA Service Worker from the root path.
+    Service Workers must be served from the root (or a parent path) of the pages
+    they control. Serving from /ui/sw.js would not grant scope over /attendance/.
+    """
+    sw_file = UI_DIR / "sw.js"
+    if sw_file.exists():
+        return FileResponse(
+            str(sw_file),
+            media_type="application/javascript",
+            headers={
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Service-Worker-Allowed": "/attendance/",
+            },
+        )
+    return Response(
+        content="// Service worker not found",
+        media_type="application/javascript",
+        status_code=404,
+    )
 
 
 @server_app.get("/", response_class=HTMLResponse)

@@ -562,3 +562,197 @@ def test_external_student_route_restrictions():
     scan_alias = client.get("/attendance/scan", headers=external_headers)
     assert scan_alias.status_code == 200
 
+
+# =============================================================================
+# M10: PWA + Canvas Fingerprint Anti-Proxy Tests
+# =============================================================================
+
+
+def test_pwa_manifest_served() -> None:
+    """Ensure /manifest.json is served with correct content and display mode."""
+    response = client.get("/manifest.json")
+    assert response.status_code == 200
+    assert "application/manifest" in response.headers.get("content-type", "")
+    data = response.json()
+    assert data["display"] == "standalone"
+    assert data["name"] == "Attendance Check-in"
+    assert data["short_name"] == "Attendance"
+    assert "/attendance/student" in data["start_url"]
+    assert len(data["icons"]) >= 2
+    sizes = {icon["sizes"] for icon in data["icons"]}
+    assert "192x192" in sizes
+    assert "512x512" in sizes
+
+
+def test_pwa_manifest_accessible_externally() -> None:
+    """Ensure /manifest.json is accessible from external (student) requests."""
+    external_headers = {"host": "random.trycloudflare.com"}
+    response = client.get("/manifest.json", headers=external_headers)
+    assert response.status_code == 200
+
+
+def test_service_worker_served() -> None:
+    """Ensure /sw.js is served from root with correct JS content-type and SW headers."""
+    response = client.get("/sw.js")
+    assert response.status_code == 200
+    content_type = response.headers.get("content-type", "")
+    assert "javascript" in content_type
+    # Must declare the attendance scope
+    assert "/attendance/" in response.headers.get("service-worker-allowed", "")
+    # SW content must include event listeners
+    assert "install" in response.text
+    assert "fetch" in response.text
+
+
+def test_service_worker_accessible_externally() -> None:
+    """Ensure /sw.js is accessible from external (student) requests."""
+    external_headers = {"host": "random.trycloudflare.com"}
+    response = client.get("/sw.js", headers=external_headers)
+    assert response.status_code == 200
+
+
+def test_pwa_icons_accessible() -> None:
+    """Ensure PWA icons are served at the /ui/assets/ path."""
+    for size in [192, 512]:
+        response = client.get(f"/ui/assets/icon-{size}.png")
+        assert response.status_code == 200, f"icon-{size}.png not accessible"
+        assert "image" in response.headers.get("content-type", "")
+
+
+def test_checkin_html_has_pwa_meta_tags() -> None:
+    """Ensure student_checkin.html includes PWA manifest link, theme-color, and SW registration."""
+    response = client.get("/attendance/checkin?session_id=test&token=test")
+    assert response.status_code == 200
+    html = response.text
+    assert 'rel="manifest"' in html
+    assert 'href="/manifest.json"' in html
+    assert 'name="theme-color"' in html
+    assert 'apple-mobile-web-app-capable' in html
+    assert "serviceWorker" in html
+    assert "sw.js" in html
+
+
+def test_checkin_html_has_pwa_install_wall() -> None:
+    """Ensure student_checkin.html includes the PWA install wall element."""
+    response = client.get("/attendance/checkin?session_id=test&token=test")
+    assert response.status_code == 200
+    html = response.text
+    assert 'id="pwa-install-wall"' in html
+    assert "Install the Attendance App" in html
+    assert "Add to Home Screen" in html
+    assert "display-mode: standalone" in html
+
+
+def test_checkin_html_uses_canvas_fingerprint() -> None:
+    """Ensure student_checkin.html uses canvas fingerprinting instead of localStorage UUID."""
+    response = client.get("/attendance/checkin?session_id=test&token=test")
+    assert response.status_code == 200
+    html = response.text
+    # Canvas fingerprint function must be present
+    assert "getCanvasFingerprint" in html
+    assert "crypto.subtle.digest" in html
+    assert "SHA-256" in html
+    # Old localStorage-only UUID approach must be replaced
+    assert "getOrCreateDeviceId" not in html
+    assert "attendance_device_uuid" not in html
+
+
+def test_canvas_fp_blocks_duplicate_device() -> None:
+    """
+    Submitting check-in twice with the same canvas fingerprint (device_id)
+    must block the second student — simulates proxy attempt from same device.
+    """
+    import time
+
+    course = "FP Test Course"
+    start_res = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": "FP-A", "rotation_interval_seconds": 30},
+    )
+    assert start_res.status_code == 200
+    sess = start_res.json()
+    session_id = sess["session_id"]
+    token = sess["current_token"]
+
+    canvas_fp = "a" * 64  # Simulated SHA-256 canvas fingerprint (64 hex chars)
+
+    # First student checks in
+    r1 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": session_id,
+            "token": token,
+            "student_id": "FP001",
+            "student_name": "Student Alpha",
+            "device_id": canvas_fp,
+        },
+    )
+    assert r1.status_code == 200
+    assert r1.json()["success"] is True
+
+    # Second student tries from the SAME device (same canvas fingerprint)
+    r2 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": session_id,
+            "token": token,
+            "student_id": "FP002",
+            "student_name": "Student Beta",
+            "device_id": canvas_fp,
+        },
+    )
+    assert r2.status_code == 200
+    data2 = r2.json()
+    assert data2["success"] is False
+    assert data2.get("device_already_used") is True
+    assert "Proxy" in data2["error"] or "device" in data2["error"].lower()
+
+    # End session
+    client.post("/api/attendance/session/end")
+
+
+def test_canvas_fp_allows_different_devices() -> None:
+    """
+    Two students with different canvas fingerprints (different devices)
+    must both be allowed to check in successfully.
+    """
+    start_res = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": "FP Multi Device", "section": "FP-B", "rotation_interval_seconds": 30},
+    )
+    assert start_res.status_code == 200
+    sess = start_res.json()
+    session_id = sess["session_id"]
+    token = sess["current_token"]
+
+    # Student 1 — Device A fingerprint
+    r1 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": session_id,
+            "token": token,
+            "student_id": "FP101",
+            "student_name": "Device A Student",
+            "device_id": "b" * 64,  # Canvas FP from device A
+        },
+    )
+    assert r1.status_code == 200
+    assert r1.json()["success"] is True
+
+    # Student 2 — Device B fingerprint (different device)
+    r2 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": session_id,
+            "token": token,
+            "student_id": "FP102",
+            "student_name": "Device B Student",
+            "device_id": "c" * 64,  # Canvas FP from device B
+        },
+    )
+    assert r2.status_code == 200
+    assert r2.json()["success"] is True
+
+    # End session
+    client.post("/api/attendance/session/end")
+

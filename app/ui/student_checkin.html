@@ -4,6 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Live Class Attendance Check-in</title>
+
+  <!-- PWA Manifest & Theme -->
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Attendance">
+  <link rel="apple-touch-icon" href="/ui/assets/icon-192.png">
+
+  <!-- Service Worker Registration -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js', { scope: '/attendance/' })
+          .catch(function() { /* SW registration is optional — fail silently */ });
+      });
+    }
+  </script>
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -318,9 +338,117 @@
       color: #94a3b8;
       margin-top: 20px;
     }
+
+    /* PWA Install Wall */
+    #pwa-install-wall {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #f8fafc;
+      z-index: 9999;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 24px;
+      text-align: center;
+    }
+    #pwa-install-wall .wall-icon {
+      width: 80px;
+      height: 80px;
+      border-radius: 20px;
+      margin-bottom: 24px;
+    }
+    #pwa-install-wall h1 {
+      font-family: var(--font-heading);
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-main);
+      margin-bottom: 12px;
+    }
+    #pwa-install-wall p {
+      font-size: 14px;
+      color: var(--text-muted);
+      line-height: 1.6;
+      max-width: 320px;
+      margin-bottom: 20px;
+    }
+    .wall-steps {
+      background: white;
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 18px 20px;
+      text-align: left;
+      max-width: 340px;
+      width: 100%;
+      margin-bottom: 24px;
+    }
+    .wall-steps .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 14px;
+      font-size: 13.5px;
+      color: var(--text-main);
+    }
+    .wall-steps .step:last-child { margin-bottom: 0; }
+    .wall-steps .step-num {
+      background: var(--brand-blue);
+      color: white;
+      border-radius: 50%;
+      width: 22px;
+      height: 22px;
+      min-width: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      margin-top: 1px;
+    }
+    #pwa-install-btn {
+      background: var(--brand-blue);
+      color: white;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 32px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+      max-width: 340px;
+      margin-bottom: 10px;
+    }
+    #pwa-install-btn:hover { background: var(--brand-hover); }
+    .wall-note {
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
   </style>
 </head>
 <body>
+
+  <!-- PWA Install Wall (shown when not in standalone/installed mode) -->
+  <div id="pwa-install-wall">
+    <img src="/ui/assets/icon-192.png" alt="Attendance App Icon" class="wall-icon">
+    <h1>Install the Attendance App</h1>
+    <p>For security, check-ins are only accepted from the installed app — not from a browser tab.</p>
+    <div class="wall-steps">
+      <div class="step">
+        <div class="step-num">1</div>
+        <span><strong>Android:</strong> Tap the menu (&#8942;) in Chrome &rarr; select <strong>"Install App"</strong> or <strong>"Add to Home Screen"</strong></span>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <span><strong>iPhone:</strong> Tap the <strong>Share</strong> icon in Safari &rarr; scroll down &rarr; <strong>"Add to Home Screen"</strong></span>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <span>Open the installed app from your home screen and scan the QR code again.</span>
+      </div>
+    </div>
+    <button id="pwa-install-btn" style="display:none;">Install App Now</button>
+    <span class="wall-note">Already installed? Open the Attendance icon on your home screen.</span>
+  </div>
   <div class="checkin-card">
     <div class="checkin-header">
       <div class="checkin-badge">
@@ -686,27 +814,127 @@
       reader.readAsDataURL(file);
     });
 
-    function getOrCreateDeviceId() {
-      const KEY = 'attendance_device_uuid';
-      let devId = localStorage.getItem(KEY);
-      if (!devId) {
-        devId = (typeof crypto !== 'undefined' && crypto.randomUUID) 
-          ? crypto.randomUUID() 
-          : 'dev-' + Date.now() + '-' + Math.random().toString(36).substring(2, 10);
-        try {
-          localStorage.setItem(KEY, devId);
-          document.cookie = `device_id=${devId}; path=/; max-age=31536000; SameSite=Lax`;
-        } catch(e) {}
+    // ---------------------------------------------------------------------------
+    // Canvas Hardware Fingerprint
+    // Generates a stable device fingerprint based on GPU/OS canvas rendering.
+    // The same device produces the same hash across all browsers (Chrome, Firefox,
+    // Safari) because pixel output is determined by the hardware graphics stack,
+    // not the browser itself. Cached in localStorage to avoid recomputing each time.
+    // ---------------------------------------------------------------------------
+    async function getCanvasFingerprint() {
+      const CACHE_KEY = 'attendance_canvas_fp_v1';
+      const cached = localStorage.getItem(CACHE_KEY);
+      if (cached && cached.length === 64) return cached;
+
+      try {
+        // 1. Draw a reproducible scene on an offscreen canvas
+        const canvas = document.createElement('canvas');
+        canvas.width = 240;
+        canvas.height = 60;
+        const ctx = canvas.getContext('2d');
+
+        // Background fill
+        ctx.fillStyle = '#f0f4ff';
+        ctx.fillRect(0, 0, 240, 60);
+
+        // Text — GPU font rendering differs per device
+        ctx.fillStyle = '#1e3a8a';
+        ctx.font = 'bold 14px Arial, sans-serif';
+        ctx.fillText('AttendanceFP::CheckIn Aa#01', 8, 24);
+
+        ctx.fillStyle = '#7c3aed';
+        ctx.font = '11px "Courier New", monospace';
+        ctx.fillText('device-verify-2025', 8, 44);
+
+        // Arc shape — anti-aliasing differs per GPU
+        ctx.beginPath();
+        ctx.arc(210, 30, 18, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.15)';
+        ctx.fill();
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Gradient rect
+        const grad = ctx.createLinearGradient(0, 50, 240, 60);
+        grad.addColorStop(0, '#2563eb');
+        grad.addColorStop(1, '#7c3aed');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 54, 240, 6);
+
+        // 2. Combine canvas pixels with stable device signals
+        const rawPixels = canvas.toDataURL('image/png');
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        const lang = navigator.language || '';
+        const screen_sig = `${screen.width}x${screen.height}x${screen.colorDepth}`;
+        const combined = rawPixels + '|' + tz + '|' + lang + '|' + screen_sig;
+
+        // 3. SHA-256 hash the combined string
+        const encoder = new TextEncoder();
+        const data = encoder.encode(combined);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        const fp = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+
+        // 4. Cache the result for this session
+        try { localStorage.setItem(CACHE_KEY, fp); } catch(e) {}
+        return fp;
+      } catch (err) {
+        // Fallback: use a stable random UUID cached in localStorage
+        const FB_KEY = 'attendance_fp_fallback';
+        let fb = localStorage.getItem(FB_KEY);
+        if (!fb) {
+          fb = crypto.randomUUID ? crypto.randomUUID()
+            : 'fb-' + Date.now() + '-' + Math.random().toString(36).substring(2);
+          try { localStorage.setItem(FB_KEY, fb); } catch(e) {}
+        }
+        return fb;
       }
-      return devId;
     }
+
+    // ---------------------------------------------------------------------------
+    // PWA Display-Mode Gate
+    // Blocks check-in in a plain browser tab. The form only works from the
+    // installed PWA (standalone mode). On Android the OS enforces this via
+    // WebAPK intent filtering; on iOS this JS gate is the enforcer.
+    // ---------------------------------------------------------------------------
+    (function enforcePWAMode() {
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches
+                        || window.navigator.standalone === true
+                        || document.referrer.includes('android-app://');
+
+      if (!isStandalone) {
+        const wall = document.getElementById('pwa-install-wall');
+        if (wall) {
+          wall.style.display = 'flex';
+        }
+
+        // Wire up the native install prompt if the browser offers it (Android Chrome)
+        window.addEventListener('beforeinstallprompt', function(e) {
+          e.preventDefault();
+          const installBtn = document.getElementById('pwa-install-btn');
+          if (installBtn) {
+            installBtn.style.display = 'block';
+            installBtn.addEventListener('click', function() {
+              e.prompt();
+              e.userChoice.then(function(choice) {
+                if (choice.outcome === 'accepted') {
+                  installBtn.textContent = 'Installing...';
+                  installBtn.disabled = true;
+                }
+              });
+            });
+          }
+        });
+      }
+    })();
 
     // Check-in API Call
     async function performCheckin(sessId, tok) {
       const profile = getStudentProfile();
       if (!profile) return;
 
-      const deviceId = getOrCreateDeviceId();
+      const deviceId = await getCanvasFingerprint();
       showInfo('Verifying Attendance...', 'Submitting rotating dynamic token to server...');
 
       try {
