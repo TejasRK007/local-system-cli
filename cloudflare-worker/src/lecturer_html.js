@@ -1496,6 +1496,7 @@ export function getLecturerHtml() {
     const loginUsername = document.getElementById('login-username');
     const loginPassword = document.getElementById('login-password');
     const loginError = document.getElementById('login-error');
+    const btnSubmitLogin = document.getElementById('btn-submit-login');
 
     // Top Row Navigation & Profile Menu
     const btnTopViewRecords = document.getElementById('btn-top-view-records');
@@ -1630,6 +1631,16 @@ export function getLecturerHtml() {
       loginError.style.display = 'none';
       const u = loginUsername.value.trim();
       const p = loginPassword.value.trim();
+      if (!u || !p) {
+        loginError.textContent = 'Please enter both User ID and Password.';
+        loginError.style.display = 'block';
+        return;
+      }
+      const origBtnText = btnSubmitLogin ? btnSubmitLogin.innerHTML : '';
+      if (btnSubmitLogin) {
+        btnSubmitLogin.disabled = true;
+        btnSubmitLogin.innerHTML = '<span>Signing In...</span>';
+      }
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
@@ -1654,6 +1665,11 @@ export function getLecturerHtml() {
       } catch (err) {
         loginError.textContent = 'Connection error. Please try again.';
         loginError.style.display = 'block';
+      } finally {
+        if (btnSubmitLogin) {
+          btnSubmitLogin.disabled = false;
+          btnSubmitLogin.innerHTML = origBtnText;
+        }
       }
     });
 
@@ -2272,9 +2288,11 @@ export function getLecturerHtml() {
           const mark = (st.attendance && st.attendance[s.id]) || 'A';
           const isP = mark === 'P';
           tableHtml += '<td style="text-align: center;">' +
-            '<button class="status-pill-toggle ' + (isP ? 'p-mark' : 'a-mark') + '" ' +
+            '<button type="button" class="status-pill-toggle btn-toggle-mark ' + (isP ? 'p-mark' : 'a-mark') + '" ' +
               'title="Click to toggle Present/Absent" ' +
-              'onclick="toggleAttendanceMark(\'' + s.id + '\', \'' + st.student_id + '\', \'' + (isP ? 'A' : 'P') + '\')">' +
+              'data-session-id="' + s.id + '" ' +
+              'data-student-id="' + st.student_id + '" ' +
+              'data-action="' + (isP ? 'A' : 'P') + '">' +
               mark +
             '</button>' +
           '</td>';
@@ -2307,8 +2325,21 @@ export function getLecturerHtml() {
       });
     }
 
-    // 1-Click Toggle attendance mark
-    window.toggleAttendanceMark = async function(sessionId, studentId, targetStatus) {
+    // 1-Click Toggle attendance mark via event delegation
+    if (matrixSheetContainer) {
+      matrixSheetContainer.addEventListener('click', async (e) => {
+        const btn = e.target.closest('.btn-toggle-mark');
+        if (!btn) return;
+        const sessionId = btn.dataset.sessionId;
+        const studentId = btn.dataset.studentId;
+        const action = btn.dataset.action;
+        if (sessionId && studentId && action) {
+          await toggleAttendanceMark(sessionId, studentId, action);
+        }
+      });
+    }
+
+    async function toggleAttendanceMark(sessionId, studentId, targetStatus) {
       try {
         const res = await fetch('/api/attendance/matrix/toggle', {
           method: 'POST',
@@ -2322,7 +2353,7 @@ export function getLecturerHtml() {
       } catch (e) {
         console.error('Error toggling attendance:', e);
       }
-    };
+    }
 
     if (btnMatrixDownloadCsv) {
       btnMatrixDownloadCsv.addEventListener('click', () => {
@@ -2358,7 +2389,7 @@ export function getLecturerHtml() {
 
     btnExportSession.addEventListener('click', () => {
       if (!activeSession) return;
-      window.location.href = \`/api/attendance/export?session_id=\${activeSession.session_id}\`;
+      window.location.href = '/api/attendance/export?session_id=' + encodeURIComponent(activeSession.session_id);
     });
 
     // Periodic roster poll when active
