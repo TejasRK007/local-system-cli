@@ -1088,6 +1088,13 @@ export function getLecturerHtml() {
             <div class="profile-menu-role">Faculty Administrator</div>
           </div>
           <div class="profile-menu-divider"></div>
+          <button class="profile-menu-item" id="btn-menu-manage-classes">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            </svg>
+            <span>Register & Manage Classes</span>
+          </button>
           <button class="profile-menu-item" id="btn-menu-reset-creds">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="3"></circle>
@@ -1136,58 +1143,32 @@ export function getLecturerHtml() {
 
   <!-- Dashboard Section (shown when authenticated) -->
   <div class="dashboard-wrap" id="dashboard-container" style="display: none;">
-    <!-- Header Control Bar -->
-    <div class="att-header-bar">
-      <div>
-        <div class="att-header-title-row">
-          <h2 class="att-title">Live Class Attendance</h2>
-          <span class="status-badge inactive" id="att-status-badge">
-            <span class="status-dot"></span>
-            <span id="att-status-text">No Active Session</span>
-          </span>
-        </div>
-        <p class="att-desc">Dynamic rotating QR code prevents proxy attendance and invalidates forwarded screenshots</p>
-      </div>
 
-      <div class="header-actions">
-        <button class="pill-btn pill-btn-outline" id="btn-export-session" disabled title="Export current session attendance as CSV">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <span>Export Session CSV</span>
-        </button>
-
-        <button class="pill-btn pill-btn-dark" id="btn-session-toggle">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polygon points="10 8 16 12 10 16 10 8"></polygon>
-          </svg>
-          <span id="btn-session-label">Start Session</span>
-        </button>
-      </div>
-    </div>
 
     <!-- Main Grid -->
     <div class="attendance-layout-grid">
       <!-- Left Card: Dynamic Rotating QR Code -->
       <div class="att-qr-card">
         <div class="att-course-info">
-          <span class="att-course-name" id="display-course-name">Course Name</span>
-          <span class="att-course-sub" id="display-section-name">Section &bull; Rotating OTP Security</span>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+            <div>
+              <span class="att-course-name" id="display-course-name">Course Name</span>
+              <span class="att-course-sub" id="display-section-name">Section &bull; Rotating OTP Security</span>
+            </div>
+            <span class="status-badge inactive" id="att-status-badge">
+              <span class="status-dot"></span>
+              <span id="att-status-text">No Active Session</span>
+            </span>
+          </div>
         </div>
 
         <!-- Session Config Inputs (shown when idle) -->
         <div class="session-config-box" id="session-config-box">
           <label class="form-label" for="select-class-dropdown">Select Registered Class & Section</label>
           <div class="class-select-row">
-            <select class="form-input" id="select-class-dropdown">
+            <select class="form-input" id="select-class-dropdown" style="width: 100%;">
               <!-- Populated dynamically from D1 registered_classes -->
             </select>
-            <button class="pill-btn pill-btn-outline" id="btn-quick-add-class" title="Register New Class" style="white-space: nowrap;">
-              + New
-            </button>
           </div>
 
           <div style="margin-top: 12px;">
@@ -1205,6 +1186,27 @@ export function getLecturerHtml() {
               </div>
             </div>
           </div>
+
+          <!-- Start Session Button placed below class & rotation -->
+          <div style="margin-top: 16px;">
+            <button class="btn-session-main" id="btn-session-toggle">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polygon points="10 8 16 12 10 16 10 8"></polygon>
+              </svg>
+              <span id="btn-session-label">Start Attendance Session</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- End Session Button (shown when active) -->
+        <div id="active-session-actions" style="display: none; margin-bottom: 14px;">
+          <button class="btn-session-main active" id="btn-session-end">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="6" y="6" width="12" height="12"></rect>
+            </svg>
+            <span>End Attendance Session</span>
+          </button>
         </div>
 
         <!-- Main QR Display -->
@@ -1261,11 +1263,21 @@ export function getLecturerHtml() {
       <!-- Right Card: Real-time Roster (Kept visible so lecturer can cross check live and after session) -->
       <div class="att-roster-card">
         <div class="att-roster-header">
-          <div class="att-roster-title-row">
-            <h3 class="roster-title">Live Verified Attendance Roster</h3>
-            <span class="present-counter" id="roster-counter">0 Present</span>
+          <div class="att-roster-title-row" style="display: flex; justify-content: space-between; align-items: center;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <h3 class="roster-title" style="margin: 0;">Live Attendance</h3>
+              <span class="present-counter" id="roster-counter">0 Present</span>
+            </div>
+            <button class="pill-btn pill-btn-outline" id="btn-export-session" disabled title="Export current session attendance as CSV">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span>Export CSV</span>
+            </button>
           </div>
-          <div class="search-input-wrap">
+          <div class="search-input-wrap" style="margin-top: 10px;">
             <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -1282,13 +1294,12 @@ export function getLecturerHtml() {
                 <th>Student ID (USN)</th>
                 <th>Student Name</th>
                 <th>Time (IST)</th>
-                <th>Status</th>
                 <th style="width: 70px;">Action</th>
               </tr>
             </thead>
             <tbody id="roster-tbody">
               <tr>
-                <td colspan="6" style="text-align: center; color: #94a3b8; padding: 30px;">
+                <td colspan="5" style="text-align: center; color: #94a3b8; padding: 30px;">
                   No students checked in yet. Start a session to record attendance.
                 </td>
               </tr>
@@ -1416,7 +1427,7 @@ export function getLecturerHtml() {
         </button>
         <div>
           <h2 class="att-title" id="matrix-page-title">Attendance Records Ledger</h2>
-          <p class="att-desc" id="matrix-page-subtitle">Inspect attendance matrix, cross-check students, and toggle marks across all classes</p>
+          <p class="att-desc" id="matrix-page-subtitle">Historical records across all sessions for the selected class.</p>
         </div>
       </div>
 
@@ -1432,33 +1443,50 @@ export function getLecturerHtml() {
       </div>
     </div>
 
-    <!-- Class Selector Bar with Stats -->
+    <!-- Class Selector Bar & Actions -->
     <div class="records-toolbar">
       <div style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 280px;">
         <label for="matrix-class-picker" style="font-weight: 700; font-size: 13.5px; color: #1e293b; white-space: nowrap;">
-          Select Class to View:
+          Select Class:
         </label>
         <select class="form-input" id="matrix-class-picker" style="max-width: 440px; height: 40px; font-weight: 600; background: #ffffff;">
           <!-- Populated with all classes that have attendance or are registered -->
         </select>
       </div>
 
-      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-        <span class="stat-pill stat-pill-blue" id="matrix-stat-sessions">0 Sessions</span>
-        <span class="stat-pill stat-pill-green" id="matrix-stat-students">0 Students</span>
-        <span class="stat-pill stat-pill-purple" id="matrix-stat-rate">Avg: --%</span>
+      <div style="display: flex; gap: 10px; align-items: center;">
+        <button class="pill-btn pill-btn-primary" id="btn-edit-attendance" style="background: #2563eb; color: #ffffff; border: none; font-weight: 600;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          </svg>
+          <span>Edit Attendance</span>
+        </button>
+
+        <div id="matrix-edit-actions" style="display: none; align-items: center; gap: 8px;">
+          <button class="pill-btn" id="btn-save-attendance" style="background: #059669; color: #ffffff; border: none; font-weight: 600;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+              <polyline points="17 21 17 13 7 13 7 21"></polyline>
+              <line x1="7 3 7 8 15 8"></line>
+            </svg>
+            <span>Save Changes</span>
+          </button>
+          <button class="pill-btn pill-btn-outline" id="btn-cancel-edit-attendance">
+            Cancel
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- Search & Filter Controls -->
+    <!-- Search Bar -->
     <div class="records-controls-row">
-      <div style="display: flex; align-items: center; gap: 10px; flex: 1; max-width: 360px;">
+      <div style="display: flex; align-items: center; gap: 10px; flex: 1; max-width: 380px;">
         <input type="text" class="form-input" id="matrix-search-input" placeholder="Filter USN or Student Name..." style="height: 38px; font-size: 13px;">
       </div>
-      <label style="font-size: 13px; font-weight: 500; color: #475569; display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none;">
-        <input type="checkbox" id="matrix-filter-shortage" style="width: 16px; height: 16px;">
-        <span>Show Shortage Only (&lt;75%)</span>
-      </label>
+      <div id="edit-mode-indicator" style="display: none; font-size: 12.5px; font-weight: 600; color: #2563eb; background: #eff6ff; padding: 6px 12px; border-radius: 8px; border: 1px solid #bfdbfe;">
+        ✏️ Edit Mode Active: Click any P or A cell to toggle status, then click "Save Changes".
+      </div>
     </div>
 
     <!-- Full-Width Matrix Table Container -->
@@ -1562,13 +1590,20 @@ export function getLecturerHtml() {
     const matrixClassPicker = document.getElementById('matrix-class-picker');
     const matrixPageTitle = document.getElementById('matrix-page-title');
     const matrixPageSubtitle = document.getElementById('matrix-page-subtitle');
-    const matrixStatSessions = document.getElementById('matrix-stat-sessions');
-    const matrixStatStudents = document.getElementById('matrix-stat-students');
-    const matrixStatRate = document.getElementById('matrix-stat-rate');
     const matrixSearchInput = document.getElementById('matrix-search-input');
-    const matrixFilterShortage = document.getElementById('matrix-filter-shortage');
     const matrixSheetContainer = document.getElementById('matrix-sheet-container');
     const btnMatrixDownloadCsv = document.getElementById('btn-matrix-download-csv');
+    const btnEditAttendance = document.getElementById('btn-edit-attendance');
+    const matrixEditActions = document.getElementById('matrix-edit-actions');
+    const btnSaveAttendance = document.getElementById('btn-save-attendance');
+    const btnCancelEditAttendance = document.getElementById('btn-cancel-edit-attendance');
+    const editModeIndicator = document.getElementById('edit-mode-indicator');
+    const btnMenuManageClasses = document.getElementById('btn-menu-manage-classes');
+    const btnSessionEnd = document.getElementById('btn-session-end');
+    const activeSessionActions = document.getElementById('active-session-actions');
+
+    let isAttendanceEditMode = false;
+    let pendingMatrixChanges = new Map();
 
     const projectorModal = document.getElementById('projector-modal');
     const projectorQrBox = document.getElementById('projector-qr-box');
@@ -1740,7 +1775,7 @@ export function getLecturerHtml() {
     function renderClassDropdown() {
       selectClassDropdown.innerHTML = '';
       if (registeredClasses.length === 0) {
-        selectClassDropdown.innerHTML = '<option value="">No classes registered. Click "+ New"</option>';
+        selectClassDropdown.innerHTML = '<option value="">No classes registered. Go to Profile > Register Classes</option>';
         return;
       }
       registeredClasses.forEach((c, idx) => {
@@ -1780,9 +1815,14 @@ export function getLecturerHtml() {
 
     selectClassDropdown.addEventListener('change', updateDisplayedCourseSection);
 
-    btnOpenClassesModal.addEventListener('click', () => { modalClasses.style.display = 'flex'; });
-    btnQuickAddClass.addEventListener('click', () => { modalClasses.style.display = 'flex'; });
-    btnCloseClassesModal.addEventListener('click', () => { modalClasses.style.display = 'none'; });
+    if (btnOpenClassesModal) btnOpenClassesModal.addEventListener('click', () => { modalClasses.style.display = 'flex'; });
+    if (btnMenuManageClasses) {
+      btnMenuManageClasses.addEventListener('click', () => {
+        profileDropdownMenu.classList.remove('show');
+        modalClasses.style.display = 'flex';
+      });
+    }
+    if (btnCloseClassesModal) btnCloseClassesModal.addEventListener('click', () => { modalClasses.style.display = 'none'; });
 
     formAddClass.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1864,12 +1904,12 @@ export function getLecturerHtml() {
     }
 
     function renderActiveSession() {
-      statusBadge.className = 'status-badge active';
-      statusText.textContent = 'Live Session Active';
-      btnSessionLabel.textContent = 'End Session';
-      btnSessionToggle.className = 'pill-btn pill-btn-danger';
-      btnExportSession.disabled = false;
-      sessionConfigBox.style.display = 'none';
+      if (statusBadge) statusBadge.className = 'status-badge active';
+      if (statusText) statusText.textContent = 'Live Session Active';
+      if (btnSessionLabel) btnSessionLabel.textContent = 'Session Running...';
+      if (btnExportSession) btnExportSession.disabled = false;
+      if (sessionConfigBox) sessionConfigBox.style.display = 'none';
+      if (activeSessionActions) activeSessionActions.style.display = 'block';
 
       displayCourse.textContent = activeSession.course_name;
       displaySection.textContent = activeSession.section + ' • Rotating OTP Security';
@@ -1880,12 +1920,12 @@ export function getLecturerHtml() {
     }
 
     function renderIdleSession() {
-      statusBadge.className = 'status-badge inactive';
-      statusText.textContent = 'No Active Session';
-      btnSessionLabel.textContent = 'Start Session';
-      btnSessionToggle.className = 'pill-btn pill-btn-dark';
-      btnExportSession.disabled = true;
-      sessionConfigBox.style.display = 'block';
+      if (statusBadge) statusBadge.className = 'status-badge inactive';
+      if (statusText) statusText.textContent = 'No Active Session';
+      if (btnSessionLabel) btnSessionLabel.textContent = 'Start Attendance Session';
+      if (btnExportSession) btnExportSession.disabled = true;
+      if (sessionConfigBox) sessionConfigBox.style.display = 'block';
+      if (activeSessionActions) activeSessionActions.style.display = 'none';
 
       updateDisplayedCourseSection();
 
@@ -1896,7 +1936,7 @@ export function getLecturerHtml() {
           '<rect x="14" y="14" width="7" height="7"></rect>' +
           '<rect x="3" y="14" width="7" height="7"></rect>' +
         '</svg>' +
-        '<span>Click "Start Session" to project the live rotating QR code</span>' +
+        '<span>Click "Start Attendance Session" to project the live rotating QR code</span>' +
       '</div>';
 
       stopTimer();
@@ -1904,18 +1944,30 @@ export function getLecturerHtml() {
       countdownProgress.style.width = '100%';
     }
 
-    btnSessionToggle.addEventListener('click', async () => {
-      if (activeSession) {
-        if (!confirm('End current attendance session and lock submissions?')) return;
+    async function endCurrentSession() {
+      if (!activeSession) return;
+      if (!confirm('End current attendance session and lock submissions?')) return;
+      try {
         const res = await fetch('/api/attendance/session/end', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ session_id: activeSession.session_id })
         });
-        const data = await res.json();
-        // Auto-download removed per user request: session ends cleanly and stays on screen
-        activeSession = null;
-        renderIdleSession();
+        await res.json();
+      } catch (e) {
+        console.error('Error ending session:', e);
+      }
+      activeSession = null;
+      renderIdleSession();
+    }
+
+    if (btnSessionEnd) {
+      btnSessionEnd.addEventListener('click', endCurrentSession);
+    }
+
+    btnSessionToggle.addEventListener('click', async () => {
+      if (activeSession) {
+        await endCurrentSession();
       } else {
         // Start Session with selected class & rotation
         let course = 'CS401: Distributed Systems';
@@ -2016,34 +2068,35 @@ export function getLecturerHtml() {
         : records;
 
       if (filtered.length === 0) {
-        rosterTbody.innerHTML = \`<tr>
-          <td colspan="6" style="text-align: center; color: #94a3b8; padding: 24px;">
-            \${records.length === 0 ? 'No students checked in yet. Display the live QR code.' : 'No students match your cross-check filter.'}
-          </td>
-        </tr>\`;
+        rosterTbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #94a3b8; padding: 24px;">' +
+          (records.length === 0 ? 'No students checked in yet. Start a session to record attendance.' : 'No students match your cross-check filter.') +
+        '</td></tr>';
         return;
       }
 
       let html = '';
       filtered.forEach((r, idx) => {
-        html += \`<tr>
-          <td>\${idx + 1}</td>
-          <td class="usn-cell">\${r.student_id}</td>
-          <td class="name-cell">\${r.student_name}</td>
-          <td style="color: #64748b; font-size: 12.5px;">\${r.checked_in_at || ''}</td>
-          <td>
-            <span style="background: #ecfdf5; color: #059669; font-weight: 700; font-size: 11px; padding: 2px 8px; border-radius: 9999px;">
-              Present
-            </span>
-          </td>
-          <td>
-            <button class="btn-edit-sm" onclick="openEditStudent('\${r.student_id}', '\${encodeURIComponent(r.student_name)}')">
-              Edit
-            </button>
-          </td>
-        </tr>\`;
+        html += '<tr>' +
+          '<td>' + (idx + 1) + '</td>' +
+          '<td class="usn-cell">' + r.student_id + '</td>' +
+          '<td class="name-cell">' + r.student_name + '</td>' +
+          '<td style="color: #64748b; font-size: 12.5px;">' + (r.checked_in_at || '') + '</td>' +
+          '<td>' +
+            '<button type="button" class="btn-edit-sm btn-edit-student" data-usn="' + r.student_id + '" data-name="' + encodeURIComponent(r.student_name) + '">' +
+              'Edit' +
+            '</button>' +
+          '</td>' +
+        '</tr>';
       });
       rosterTbody.innerHTML = html;
+    }
+
+    if (rosterTbody) {
+      rosterTbody.addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-edit-student');
+        if (!btn) return;
+        openEditStudent(btn.dataset.usn, btn.dataset.name);
+      });
     }
 
     inputSearchRoster.addEventListener('input', () => {
@@ -2209,7 +2262,7 @@ export function getLecturerHtml() {
       const section = parts[1] || 'Section A';
 
       if (matrixPageTitle) matrixPageTitle.textContent = 'Attendance Ledger: ' + course;
-      if (matrixPageSubtitle) matrixPageSubtitle.textContent = 'Section: ' + section + ' • 1-Click interactive P/A toggle • Sticky USN/Name columns';
+      if (matrixPageSubtitle) matrixPageSubtitle.textContent = 'Section: ' + section + ' • Attendance records across all sessions';
       matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 60px 20px; color: #64748b;">Loading attendance matrix...</div>';
 
       try {
@@ -2217,19 +2270,6 @@ export function getLecturerHtml() {
         if (!res.ok) throw new Error('API returned status ' + res.status);
         const data = await res.json();
         matrixDataCache = data;
-
-        if (matrixStatSessions) matrixStatSessions.textContent = (data.total_sessions || 0) + ' Sessions';
-        if (matrixStatStudents) matrixStatStudents.textContent = ((data.students && data.students.length) || 0) + ' Students';
-
-        if (matrixStatRate) {
-          let avgPct = 0;
-          if (data.students && data.students.length > 0) {
-            const sum = data.students.reduce((acc, st) => acc + (parseFloat(st.percentage) || 0), 0);
-            avgPct = (sum / data.students.length).toFixed(1);
-          }
-          matrixStatRate.textContent = 'Avg Attendance: ' + avgPct + '%';
-        }
-
         renderMatrixSheet(data);
       } catch (e) {
         console.error('Error loading matrix data:', e);
@@ -2250,66 +2290,76 @@ export function getLecturerHtml() {
       }
 
       const q = (matrixSearchInput && matrixSearchInput.value) ? matrixSearchInput.value.trim().toLowerCase() : '';
-      const filterShortage = matrixFilterShortage ? matrixFilterShortage.checked : false;
 
       const filteredStudents = data.students.filter(st => {
-        const matchesQ = !q || (st.student_id && st.student_id.toLowerCase().includes(q)) || (st.student_name && st.student_name.toLowerCase().includes(q));
-        const pctNum = parseFloat(st.percentage) || 0;
-        const matchesShortage = !filterShortage || pctNum < 75.0;
-        return matchesQ && matchesShortage;
+        return !q || (st.student_id && st.student_id.toLowerCase().includes(q)) || (st.student_name && st.student_name.toLowerCase().includes(q));
       });
 
       if (filteredStudents.length === 0) {
-        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #64748b;">No students match the current search or shortage filter.</div>';
+        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #64748b;">No students match the current search filter.</div>';
         return;
       }
 
-      let tableHtml = '<table class="matrix-table"><thead><tr>';
-      tableHtml += '<th class="sticky-col-1" style="width: 130px;">USN</th>';
-      tableHtml += '<th class="sticky-col-2" style="width: 200px;">Student Name</th>';
+      let tableHtml = '<div class="matrix-table-wrap"><table class="matrix-table"><thead><tr>';
+      tableHtml += '<th style="min-width: 130px;">USN</th>';
+      tableHtml += '<th style="min-width: 180px;">Student Name</th>';
 
       // Session Columns
       (data.sessions || []).forEach((s, idx) => {
-        tableHtml += '<th>Class ' + (idx + 1) + '<br><span style="font-size: 11px; font-weight: normal; color: #64748b;">' + (s.date_ist || '') + '</span></th>';
+        tableHtml += '<th style="text-align: center; min-width: 90px;">Class ' + (idx + 1) + '<br><span style="font-size: 11px; font-weight: normal; color: #64748b;">' + (s.date_ist || '') + '</span></th>';
       });
 
-      tableHtml += '<th style="text-align: center;">Attended</th><th style="text-align: center;">Total</th><th style="text-align: center;">Attendance %</th></tr></thead><tbody>';
+      tableHtml += '<th style="text-align: center; min-width: 80px;">Attended</th><th style="text-align: center; min-width: 80px;">Total</th><th style="text-align: center; min-width: 100px;">Attendance %</th></tr></thead><tbody>';
 
       filteredStudents.forEach(st => {
-        const pctNum = parseFloat(st.percentage) || 0;
-        const isShortage = pctNum < 75.0 && data.sessions && data.sessions.length > 0;
-
         tableHtml += '<tr>';
-        tableHtml += '<td class="sticky-col-1" style="font-family: monospace; font-weight: 700;">' + st.student_id + '</td>';
-        tableHtml += '<td class="sticky-col-2" style="font-weight: 600;">' + st.student_name + '</td>';
+        tableHtml += '<td style="font-family: monospace; font-weight: 700; color: #0f172a;">' + st.student_id + '</td>';
+        tableHtml += '<td style="font-weight: 600; color: #1e293b;">' + st.student_name + '</td>';
 
         // Attendance marks per session
         (data.sessions || []).forEach(s => {
-          const mark = (st.attendance && st.attendance[s.id]) || 'A';
+          const key = s.id + ':' + st.student_id;
+          const mark = pendingMatrixChanges.has(key) ? pendingMatrixChanges.get(key) : ((st.attendance && st.attendance[s.id]) || 'A');
           const isP = mark === 'P';
-          tableHtml += '<td style="text-align: center;">' +
-            '<button type="button" class="status-pill-toggle btn-toggle-mark ' + (isP ? 'p-mark' : 'a-mark') + '" ' +
-              'title="Click to toggle Present/Absent" ' +
-              'data-session-id="' + s.id + '" ' +
-              'data-student-id="' + st.student_id + '" ' +
-              'data-action="' + (isP ? 'A' : 'P') + '">' +
-              mark +
-            '</button>' +
-          '</td>';
+
+          if (isAttendanceEditMode) {
+            tableHtml += '<td style="text-align: center;">' +
+              '<button type="button" class="status-pill-toggle btn-toggle-mark ' + (isP ? 'p-mark' : 'a-mark') + '" ' +
+                'title="Click to toggle Present/Absent" ' +
+                'data-session-id="' + s.id + '" ' +
+                'data-student-id="' + st.student_id + '" ' +
+                'data-current-mark="' + mark + '">' +
+                mark +
+              '</button>' +
+            '</td>';
+          } else {
+            tableHtml += '<td style="text-align: center;">' +
+              '<span class="status-badge-view ' + (isP ? 'p-mark' : 'a-mark') + '">' +
+                mark +
+              '</span>' +
+            '</td>';
+          }
         });
 
-        tableHtml += '<td style="text-align: center; font-weight: 700;">' + st.attended_count + '</td>';
-        tableHtml += '<td style="text-align: center; color: #64748b;">' + st.total_classes + '</td>';
-        tableHtml += '<td style="text-align: center;">' +
-          '<span class="' + (isShortage ? 'shortage-badge' : '') + '" style="' + (!isShortage ? 'font-weight: 700; color: #059669;' : '') + '">' +
-            st.percentage + (isShortage ? ' ⚠️' : '') +
-          '</span>' +
-        '</td>';
+        // Recalculate attended and percentage live
+        let attendedCount = st.attended_count;
+        const totalCount = st.total_classes;
+        if (isAttendanceEditMode) {
+          attendedCount = (data.sessions || []).filter(s => {
+            const key = s.id + ':' + st.student_id;
+            const m = pendingMatrixChanges.has(key) ? pendingMatrixChanges.get(key) : ((st.attendance && st.attendance[s.id]) || 'A');
+            return m === 'P';
+          }).length;
+        }
+        const pctStr = totalCount > 0 ? ((attendedCount / totalCount) * 100).toFixed(1) + '%' : '0.0%';
 
+        tableHtml += '<td style="text-align: center; font-weight: 700;">' + attendedCount + '</td>';
+        tableHtml += '<td style="text-align: center; color: #64748b;">' + totalCount + '</td>';
+        tableHtml += '<td style="text-align: center; font-weight: 700; color: #0f172a;">' + pctStr + '</td>';
         tableHtml += '</tr>';
       });
 
-      tableHtml += '</tbody></table>';
+      tableHtml += '</tbody></table></div>';
       matrixSheetContainer.innerHTML = tableHtml;
     }
 
@@ -2319,40 +2369,92 @@ export function getLecturerHtml() {
       });
     }
 
-    if (matrixFilterShortage) {
-      matrixFilterShortage.addEventListener('change', () => {
+    // Edit Attendance Handlers
+    if (btnEditAttendance) {
+      btnEditAttendance.addEventListener('click', () => {
+        isAttendanceEditMode = true;
+        pendingMatrixChanges.clear();
+        btnEditAttendance.style.display = 'none';
+        if (matrixEditActions) matrixEditActions.style.display = 'flex';
+        if (editModeIndicator) editModeIndicator.style.display = 'block';
         if (matrixDataCache) renderMatrixSheet(matrixDataCache);
       });
     }
 
-    // 1-Click Toggle attendance mark via event delegation
-    if (matrixSheetContainer) {
-      matrixSheetContainer.addEventListener('click', async (e) => {
-        const btn = e.target.closest('.btn-toggle-mark');
-        if (!btn) return;
-        const sessionId = btn.dataset.sessionId;
-        const studentId = btn.dataset.studentId;
-        const action = btn.dataset.action;
-        if (sessionId && studentId && action) {
-          await toggleAttendanceMark(sessionId, studentId, action);
+    if (btnCancelEditAttendance) {
+      btnCancelEditAttendance.addEventListener('click', () => {
+        isAttendanceEditMode = false;
+        pendingMatrixChanges.clear();
+        btnEditAttendance.style.display = 'inline-flex';
+        if (matrixEditActions) matrixEditActions.style.display = 'none';
+        if (editModeIndicator) editModeIndicator.style.display = 'none';
+        if (matrixDataCache) renderMatrixSheet(matrixDataCache);
+      });
+    }
+
+    if (btnSaveAttendance) {
+      btnSaveAttendance.addEventListener('click', async () => {
+        if (pendingMatrixChanges.size === 0) {
+          isAttendanceEditMode = false;
+          btnEditAttendance.style.display = 'inline-flex';
+          if (matrixEditActions) matrixEditActions.style.display = 'none';
+          if (editModeIndicator) editModeIndicator.style.display = 'none';
+          if (matrixDataCache) renderMatrixSheet(matrixDataCache);
+          return;
+        }
+
+        const origHtml = btnSaveAttendance.innerHTML;
+        btnSaveAttendance.disabled = true;
+        btnSaveAttendance.innerHTML = '<span>Saving...</span>';
+
+        const changes = Array.from(pendingMatrixChanges.entries()).map(([k, action]) => {
+          const parts = k.split(':');
+          return { session_id: parts[0], student_id: parts[1], action: action };
+        });
+
+        try {
+          const res = await fetch('/api/attendance/matrix/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ changes: changes })
+          });
+          const data = await res.json();
+          if (data.success) {
+            isAttendanceEditMode = false;
+            pendingMatrixChanges.clear();
+            btnEditAttendance.style.display = 'inline-flex';
+            if (matrixEditActions) matrixEditActions.style.display = 'none';
+            if (editModeIndicator) editModeIndicator.style.display = 'none';
+            await loadMatrixForCurrentPicker();
+            alert('Attendance records saved successfully.');
+          } else {
+            alert(data.error || 'Failed to save attendance changes.');
+          }
+        } catch (e) {
+          alert('Network error while saving changes.');
+        } finally {
+          btnSaveAttendance.disabled = false;
+          btnSaveAttendance.innerHTML = origHtml;
         }
       });
     }
 
-    async function toggleAttendanceMark(sessionId, studentId, targetStatus) {
-      try {
-        const res = await fetch('/api/attendance/matrix/toggle', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ session_id: sessionId, student_id: studentId, action: targetStatus })
-        });
-        const data = await res.json();
-        if (data.success) {
-          await loadMatrixForCurrentPicker();
-        }
-      } catch (e) {
-        console.error('Error toggling attendance:', e);
-      }
+    // Click toggle in Edit Mode
+    if (matrixSheetContainer) {
+      matrixSheetContainer.addEventListener('click', (e) => {
+        if (!isAttendanceEditMode) return;
+        const btn = e.target.closest('.btn-toggle-mark');
+        if (!btn) return;
+
+        const sessionId = btn.dataset.sessionId;
+        const studentId = btn.dataset.studentId;
+        const currentMark = btn.dataset.currentMark;
+        const nextMark = currentMark === 'P' ? 'A' : 'P';
+        const key = sessionId + ':' + studentId;
+
+        pendingMatrixChanges.set(key, nextMark);
+        if (matrixDataCache) renderMatrixSheet(matrixDataCache);
+      });
     }
 
     if (btnMatrixDownloadCsv) {

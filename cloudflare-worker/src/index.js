@@ -985,6 +985,47 @@ export default {
       return jsonResponse({ success: true, action: action, student_id: studentId });
     }
 
+    // Save Batch Attendance Changes from Edit Mode
+    if (pathname === '/api/attendance/matrix/save' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+      const changes = Array.isArray(body.changes) ? body.changes : [];
+
+      const statements = [];
+      for (const item of changes) {
+        const sessId = (item.session_id || '').trim();
+        const stId = (item.student_id || '').trim().toUpperCase();
+        const act = (item.action || '').trim().toUpperCase();
+        if (!sessId || !stId) continue;
+
+        if (act === 'P') {
+          statements.push(
+            env.DB.prepare(
+              `INSERT OR IGNORE INTO attendance_records (session_id, student_id, student_name, device_info)
+               VALUES (?, ?, COALESCE((SELECT student_name FROM course_students WHERE student_id = ? LIMIT 1), ?), 'Manual Lecturer Edit')`
+            ).bind(sessId, stId, stId, stId)
+          );
+        } else if (act === 'A') {
+          statements.push(
+            env.DB.prepare(
+              'DELETE FROM attendance_records WHERE session_id = ? AND student_id = ?'
+            ).bind(sessId, stId)
+          );
+        }
+      }
+
+      if (statements.length > 0) {
+        await env.DB.batch(statements);
+      }
+
+      return jsonResponse({ success: true, count: statements.length });
+    }
+
     // -------------------------------------------------------------------------
     // CSV Session Export
     // -------------------------------------------------------------------------

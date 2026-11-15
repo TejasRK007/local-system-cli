@@ -394,6 +394,51 @@ export function getStudentHtml() {
       <p class="page-subtitle">Scan the dynamic rotating QR code projected on the screen</p>
     </header>
 
+    <!-- App Installation Required Gate (Shown when visiting from normal web browser) -->
+    <div class="card" id="install-gate-card" style="display: none; text-align: center; padding: 26px 18px;">
+      <div style="width: 60px; height: 60px; margin: 0 auto 14px; background: #eff6ff; border-radius: 16px; display: flex; align-items: center; justify-content: center; border: 1px solid #bfdbfe;">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+      </div>
+
+      <h2 style="font-family: var(--font-heading); font-size: 19px; font-weight: 800; color: #0f172a; margin-bottom: 6px;">App Installation Required</h2>
+      <p style="font-size: 13px; color: #64748b; line-height: 1.5; margin-bottom: 18px;">
+        To prevent proxy attendance, check-in cannot be completed from a web browser tab. Please install and open the official Attendance App.
+      </p>
+
+      <!-- 1-Tap Install Button (Chromium / Android) -->
+      <button class="btn-primary" id="btn-pwa-install" style="display: none; margin-bottom: 16px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Install App to Home Screen</span>
+      </button>
+
+      <!-- Step-by-Step Instructions -->
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; text-align: left; font-size: 12.5px; color: #334155; line-height: 1.6;">
+        <div style="font-weight: 700; margin-bottom: 8px; color: #0f172a; display: flex; align-items: center; gap: 6px;">
+          <span>How to install on your mobile device:</span>
+        </div>
+        <div style="margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px dashed #e2e8f0;">
+          <strong>Android (Chrome):</strong> Tap the <strong>⋮</strong> menu in the top-right &rarr; Tap <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.
+        </div>
+        <div>
+          <strong>iPhone (Safari):</strong> Tap the <strong>Share</strong> button (⎋) at the bottom &rarr; Scroll down and tap <strong>"Add to Home Screen"</strong> (⊞).
+        </div>
+      </div>
+
+      <div style="margin-top: 14px;">
+        <button type="button" id="btn-web-override" style="background: none; border: none; font-size: 11px; color: #94a3b8; text-decoration: underline; cursor: pointer;">
+          Testing / Desktop Browser Override
+        </button>
+      </div>
+    </div>
+
     <!-- Student Profile Form Card -->
     <div class="card" id="profile-card">
       <div class="section-title">
@@ -853,19 +898,95 @@ export function getStudentHtml() {
       resultBox.style.display = 'block';
     }
 
-    // Initialize
-    window.addEventListener('DOMContentLoaded', () => {
+    // PWA Standalone Gate
+    let deferredPrompt = null;
+    const installGateCard = document.getElementById('install-gate-card');
+    const profileCard = document.getElementById('profile-card');
+    const scannerCard = document.getElementById('scanner-card');
+    const btnPwaInstall = document.getElementById('btn-pwa-install');
+    const btnWebOverride = document.getElementById('btn-web-override');
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (btnPwaInstall) btnPwaInstall.style.display = 'flex';
+    });
+
+    if (btnPwaInstall) {
+      btnPwaInstall.addEventListener('click', async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          const { outcome } = await deferredPrompt.userChoice;
+          deferredPrompt = null;
+          if (outcome === 'accepted') {
+            btnPwaInstall.style.display = 'none';
+          }
+        }
+      });
+    }
+
+    if (btnWebOverride) {
+      btnWebOverride.addEventListener('click', () => {
+        sessionStorage.setItem('attendance_pwa_override', 'true');
+        activateAppViews();
+      });
+    }
+
+    function isPwaStandalone() {
+      if (sessionStorage.getItem('attendance_pwa_override') === 'true') return true;
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+                           window.navigator.standalone === true ||
+                           document.referrer.includes('android-app://');
+      return isStandalone;
+    }
+
+    function activateAppViews() {
+      if (installGateCard) installGateCard.style.display = 'none';
+      if (profileCard) profileCard.style.display = 'block';
+      if (scannerCard) scannerCard.style.display = 'block';
+
       const saved = loadSavedProfile();
-      // Check if URL has params (e.g. direct scan)
+      // Check if URL or pending storage has token
       const params = new URLSearchParams(window.location.search);
-      const token = params.get('token');
-      const sess = params.get('session_id');
+      let token = params.get('token');
+      let sess = params.get('session_id');
+
+      if (!token) {
+        try {
+          const pending = JSON.parse(localStorage.getItem('attendance_pending_scan') || '{}');
+          if (pending && pending.token && (Date.now() - (pending.time || 0) < 300000)) {
+            token = pending.token;
+            sess = pending.session_id;
+            localStorage.removeItem('attendance_pending_scan');
+          }
+        } catch (e) {}
+      }
 
       if (token && saved) {
         submitAttendance(sess, token, saved);
       } else if (saved) {
-        // Automatically start camera if profile is already configured
         startCamera();
+      }
+    }
+
+    // Initialize
+    window.addEventListener('DOMContentLoaded', () => {
+      // Check if scanned from external camera while in web browser
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('token');
+      const sess = params.get('session_id');
+      if (token) {
+        try {
+          localStorage.setItem('attendance_pending_scan', JSON.stringify({ token, session_id: sess, time: Date.now() }));
+        } catch (e) {}
+      }
+
+      if (!isPwaStandalone()) {
+        if (installGateCard) installGateCard.style.display = 'block';
+        if (profileCard) profileCard.style.display = 'none';
+        if (scannerCard) scannerCard.style.display = 'none';
+      } else {
+        activateAppViews();
       }
     });
   </script>
