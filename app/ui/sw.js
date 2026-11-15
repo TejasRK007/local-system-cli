@@ -7,7 +7,7 @@
  * Static assets (icons, fonts) are cached for performance.
  */
 
-const CACHE_NAME = "attendance-pwa-v1";
+const CACHE_NAME = "attendance-pwa-v2";
 const STATIC_ASSETS = [
   "/attendance/student",
   "/attendance/checkin",
