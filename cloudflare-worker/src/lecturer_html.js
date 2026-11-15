@@ -1199,16 +1199,8 @@ export function getLecturerHtml() {
       <!-- Left Card: Dynamic Rotating QR Code -->
       <div class="att-qr-card">
         <div class="att-course-info">
-          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-            <div>
-              <span class="att-course-name" id="display-course-name">Course Name</span>
-              <span class="att-course-sub" id="display-section-name">Section &bull; Rotating OTP Security</span>
-            </div>
-            <span class="status-badge inactive" id="att-status-badge">
-              <span class="status-dot"></span>
-              <span id="att-status-text">No Active Session</span>
-            </span>
-          </div>
+          <span class="att-course-name" id="display-course-name">No Class Selected</span>
+          <span class="att-course-sub" id="display-section-name">Select a registered class below &bull; Rotating OTP Security</span>
         </div>
 
         <!-- Session Config Inputs (shown when idle) -->
@@ -1381,13 +1373,13 @@ export function getLecturerHtml() {
       <form id="form-add-class" style="margin-bottom: 20px;">
         <div class="form-group">
           <label class="form-label" for="new-class-name">Course / Subject Name</label>
-          <input type="text" class="form-input" id="new-class-name" placeholder="e.g. CS401: Distributed Systems" required>
+          <input type="text" class="form-input" id="new-class-name" placeholder="Course or Subject name" required>
         </div>
         <div class="form-group">
           <label class="form-label" for="new-section-name">Section Name</label>
-          <input type="text" class="form-input" id="new-section-name" placeholder="e.g. Section A" required>
+          <input type="text" class="form-input" id="new-section-name" placeholder="Section name" required>
         </div>
-        <button type="submit" class="btn-submit" style="height: 40px;">+ Save & Register Class</button>
+        <button type="submit" class="btn-submit" style="height: 40px;">Save & Register Class</button>
       </form>
 
       <h4 style="font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 8px;">Existing Registered Classes</h4>
@@ -1841,10 +1833,14 @@ export function getLecturerHtml() {
     // Add Student to Class Roster Listeners (Attendance Storage)
     if (btnMatrixAddStudent) {
       btnMatrixAddStudent.addEventListener('click', () => {
-        const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : 'CS401: Distributed Systems:::Section A';
+        const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : '';
+        if (!selectedVal) {
+          alert('Please register and select a class first.');
+          return;
+        }
         const parts = selectedVal.split(':::');
-        const course = parts[0] || 'CS401: Distributed Systems';
-        const section = parts[1] || 'Section A';
+        const course = parts[0] || '';
+        const section = parts[1] || '';
 
         if (matrixAddStudentDesc) {
           matrixAddStudentDesc.textContent = 'Add student to ' + course + ' (' + section + ') master roster.';
@@ -1862,10 +1858,15 @@ export function getLecturerHtml() {
     if (formMatrixAddStudent) {
       formMatrixAddStudent.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : 'CS401: Distributed Systems:::Section A';
+        const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : '';
+        if (!selectedVal) {
+          matrixStudentError.textContent = 'No class selected. Please register a class first.';
+          matrixStudentError.style.display = 'block';
+          return;
+        }
         const parts = selectedVal.split(':::');
-        const course = parts[0] || 'CS401: Distributed Systems';
-        const section = parts[1] || 'Section A';
+        const course = parts[0] || '';
+        const section = parts[1] || '';
 
         matrixStudentError.style.display = 'none';
         const usn = matrixNewStudentUsn.value.trim().toUpperCase();
@@ -2069,6 +2070,8 @@ export function getLecturerHtml() {
       selectClassDropdown.innerHTML = '';
       if (registeredClasses.length === 0) {
         selectClassDropdown.innerHTML = '<option value="">No classes registered. Go to Profile > Register Classes</option>';
+        if (displayCourse) displayCourse.textContent = 'No Class Selected';
+        if (displaySection) displaySection.textContent = 'Register classes in Profile > Register Classes';
         return;
       }
       registeredClasses.forEach((c, idx) => {
@@ -2101,8 +2104,11 @@ export function getLecturerHtml() {
     function updateDisplayedCourseSection() {
       const idx = selectClassDropdown.value;
       if (registeredClasses[idx]) {
-        displayCourse.textContent = registeredClasses[idx].course_name;
-        displaySection.textContent = \`\${registeredClasses[idx].section_name} • Rotating OTP Security\`;
+        if (displayCourse) displayCourse.textContent = registeredClasses[idx].course_name;
+        if (displaySection) displaySection.textContent = \`\${registeredClasses[idx].section_name} • Rotating OTP Security\`;
+      } else {
+        if (displayCourse) displayCourse.textContent = 'No Class Selected';
+        if (displaySection) displaySection.textContent = 'Register classes in Profile > Register Classes';
       }
     }
 
@@ -2263,14 +2269,14 @@ export function getLecturerHtml() {
         await endCurrentSession();
       } else {
         // Start Session with selected class & rotation
-        let course = 'CS401: Distributed Systems';
-        let section = 'Section A';
-
         const idx = selectClassDropdown.value;
-        if (registeredClasses[idx]) {
-          course = registeredClasses[idx].course_name;
-          section = registeredClasses[idx].section_name;
+        if (!registeredClasses || !registeredClasses[idx]) {
+          alert('No class registered or selected. Please register a class first via Profile > Register Classes.');
+          return;
         }
+
+        const course = registeredClasses[idx].course_name;
+        const section = registeredClasses[idx].section_name;
 
         const rotationInterval = Math.max(2, parseInt(inputRotationSeconds.value) || 5);
 
@@ -2422,8 +2428,8 @@ export function getLecturerHtml() {
         return;
       }
 
-      let course = 'CS401: Distributed Systems';
-      let section = 'Section A';
+      let course = '';
+      let section = '';
       if (activeSession) {
         course = activeSession.course_name;
         section = activeSession.section;
@@ -2433,6 +2439,11 @@ export function getLecturerHtml() {
           course = registeredClasses[idx].course_name;
           section = registeredClasses[idx].section_name;
         }
+      }
+
+      if (!course || !section) {
+        alert('Please select a valid class first.');
+        return;
       }
 
       try {
@@ -2507,7 +2518,7 @@ export function getLecturerHtml() {
               matrixClassPicker.appendChild(opt);
             });
           } else {
-            matrixClassPicker.innerHTML = '<option value="CS401: Distributed Systems:::Section A">CS401: Distributed Systems — Section A</option>';
+            matrixClassPicker.innerHTML = '<option value="">No classes registered</option>';
           }
         } else {
           matrixAllClasses.forEach(c => {
@@ -2520,8 +2531,8 @@ export function getLecturerHtml() {
         }
 
         // Pre-select current class if active, otherwise keep first option
-        let targetCourse = activeSession ? activeSession.course_name : (registeredClasses[selectClassDropdown.value] && registeredClasses[selectClassDropdown.value].course_name);
-        let targetSection = activeSession ? activeSession.section : (registeredClasses[selectClassDropdown.value] && registeredClasses[selectClassDropdown.value].section_name);
+        let targetCourse = activeSession ? activeSession.course_name : (registeredClasses && registeredClasses[selectClassDropdown.value] && registeredClasses[selectClassDropdown.value].course_name);
+        let targetSection = activeSession ? activeSession.section : (registeredClasses && registeredClasses[selectClassDropdown.value] && registeredClasses[selectClassDropdown.value].section_name);
         if (targetCourse && targetSection) {
           const targetVal = targetCourse + ':::' + targetSection;
           for (let i = 0; i < matrixClassPicker.options.length; i++) {
@@ -2549,10 +2560,16 @@ export function getLecturerHtml() {
     });
 
     async function loadMatrixForCurrentPicker() {
-      const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : 'CS401: Distributed Systems:::Section A';
+      const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : '';
+      if (!selectedVal) {
+        if (matrixPageTitle) matrixPageTitle.textContent = 'Attendance Ledger';
+        if (matrixPageSubtitle) matrixPageSubtitle.textContent = 'No classes registered yet. Register a class via Profile > Register Classes.';
+        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 60px 20px; color: #64748b;">No classes registered yet.<br><span style="font-size: 13px;">Use <strong>Profile &gt; Register Classes</strong> to create a class.</span></div>';
+        return;
+      }
       const parts = selectedVal.split(':::');
-      const course = parts[0] || 'CS401: Distributed Systems';
-      const section = parts[1] || 'Section A';
+      const course = parts[0] || '';
+      const section = parts[1] || '';
 
       if (matrixPageTitle) matrixPageTitle.textContent = 'Attendance Ledger: ' + course;
       if (matrixPageSubtitle) matrixPageSubtitle.textContent = 'Section: ' + section + ' • Attendance records across all sessions';
@@ -2752,10 +2769,14 @@ export function getLecturerHtml() {
 
     if (btnMatrixDownloadCsv) {
       btnMatrixDownloadCsv.addEventListener('click', () => {
-        const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : 'CS401: Distributed Systems:::Section A';
+        const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : '';
+        if (!selectedVal) {
+          alert('No class selected.');
+          return;
+        }
         const parts = selectedVal.split(':::');
-        const course = parts[0] || 'CS401: Distributed Systems';
-        const section = parts[1] || 'Section A';
+        const course = parts[0] || '';
+        const section = parts[1] || '';
         window.location.href = '/api/attendance/export/matrix?course_name=' + encodeURIComponent(course) + '&section=' + encodeURIComponent(section);
       });
     }

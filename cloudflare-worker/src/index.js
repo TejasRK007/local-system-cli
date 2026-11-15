@@ -318,26 +318,11 @@ export default {
     // -------------------------------------------------------------------------
 
     if (pathname === '/api/classes' && method === 'GET') {
-      let { results: classes } = await env.DB.prepare(
+      const { results: classes } = await env.DB.prepare(
         'SELECT id, course_name, section_name, created_at FROM registered_classes ORDER BY course_name ASC, section_name ASC'
       ).all();
 
-      if (!classes || classes.length === 0) {
-        // Seed initial default classes
-        const initial = [
-          { id: crypto.randomUUID(), course: 'CS401: Distributed Systems', sec: 'Section A' },
-          { id: crypto.randomUUID(), course: 'CS302: Database Management Systems', sec: 'Section B' },
-          { id: crypto.randomUUID(), course: 'EC204: Signals & Systems', sec: 'Section C' }
-        ];
-        for (const item of initial) {
-          await env.DB.prepare(
-            'INSERT OR IGNORE INTO registered_classes (id, course_name, section_name) VALUES (?, ?, ?)'
-          ).bind(item.id, item.course, item.sec).run();
-        }
-        classes = initial.map((i) => ({ id: i.id, course_name: i.course, section_name: i.sec }));
-      }
-
-      return jsonResponse({ success: true, classes });
+      return jsonResponse({ success: true, classes: classes || [] });
     }
 
     if (pathname === '/api/classes/create' && method === 'POST') {
@@ -437,8 +422,11 @@ export default {
       let body = {};
       try { body = await request.json(); } catch (e) {}
 
-      const courseName = (body.course_name || 'CS401: Distributed Systems').trim();
-      const section = (body.section || 'Section A').trim();
+      const courseName = (body.course_name || '').trim();
+      const section = (body.section || '').trim();
+      if (!courseName || !section) {
+        return jsonResponse({ success: false, error: 'Course name and section are required. Please register a class first.' }, 400);
+      }
       // Default to 5 seconds, allow user to set down to 2 seconds
       const rotationInterval = Math.max(2, parseInt(body.rotation_interval) || 5);
 
@@ -961,8 +949,20 @@ export default {
     // -------------------------------------------------------------------------
 
     if (pathname === '/api/attendance/matrix/data' && method === 'GET') {
-      const courseName = (url.searchParams.get('course_name') || 'CS401: Distributed Systems').trim();
-      const section = (url.searchParams.get('section') || 'Section A').trim();
+      const courseName = (url.searchParams.get('course_name') || '').trim();
+      const section = (url.searchParams.get('section') || '').trim();
+
+      if (!courseName || !section) {
+        return jsonResponse({
+          success: true,
+          course_name: '',
+          section: '',
+          sessions: [],
+          students: [],
+          matrix: {},
+          attendance_percentages: {}
+        });
+      }
 
       // 1. Fetch all sessions
       const { results: sessions } = await env.DB.prepare(
@@ -1181,8 +1181,12 @@ export default {
     // -------------------------------------------------------------------------
 
     if (pathname === '/api/attendance/export/matrix' && method === 'GET') {
-      const courseName = (url.searchParams.get('course_name') || 'CS401: Distributed Systems').trim();
-      const section = (url.searchParams.get('section') || 'Section A').trim();
+      const courseName = (url.searchParams.get('course_name') || '').trim();
+      const section = (url.searchParams.get('section') || '').trim();
+
+      if (!courseName || !section) {
+        return new Response('No class specified for export.', { status: 400 });
+      }
 
       const { results: sessions } = await env.DB.prepare(
         `SELECT id, created_at FROM attendance_sessions
