@@ -190,7 +190,13 @@ def attendance_start_session(
         try:
             from app.tunnel import find_cloudflared_binary, is_tunnel_running, start_cloudflare_tunnel
             if find_cloudflared_binary() and not is_tunnel_running():
-                start_cloudflare_tunnel(port=8000, timeout=12.0)
+                parsed_port = 8000
+                is_https_mode = False
+                if host_url:
+                    if "8443" in host_url or host_url.startswith("https://"):
+                        parsed_port = 8443
+                        is_https_mode = True
+                start_cloudflare_tunnel(port=parsed_port, timeout=12.0, is_https=is_https_mode)
         except Exception:
             pass
 
