@@ -800,6 +800,9 @@
     async function startCamera() {
       scannerPanel.style.display = "block";
       btnOpenScanner.style.display = "none";
+      try {
+        scannerPanel.scrollIntoView({ behavior: "smooth", block: "center" });
+      } catch (e) {}
 
       const constraints = {
         video: {
