@@ -846,13 +846,70 @@ export function getLecturerHtml() {
       margin-top: 20px;
     }
 
+    /* Full Screen Attendance Ledger Page */
+    .attendance-records-page {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+      max-width: 1600px;
+      width: 100%;
+      margin: 0 auto;
+      box-sizing: border-box;
+    }
+
+    .records-header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .records-toolbar {
+      background: #ffffff;
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 16px 20px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+
+    .stat-pill {
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 9999px;
+    }
+
+    .stat-pill-blue { background: #eff6ff; color: #1e40af; }
+    .stat-pill-green { background: #ecfdf5; color: #065f46; }
+    .stat-pill-purple { background: #f5f3ff; color: #6d28d9; }
+
+    .records-controls-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
     /* In-Website Matrix Sheet Styling */
     .matrix-sheet-wrap {
       flex: 1;
       overflow: auto;
+      background: #ffffff;
       border: 1px solid var(--border-subtle);
-      border-radius: 12px;
-      margin-top: 14px;
+      border-radius: 14px;
+      max-height: calc(100vh - 290px);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.03);
     }
 
     .matrix-table {
@@ -1093,18 +1150,6 @@ export function getLecturerHtml() {
       </div>
 
       <div class="header-actions">
-        <!-- In-Website Matrix Sheet Button -->
-        <button class="pill-btn pill-btn-primary" id="btn-view-matrix-sheet" title="Open interactive attendance sheet matrix to view different classes">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-            <line x1="3" y1="9" x2="21" y2="9"></line>
-            <line x1="3" y1="15" x2="21" y2="15"></line>
-            <line x1="9" y1="3" x2="9" y2="21"></line>
-            <line x1="15" y1="3" x2="15" y2="21"></line>
-          </svg>
-          <span>View Class Attendance</span>
-        </button>
-
         <button class="pill-btn pill-btn-outline" id="btn-export-session" disabled title="Export current session attendance as CSV">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -1357,56 +1402,68 @@ export function getLecturerHtml() {
     </div>
   </div>
 
-  <!-- In-Website Interactive Attendance Sheet (Matrix View) Modal -->
-  <div class="modal-backdrop" id="modal-matrix-sheet">
-    <div class="modal-box large">
-      <div class="modal-header">
+  <!-- Full Screen Attendance Ledger Page (Not a popup) -->
+  <div class="attendance-records-page" id="attendance-records-page" style="display: none;">
+    <!-- Top Action / Header Bar -->
+    <div class="records-header-bar">
+      <div style="display: flex; align-items: center; gap: 14px;">
+        <button class="pill-btn pill-btn-outline" id="btn-back-to-dashboard" title="Return to Live Attendance Console">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+          <span>Back to Live Console</span>
+        </button>
         <div>
-          <h3 class="modal-title" id="matrix-modal-title">Class Attendance Records</h3>
-          <p style="font-size: 12.5px; color: #64748b; margin-top: 2px;" id="matrix-modal-subtitle">
-            Switch between classes below &bull; Click any P/A pill to toggle attendance
-          </p>
-        </div>
-        <div style="display: flex; gap: 8px; align-items: center;">
-          <button class="pill-btn pill-btn-outline" id="btn-matrix-download-csv" title="Download CSV for this class">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            <span>Download CSV</span>
-          </button>
-          <button class="modal-close-icon" id="btn-close-matrix-modal">&times;</button>
+          <h2 class="att-title" id="matrix-page-title">Attendance Records Ledger</h2>
+          <p class="att-desc" id="matrix-page-subtitle">Inspect attendance matrix, cross-check students, and toggle marks across all classes</p>
         </div>
       </div>
 
-      <!-- Class Picker Bar: Allows viewing attendance across different classes! -->
-      <div style="background: #f8fafc; border: 1px solid var(--border-subtle); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
-        <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 280px;">
-          <label style="font-size: 13px; font-weight: 700; color: #334155; white-space: nowrap;" for="matrix-class-picker">Select Class to View:</label>
-          <select class="form-input" id="matrix-class-picker" style="height: 38px; font-weight: 600; background: #ffffff;">
-            <!-- Populated with all classes that have attendance or are registered -->
-          </select>
-        </div>
-        <div style="display: flex; gap: 8px;" id="matrix-class-stats-pills">
-          <span style="background: #eff6ff; color: #1e40af; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 9999px;" id="matrix-stat-sessions">0 Sessions</span>
-          <span style="background: #ecfdf5; color: #065f46; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 9999px;" id="matrix-stat-students">0 Students</span>
-        </div>
+      <div style="display: flex; gap: 10px; align-items: center;">
+        <button class="pill-btn pill-btn-outline" id="btn-matrix-download-csv" title="Download CSV for this class">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Download CSV</span>
+        </button>
       </div>
+    </div>
 
-      <!-- Search & Filters inside Sheet -->
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px;">
-        <input type="text" class="form-input" id="matrix-search-input" placeholder="Filter USN or Student Name..." style="height: 36px; max-width: 280px; font-size: 13px;">
-        <label style="font-size: 12.5px; color: #475569; display: flex; align-items: center; gap: 6px; cursor: pointer;">
-          <input type="checkbox" id="matrix-filter-shortage">
-          <span>Show Shortage Only (&lt;75%)</span>
+    <!-- Class Selector Bar with Stats -->
+    <div class="records-toolbar">
+      <div style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 280px;">
+        <label for="matrix-class-picker" style="font-weight: 700; font-size: 13.5px; color: #1e293b; white-space: nowrap;">
+          Select Class to View:
         </label>
+        <select class="form-input" id="matrix-class-picker" style="max-width: 440px; height: 40px; font-weight: 600; background: #ffffff;">
+          <!-- Populated with all classes that have attendance or are registered -->
+        </select>
       </div>
 
-      <!-- Matrix Table with Sticky Columns -->
-      <div class="matrix-sheet-wrap" id="matrix-sheet-container">
-        <!-- Rendered via JS -->
+      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+        <span class="stat-pill stat-pill-blue" id="matrix-stat-sessions">0 Sessions</span>
+        <span class="stat-pill stat-pill-green" id="matrix-stat-students">0 Students</span>
+        <span class="stat-pill stat-pill-purple" id="matrix-stat-rate">Avg: --%</span>
       </div>
+    </div>
+
+    <!-- Search & Filter Controls -->
+    <div class="records-controls-row">
+      <div style="display: flex; align-items: center; gap: 10px; flex: 1; max-width: 360px;">
+        <input type="text" class="form-input" id="matrix-search-input" placeholder="Filter USN or Student Name..." style="height: 38px; font-size: 13px;">
+      </div>
+      <label style="font-size: 13px; font-weight: 500; color: #475569; display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none;">
+        <input type="checkbox" id="matrix-filter-shortage" style="width: 16px; height: 16px;">
+        <span>Show Shortage Only (&lt;75%)</span>
+      </label>
+    </div>
+
+    <!-- Full-Width Matrix Table Container -->
+    <div class="matrix-sheet-wrap" id="matrix-sheet-container">
+      <!-- Populated via JS -->
     </div>
   </div>
 
@@ -1454,7 +1511,6 @@ export function getLecturerHtml() {
     const btnSessionToggle = document.getElementById('btn-session-toggle');
     const btnSessionLabel = document.getElementById('btn-session-label');
     const btnExportSession = document.getElementById('btn-export-session');
-    const btnViewMatrixSheet = document.getElementById('btn-view-matrix-sheet');
 
     const displayCourse = document.getElementById('display-course-name');
     const displaySection = document.getElementById('display-section-name');
@@ -1499,12 +1555,18 @@ export function getLecturerHtml() {
     const btnCancelEditStudent = document.getElementById('btn-cancel-edit-student');
     const btnSaveEditStudent = document.getElementById('btn-save-edit-student');
 
-    const modalMatrixSheet = document.getElementById('modal-matrix-sheet');
-    const btnCloseMatrixModal = document.getElementById('btn-close-matrix-modal');
-    const matrixSheetContainer = document.getElementById('matrix-sheet-container');
-    const matrixModalTitle = document.getElementById('matrix-modal-title');
+    // Fullscreen Attendance Ledger Page Elements
+    const attendanceRecordsPage = document.getElementById('attendance-records-page');
+    const btnBackToDashboard = document.getElementById('btn-back-to-dashboard');
+    const matrixClassPicker = document.getElementById('matrix-class-picker');
+    const matrixPageTitle = document.getElementById('matrix-page-title');
+    const matrixPageSubtitle = document.getElementById('matrix-page-subtitle');
+    const matrixStatSessions = document.getElementById('matrix-stat-sessions');
+    const matrixStatStudents = document.getElementById('matrix-stat-students');
+    const matrixStatRate = document.getElementById('matrix-stat-rate');
     const matrixSearchInput = document.getElementById('matrix-search-input');
     const matrixFilterShortage = document.getElementById('matrix-filter-shortage');
+    const matrixSheetContainer = document.getElementById('matrix-sheet-container');
     const btnMatrixDownloadCsv = document.getElementById('btn-matrix-download-csv');
 
     const projectorModal = document.getElementById('projector-modal');
@@ -1623,6 +1685,7 @@ export function getLecturerHtml() {
     function showLogin() {
       loginContainer.style.display = 'flex';
       dashboardContainer.style.display = 'none';
+      attendanceRecordsPage.style.display = 'none';
       topNavActions.style.display = 'none';
       if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
       stopTimer();
@@ -1630,8 +1693,19 @@ export function getLecturerHtml() {
 
     function showDashboard() {
       loginContainer.style.display = 'none';
+      attendanceRecordsPage.style.display = 'none';
       dashboardContainer.style.display = 'block';
       topNavActions.style.display = 'flex';
+      if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
+    }
+
+    function showAttendancePage() {
+      loginContainer.style.display = 'none';
+      dashboardContainer.style.display = 'none';
+      attendanceRecordsPage.style.display = 'flex';
+      topNavActions.style.display = 'flex';
+      if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
+      loadAttendancePageData();
     }
 
     // Registered Classes Management
@@ -2030,165 +2104,189 @@ export function getLecturerHtml() {
       }
     });
 
-    // In-Website Matrix Sheet Logic with Class Switcher
-    const matrixClassPicker = document.getElementById('matrix-class-picker');
-    const matrixStatSessions = document.getElementById('matrix-stat-sessions');
-    const matrixStatStudents = document.getElementById('matrix-stat-students');
+    // Attendance Records Page Logic
     let matrixAllClasses = [];
 
-    async function openMatrixModal() {
-      modalMatrixSheet.style.display = 'flex';
-      matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #64748b;">Loading class attendance records...</div>';
-      try {
-        await initMatrixClassesAndLoad();
-      } catch (err) {
-        console.error('Error loading attendance records:', err);
-        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #dc2626;">Error loading attendance records. Please try again.</div>';
-      }
-    }
-
-    if (btnTopViewRecords) {
-      btnTopViewRecords.addEventListener('click', openMatrixModal);
-    }
-    if (btnViewMatrixSheet) {
-      btnViewMatrixSheet.addEventListener('click', openMatrixModal);
-    }
-
-    btnCloseMatrixModal.addEventListener('click', () => {
-      modalMatrixSheet.style.display = 'none';
+    btnTopViewRecords.addEventListener('click', () => {
+      showAttendancePage();
     });
 
-    async function initMatrixClassesAndLoad() {
+    btnBackToDashboard.addEventListener('click', () => {
+      showDashboard();
+    });
+
+    // Brand click returns to dashboard when signed in
+    const brandWrap = document.querySelector('.brand-wrap');
+    if (brandWrap) {
+      brandWrap.style.cursor = 'pointer';
+      brandWrap.addEventListener('click', () => {
+        if (loginContainer.style.display === 'none') {
+          showDashboard();
+        }
+      });
+    }
+
+    async function loadAttendancePageData() {
+      matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 60px 20px; color: #64748b;">Loading class attendance records...</div>';
       try {
         const res = await fetch('/api/attendance/classes');
+        if (!res.ok) throw new Error('API returned status ' + res.status);
         const data = await res.json();
         matrixAllClasses = data.classes || [];
-      } catch (e) {
-        matrixAllClasses = [];
-      }
 
-      // Populate class picker dropdown
-      matrixClassPicker.innerHTML = '';
-      if (matrixAllClasses.length === 0) {
-        if (registeredClasses && registeredClasses.length > 0) {
-          registeredClasses.forEach(c => {
+        // Populate class picker dropdown
+        matrixClassPicker.innerHTML = '';
+        if (matrixAllClasses.length === 0) {
+          if (registeredClasses && registeredClasses.length > 0) {
+            registeredClasses.forEach(c => {
+              const opt = document.createElement('option');
+              opt.value = c.course_name + ':::' + c.section_name;
+              opt.textContent = c.course_name + ' — ' + c.section_name + ' (No sessions yet)';
+              matrixClassPicker.appendChild(opt);
+            });
+          } else {
+            matrixClassPicker.innerHTML = '<option value="CS401: Distributed Systems:::Section A">CS401: Distributed Systems — Section A</option>';
+          }
+        } else {
+          matrixAllClasses.forEach(c => {
             const opt = document.createElement('option');
-            opt.value = c.course_name + ':::' + c.section_name;
-            opt.textContent = c.course_name + ' — ' + c.section_name + ' (No sessions yet)';
+            opt.value = c.course_name + ':::' + c.section;
+            const countInfo = c.total_sessions ? '(' + c.total_sessions + ' session' + (c.total_sessions > 1 ? 's' : '') + ')' : '(No sessions yet)';
+            opt.textContent = c.course_name + ' — ' + c.section + ' ' + countInfo;
             matrixClassPicker.appendChild(opt);
           });
-        } else {
-          matrixClassPicker.innerHTML = '<option value="CS401: Distributed Systems:::Section A">CS401: Distributed Systems — Section A</option>';
         }
-      } else {
-        matrixAllClasses.forEach(c => {
-          const opt = document.createElement('option');
-          opt.value = c.course_name + ':::' + c.section;
-          const countInfo = c.total_sessions ? '(' + c.total_sessions + ' session' + (c.total_sessions > 1 ? 's' : '') + ')' : '(No sessions yet)';
-          opt.textContent = c.course_name + ' — ' + c.section + ' ' + countInfo;
-          matrixClassPicker.appendChild(opt);
-        });
-      }
 
-      // Pre-select current class if active, otherwise keep first option
-      let targetCourse = activeSession ? activeSession.course_name : (registeredClasses[selectClassDropdown.value] && registeredClasses[selectClassDropdown.value].course_name);
-      let targetSection = activeSession ? activeSession.section : (registeredClasses[selectClassDropdown.value] && registeredClasses[selectClassDropdown.value].section_name);
-      if (targetCourse && targetSection) {
-        const targetVal = targetCourse + ':::' + targetSection;
-        for (let i = 0; i < matrixClassPicker.options.length; i++) {
-          if (matrixClassPicker.options[i].value === targetVal) {
-            matrixClassPicker.selectedIndex = i;
-            break;
+        // Pre-select current class if active, otherwise keep first option
+        let targetCourse = activeSession ? activeSession.course_name : (registeredClasses[selectClassDropdown.value] && registeredClasses[selectClassDropdown.value].course_name);
+        let targetSection = activeSession ? activeSession.section : (registeredClasses[selectClassDropdown.value] && registeredClasses[selectClassDropdown.value].section_name);
+        if (targetCourse && targetSection) {
+          const targetVal = targetCourse + ':::' + targetSection;
+          for (let i = 0; i < matrixClassPicker.options.length; i++) {
+            if (matrixClassPicker.options[i].value === targetVal) {
+              matrixClassPicker.selectedIndex = i;
+              break;
+            }
           }
         }
-      }
 
-      await loadMatrixForCurrentPicker();
+        await loadMatrixForCurrentPicker();
+      } catch (err) {
+        console.error('Error loading attendance records:', err);
+        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 60px 20px; color: #dc2626; font-weight: 600;">' +
+          'Unable to load attendance records. <br><span style="font-size: 13px; font-weight: normal; color: #64748b;">(' + (err.message || 'Network error') + ')</span>' +
+          '<div style="margin-top: 14px;"><button class="pill-btn pill-btn-outline" onclick="loadAttendancePageData()">Try Again</button></div>' +
+        '</div>';
+      }
     }
+
+    window.loadAttendancePageData = loadAttendancePageData;
 
     matrixClassPicker.addEventListener('change', async () => {
       await loadMatrixForCurrentPicker();
     });
 
     async function loadMatrixForCurrentPicker() {
-      const selectedVal = matrixClassPicker.value || 'CS401: Distributed Systems:::Section A';
+      const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : 'CS401: Distributed Systems:::Section A';
       const parts = selectedVal.split(':::');
       const course = parts[0] || 'CS401: Distributed Systems';
       const section = parts[1] || 'Section A';
 
-      matrixModalTitle.textContent = 'Attendance Sheet: ' + course;
-      matrixModalSubtitle.textContent = 'Section: ' + section + ' • Click any P/A pill to toggle attendance';
-      matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #64748b;">Loading attendance matrix...</div>';
+      if (matrixPageTitle) matrixPageTitle.textContent = 'Attendance Ledger: ' + course;
+      if (matrixPageSubtitle) matrixPageSubtitle.textContent = 'Section: ' + section + ' • 1-Click interactive P/A toggle • Sticky USN/Name columns';
+      matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 60px 20px; color: #64748b;">Loading attendance matrix...</div>';
 
       try {
         const res = await fetch('/api/attendance/matrix/data?course_name=' + encodeURIComponent(course) + '&section=' + encodeURIComponent(section));
+        if (!res.ok) throw new Error('API returned status ' + res.status);
         const data = await res.json();
         matrixDataCache = data;
 
-        matrixStatSessions.textContent = (data.total_sessions || 0) + ' Sessions';
-        matrixStatStudents.textContent = ((data.students && data.students.length) || 0) + ' Students';
+        if (matrixStatSessions) matrixStatSessions.textContent = (data.total_sessions || 0) + ' Sessions';
+        if (matrixStatStudents) matrixStatStudents.textContent = ((data.students && data.students.length) || 0) + ' Students';
+
+        if (matrixStatRate) {
+          let avgPct = 0;
+          if (data.students && data.students.length > 0) {
+            const sum = data.students.reduce((acc, st) => acc + (parseFloat(st.percentage) || 0), 0);
+            avgPct = (sum / data.students.length).toFixed(1);
+          }
+          matrixStatRate.textContent = 'Avg Attendance: ' + avgPct + '%';
+        }
 
         renderMatrixSheet(data);
       } catch (e) {
-        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #dc2626;">Error loading matrix sheet.</div>';
+        console.error('Error loading matrix data:', e);
+        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 60px 20px; color: #dc2626;">' +
+          'Error loading matrix data. <br><span style="font-size: 13px; color: #64748b;">(' + (e.message || 'Network error') + ')</span>' +
+        '</div>';
       }
     }
 
     function renderMatrixSheet(data) {
       if (!data || !data.students || data.students.length === 0) {
-        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #64748b;">No attendance sessions or students found for this class yet.</div>';
+        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 60px 20px; color: #64748b;">' +
+          '<div style="font-size: 32px; margin-bottom: 8px;">📋</div>' +
+          '<div style="font-weight: 700; font-size: 15px; color: #334155;">No attendance records found for this class yet.</div>' +
+          '<div style="font-size: 13px; color: #64748b; margin-top: 4px;">Once students check in during an attendance session, their USN, canonical name, and attendance ledger will appear here.</div>' +
+        '</div>';
         return;
       }
 
-      const q = matrixSearchInput.value.trim().toLowerCase();
-      const filterShortage = matrixFilterShortage.checked;
+      const q = (matrixSearchInput && matrixSearchInput.value) ? matrixSearchInput.value.trim().toLowerCase() : '';
+      const filterShortage = matrixFilterShortage ? matrixFilterShortage.checked : false;
 
       const filteredStudents = data.students.filter(st => {
-        const matchesQ = !q || st.student_id.toLowerCase().includes(q) || st.student_name.toLowerCase().includes(q);
+        const matchesQ = !q || (st.student_id && st.student_id.toLowerCase().includes(q)) || (st.student_name && st.student_name.toLowerCase().includes(q));
         const pctNum = parseFloat(st.percentage) || 0;
         const matchesShortage = !filterShortage || pctNum < 75.0;
         return matchesQ && matchesShortage;
       });
 
+      if (filteredStudents.length === 0) {
+        matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 40px; color: #64748b;">No students match the current search or shortage filter.</div>';
+        return;
+      }
+
       let tableHtml = '<table class="matrix-table"><thead><tr>';
-      tableHtml += '<th class="sticky-col-1" style="width: 120px;">USN</th>';
-      tableHtml += '<th class="sticky-col-2" style="width: 180px;">Student Name</th>';
+      tableHtml += '<th class="sticky-col-1" style="width: 130px;">USN</th>';
+      tableHtml += '<th class="sticky-col-2" style="width: 200px;">Student Name</th>';
 
       // Session Columns
       (data.sessions || []).forEach((s, idx) => {
-        tableHtml += \`<th>Class \${idx + 1}<br><span style="font-size: 11px; font-weight: normal; color: #64748b;">\${s.date_ist || ''}</span></th>\`;
+        tableHtml += '<th>Class ' + (idx + 1) + '<br><span style="font-size: 11px; font-weight: normal; color: #64748b;">' + (s.date_ist || '') + '</span></th>';
       });
 
-      tableHtml += '<th>Attended</th><th>Total</th><th>Attendance %</th></tr></thead><tbody>';
+      tableHtml += '<th style="text-align: center;">Attended</th><th style="text-align: center;">Total</th><th style="text-align: center;">Attendance %</th></tr></thead><tbody>';
 
       filteredStudents.forEach(st => {
         const pctNum = parseFloat(st.percentage) || 0;
-        const isShortage = pctNum < 75.0 && data.sessions.length > 0;
+        const isShortage = pctNum < 75.0 && data.sessions && data.sessions.length > 0;
 
         tableHtml += '<tr>';
-        tableHtml += \`<td class="sticky-col-1" style="font-family: monospace; font-weight: 700;">\${st.student_id}</td>\`;
-        tableHtml += \`<td class="sticky-col-2" style="font-weight: 600;">\${st.student_name}</td>\`;
+        tableHtml += '<td class="sticky-col-1" style="font-family: monospace; font-weight: 700;">' + st.student_id + '</td>';
+        tableHtml += '<td class="sticky-col-2" style="font-weight: 600;">' + st.student_name + '</td>';
 
         // Attendance marks per session
         (data.sessions || []).forEach(s => {
           const mark = (st.attendance && st.attendance[s.id]) || 'A';
           const isP = mark === 'P';
-          tableHtml += \`<td style="text-align: center;">
-            <button class="status-pill-toggle \${isP ? 'p-mark' : 'a-mark'}"
-              title="Click to toggle Present/Absent"
-              onclick="toggleAttendanceMark('\${s.id}', '\${st.student_id}', '\${isP ? 'A' : 'P'}')">
-              \${mark}
-            </button>
-          </td>\`;
+          tableHtml += '<td style="text-align: center;">' +
+            '<button class="status-pill-toggle ' + (isP ? 'p-mark' : 'a-mark') + '" ' +
+              'title="Click to toggle Present/Absent" ' +
+              'onclick="toggleAttendanceMark(\'' + s.id + '\', \'' + st.student_id + '\', \'' + (isP ? 'A' : 'P') + '\')">' +
+              mark +
+            '</button>' +
+          '</td>';
         });
 
-        tableHtml += \`<td style="text-align: center; font-weight: 700;">\${st.attended_count}</td>\`;
-        tableHtml += \`<td style="text-align: center; color: #64748b;">\${st.total_classes}</td>\`;
-        tableHtml += \`<td style="text-align: center;">
-          <span class="\${isShortage ? 'shortage-badge' : ''}" style="\${!isShortage ? 'font-weight: 700; color: #059669;' : ''}">
-            \${st.percentage} \${isShortage ? '⚠️' : ''}
-          </span>
-        </td>\`;
+        tableHtml += '<td style="text-align: center; font-weight: 700;">' + st.attended_count + '</td>';
+        tableHtml += '<td style="text-align: center; color: #64748b;">' + st.total_classes + '</td>';
+        tableHtml += '<td style="text-align: center;">' +
+          '<span class="' + (isShortage ? 'shortage-badge' : '') + '" style="' + (!isShortage ? 'font-weight: 700; color: #059669;' : '') + '">' +
+            st.percentage + (isShortage ? ' ⚠️' : '') +
+          '</span>' +
+        '</td>';
 
         tableHtml += '</tr>';
       });
@@ -2197,13 +2295,17 @@ export function getLecturerHtml() {
       matrixSheetContainer.innerHTML = tableHtml;
     }
 
-    matrixSearchInput.addEventListener('input', () => {
-      if (matrixDataCache) renderMatrixSheet(matrixDataCache);
-    });
+    if (matrixSearchInput) {
+      matrixSearchInput.addEventListener('input', () => {
+        if (matrixDataCache) renderMatrixSheet(matrixDataCache);
+      });
+    }
 
-    matrixFilterShortage.addEventListener('change', () => {
-      if (matrixDataCache) renderMatrixSheet(matrixDataCache);
-    });
+    if (matrixFilterShortage) {
+      matrixFilterShortage.addEventListener('change', () => {
+        if (matrixDataCache) renderMatrixSheet(matrixDataCache);
+      });
+    }
 
     // 1-Click Toggle attendance mark
     window.toggleAttendanceMark = async function(sessionId, studentId, targetStatus) {
@@ -2222,13 +2324,15 @@ export function getLecturerHtml() {
       }
     };
 
-    btnMatrixDownloadCsv.addEventListener('click', () => {
-      const selectedVal = matrixClassPicker.value || 'CS401: Distributed Systems:::Section A';
-      const parts = selectedVal.split(':::');
-      const course = parts[0] || 'CS401: Distributed Systems';
-      const section = parts[1] || 'Section A';
-      window.location.href = '/api/attendance/export/matrix?course_name=' + encodeURIComponent(course) + '&section=' + encodeURIComponent(section);
-    });
+    if (btnMatrixDownloadCsv) {
+      btnMatrixDownloadCsv.addEventListener('click', () => {
+        const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : 'CS401: Distributed Systems:::Section A';
+        const parts = selectedVal.split(':::');
+        const course = parts[0] || 'CS401: Distributed Systems';
+        const section = parts[1] || 'Section A';
+        window.location.href = '/api/attendance/export/matrix?course_name=' + encodeURIComponent(course) + '&section=' + encodeURIComponent(section);
+      });
+    }
 
     // Projector Mode: click the rotating QR code to bring up fullscreen projector view
     qrContainer.addEventListener('click', () => {
