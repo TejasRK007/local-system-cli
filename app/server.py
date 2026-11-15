@@ -27,9 +27,11 @@ from app.tools.attendance_tools import (
     attendance_checkin,
     attendance_end_session,
     attendance_export_csv,
+    attendance_export_matrix_csv,
     attendance_get_active_session,
     attendance_rotate_token,
     attendance_start_session,
+    attendance_update_student_name,
     get_local_ip,
 )
 from app.tools.browser_tools import browser_fetch_page
@@ -255,6 +257,13 @@ class AttendanceCheckinRequest(BaseModel):
 class AttendanceRotateRequest(BaseModel):
     session_id: str
     host_url: Optional[str] = None
+
+
+class StudentNameUpdateRequest(BaseModel):
+    course_name: str
+    section: Optional[str] = "Section A"
+    student_id: str
+    new_name: str
 
 
 def _extract_request_host(request: Optional[Request] = None) -> str:
@@ -2636,6 +2645,31 @@ def api_attendance_export(session_id: str) -> Response:
         content=csv_data,
         media_type="text/csv",
         headers={"Content-Disposition": f"attachment; filename=attendance_{session_id}.csv"},
+    )
+
+
+@server_app.post("/api/attendance/student/update-name")
+def api_attendance_update_name(req: StudentNameUpdateRequest) -> Dict[str, Any]:
+    """Allows lecturer to edit/correct a student's name in master roster and past records."""
+    return attendance_update_student_name(
+        course_name=req.course_name,
+        section=req.section or "Section A",
+        student_id=req.student_id,
+        new_name=req.new_name,
+    )
+
+
+@server_app.get("/api/attendance/export/matrix")
+def api_attendance_export_matrix(course_name: str, section: str = "Section A") -> Response:
+    """Exports multi-session attendance matrix for a course/subject as an Excel-compatible CSV."""
+    csv_data = attendance_export_matrix_csv(course_name=course_name, section=section)
+    clean_course = re.sub(r"[^a-zA-Z0-9_-]", "_", course_name)
+    clean_section = re.sub(r"[^a-zA-Z0-9_-]", "_", section)
+    filename = f"attendance_matrix_{clean_course}_{clean_section}.csv"
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 

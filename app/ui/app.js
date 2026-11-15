@@ -2628,6 +2628,8 @@ let attendanceTimerInterval = null;
 let attendancePollInterval = null;
 let attendanceRoster = [];
 let lastEndedSessionId = null;
+let lastCourseName = "";
+let lastSection = "";
 
 function showAttendanceToast(msg, type = "info") {
   let toast = document.getElementById("attendance-toast");
@@ -2804,6 +2806,10 @@ function renderAttendanceActiveState(data) {
   }
   if (btnExport) btnExport.disabled = false;
   if (btnExportLabel) btnExportLabel.textContent = "Export CSV";
+  const btnExportMatrix = document.getElementById("btn-export-matrix");
+  if (btnExportMatrix) btnExportMatrix.disabled = false;
+  if (data.course_name) lastCourseName = data.course_name;
+  if (data.section) lastSection = data.section;
   if (btnSimulate) btnSimulate.disabled = false;
   if (btnRotate) btnRotate.disabled = false;
 
@@ -2888,6 +2894,11 @@ function renderAttendanceInactiveState() {
   } else {
     if (btnExport) btnExport.disabled = true;
     if (btnExportLabel) btnExportLabel.textContent = "Export CSV";
+  }
+
+  const btnExportMatrix = document.getElementById("btn-export-matrix");
+  if (btnExportMatrix) {
+    btnExportMatrix.disabled = !(lastCourseName || lastEndedSessionId);
   }
 
   if (btnSimulate) btnSimulate.disabled = true;
@@ -3007,7 +3018,7 @@ function renderAttendanceRoster(roster, newIds = new Set()) {
     : roster;
 
   if (displayList.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="att-empty-row">No matching students found for "${escapeHtml(filterQuery)}".</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="att-empty-row">No matching students found for "${escapeHtml(filterQuery)}".</td></tr>`;
     return;
   }
 
@@ -3024,8 +3035,49 @@ function renderAttendanceRoster(roster, newIds = new Set()) {
       <td style="font-weight: 600;">${escapeHtml(r.student_name)}</td>
       <td style="font-size: 12px; color: #64748b;">${escapeHtml(timeFormatted)}</td>
       <td><span class="att-status-pill">Verified Present</span></td>
+      <td>
+        <button type="button" class="att-edit-name-btn" data-id="${escapeHtml(r.student_id)}" data-name="${escapeHtml(r.student_name)}" title="Edit Student Name" style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:6px; cursor:pointer; padding:3px 8px; font-size:11px; font-weight:600; color:#2563eb;">
+          Edit
+        </button>
+      </td>
     `;
     tbody.appendChild(tr);
+  });
+
+  tbody.querySelectorAll(".att-edit-name-btn").forEach(btn => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const sId = btn.getAttribute("data-id");
+      const currentName = btn.getAttribute("data-name");
+      const newName = prompt(`Edit student name for ${sId}:`, currentName);
+      if (newName && newName.trim() && newName.trim() !== currentName) {
+        try {
+          const course = (activeAttendanceSession && activeAttendanceSession.course_name) || lastCourseName || "Course";
+          const sec = (activeAttendanceSession && activeAttendanceSession.section) || lastSection || "Section A";
+          const res = await fetch("/api/attendance/student/update-name", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              course_name: course,
+              section: sec,
+              student_id: sId,
+              new_name: newName.trim()
+            })
+          });
+          const data = await res.json();
+          if (data.success) {
+            const item = attendanceRoster.find(x => x.student_id === sId);
+            if (item) item.student_name = newName.trim();
+            renderAttendanceRoster(attendanceRoster);
+            showAttendanceToast(`Updated name for ${sId} to "${newName.trim()}"`, "success");
+          } else {
+            alert(data.error || "Failed to update student name.");
+          }
+        } catch (err) {
+          alert("Network error updating student name.");
+        }
+      }
+    });
   });
 }
 
@@ -3260,6 +3312,16 @@ function initAttendanceModule() {
       return;
     }
     downloadAttendanceCsv(targetId);
+  });
+
+  document.getElementById("btn-export-matrix")?.addEventListener("click", () => {
+    const course = (activeAttendanceSession && activeAttendanceSession.course_name) || lastCourseName;
+    const sec = (activeAttendanceSession && activeAttendanceSession.section) || lastSection || "Section A";
+    if (!course) {
+      alert("No course attendance records found to export.");
+      return;
+    }
+    window.location.href = `/api/attendance/export/matrix?course_name=${encodeURIComponent(course)}&section=${encodeURIComponent(sec)}`;
   });
 
   document.getElementById("att-roster-search-input")?.addEventListener("input", () => {

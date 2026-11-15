@@ -711,6 +711,176 @@ def test_canvas_fp_blocks_duplicate_device() -> None:
     client.post("/api/attendance/session/end")
 
 
+def test_self_registering_roster_and_name_lock() -> None:
+    """
+    Ensure first scan registers USN (in caps) and Name in master roster.
+    Subsequent scans with same USN retain canonical name, ignoring altered names.
+    """
+    course = "Operating Systems"
+    sec = "Section A"
+
+    # Session 1 (Day 1)
+    s1 = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    # Student checks in for the first time
+    checkin1 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s1["session_id"],
+            "token": s1["current_token"],
+            "student_id": "1ms21cs042",  # lowercase USN
+            "student_name": "Alex Rivera",
+            "device_id": "dev1_" + ("1" * 59),
+        },
+    ).json()
+    assert checkin1["success"] is True
+    assert checkin1["student_id"] == "1MS21CS042"  # converted to uppercase
+    assert checkin1["student_name"] == "Alex Rivera"
+
+    # End Session 1
+    client.post("/api/attendance/session/end")
+
+    # Session 2 (Day 2)
+    s2 = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    # Same student checks in on Day 2, but types a typo name "Alex R."
+    checkin2 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s2["session_id"],
+            "token": s2["current_token"],
+            "student_id": "1MS21CS042",
+            "student_name": "Alex R.",  # Modified name
+            "device_id": "dev1_" + ("1" * 59),
+        },
+    ).json()
+    assert checkin2["success"] is True
+    # Name must remain locked to the registered canonical name "Alex Rivera"
+    assert checkin2["student_name"] == "Alex Rivera"
+
+    # End Session 2
+    client.post("/api/attendance/session/end")
+
+
+def test_lecturer_update_student_name() -> None:
+    """Ensure lecturer can edit a student's name in master roster and past records."""
+    course = "Database Management"
+    sec = "Section B"
+
+    # Start session and register a student with typo
+    s = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s["session_id"],
+            "token": s["current_token"],
+            "student_id": "1MS21CS099",
+            "student_name": "Alx Rivra",  # Typo
+            "device_id": "dev_typo_" + ("9" * 55),
+        },
+    )
+
+    # Lecturer edits the name
+    edit_res = client.post(
+        "/api/attendance/student/update-name",
+        json={
+            "course_name": course,
+            "section": sec,
+            "student_id": "1ms21cs099",
+            "new_name": "Alex Rivera",
+        },
+    )
+    assert edit_res.status_code == 200
+    data = edit_res.json()
+    assert data["success"] is True
+    assert data["student_name"] == "Alex Rivera"
+
+    # End session and verify roster export reflects corrected name
+    client.post("/api/attendance/session/end")
+    export_res = client.get(f"/api/attendance/export?session_id={s['session_id']}")
+    assert export_res.status_code == 200
+    assert "Alex Rivera" in export_res.text
+    assert "Alx Rivra" not in export_res.text
+
+
+def test_attendance_matrix_export() -> None:
+    """Ensure cumulative matrix export formats students vs dates correctly with P and A marks."""
+    course = "Computer Networks"
+    sec = "Section C"
+
+    # Class 1
+    s1 = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    # Student 1 present, Student 2 present
+    client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s1["session_id"],
+            "token": s1["current_token"],
+            "student_id": "1MS21CS001",
+            "student_name": "Student One",
+            "device_id": "d1_" + ("1" * 61),
+        },
+    )
+    client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s1["session_id"],
+            "token": s1["current_token"],
+            "student_id": "1MS21CS002",
+            "student_name": "Student Two",
+            "device_id": "d2_" + ("2" * 61),
+        },
+    )
+    client.post("/api/attendance/session/end")
+
+    # Class 2
+    s2 = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    # Only Student 1 present (Student 2 absent)
+    client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s2["session_id"],
+            "token": s2["current_token"],
+            "student_id": "1MS21CS001",
+            "student_name": "Student One",
+            "device_id": "d1_" + ("1" * 61),
+        },
+    )
+    client.post("/api/attendance/session/end")
+
+    # Download Matrix CSV
+    matrix_res = client.get(f"/api/attendance/export/matrix?course_name={course}&section={sec}")
+    assert matrix_res.status_code == 200
+    assert "text/csv" in matrix_res.headers["content-type"]
+    csv_text = matrix_res.text
+
+    assert "USN,Student Name" in csv_text
+    assert "Attended Classes,Total Classes,Attendance %" in csv_text
+    # Student 1 attended 2/2 -> 100.0%
+    assert "1MS21CS001,Student One,P,P,2,2,100.0%" in csv_text
+    # Student 2 attended 1/2 -> 50.0% (P for class 1, A for class 2)
+    assert "1MS21CS002,Student Two,P,A,1,2,50.0%" in csv_text
+
+
+
 def test_canvas_fp_allows_different_devices() -> None:
     """
     Two students with different canvas fingerprints (different devices)
@@ -755,4 +925,174 @@ def test_canvas_fp_allows_different_devices() -> None:
 
     # End session
     client.post("/api/attendance/session/end")
+
+
+def test_self_registering_roster_and_name_lock() -> None:
+    """
+    Ensure first scan registers USN (in caps) and Name in master roster.
+    Subsequent scans with same USN retain canonical name, ignoring altered names.
+    """
+    course = "Operating Systems"
+    sec = "Section A"
+
+    # Session 1 (Day 1)
+    s1 = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    # Student checks in for the first time
+    checkin1 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s1["session_id"],
+            "token": s1["current_token"],
+            "student_id": "1ms21cs042",  # lowercase USN
+            "student_name": "Alex Rivera",
+            "device_id": "dev1_" + ("1" * 59),
+        },
+    ).json()
+    assert checkin1["success"] is True
+    assert checkin1["student_id"] == "1MS21CS042"  # converted to uppercase
+    assert checkin1["student_name"] == "Alex Rivera"
+
+    # End Session 1
+    client.post("/api/attendance/session/end")
+
+    # Session 2 (Day 2)
+    s2 = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    # Same student checks in on Day 2, but types a typo name "Alex R."
+    checkin2 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s2["session_id"],
+            "token": s2["current_token"],
+            "student_id": "1MS21CS042",
+            "student_name": "Alex R.",  # Modified name
+            "device_id": "dev1_" + ("1" * 59),
+        },
+    ).json()
+    assert checkin2["success"] is True
+    # Name must remain locked to the registered canonical name "Alex Rivera"
+    assert checkin2["student_name"] == "Alex Rivera"
+
+    # End Session 2
+    client.post("/api/attendance/session/end")
+
+
+def test_lecturer_update_student_name() -> None:
+    """Ensure lecturer can edit a student's name in master roster and past records."""
+    course = "Database Management"
+    sec = "Section B"
+
+    # Start session and register a student with typo
+    s = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s["session_id"],
+            "token": s["current_token"],
+            "student_id": "1MS21CS099",
+            "student_name": "Alx Rivra",  # Typo
+            "device_id": "dev_typo_" + ("9" * 55),
+        },
+    )
+
+    # Lecturer edits the name
+    edit_res = client.post(
+        "/api/attendance/student/update-name",
+        json={
+            "course_name": course,
+            "section": sec,
+            "student_id": "1ms21cs099",
+            "new_name": "Alex Rivera",
+        },
+    )
+    assert edit_res.status_code == 200
+    data = edit_res.json()
+    assert data["success"] is True
+    assert data["student_name"] == "Alex Rivera"
+
+    # End session and verify roster export reflects corrected name
+    client.post("/api/attendance/session/end")
+    export_res = client.get(f"/api/attendance/export?session_id={s['session_id']}")
+    assert export_res.status_code == 200
+    assert "Alex Rivera" in export_res.text
+    assert "Alx Rivra" not in export_res.text
+
+
+def test_attendance_matrix_export() -> None:
+    """Ensure cumulative matrix export formats students vs dates correctly with P and A marks."""
+    course = "Computer Networks"
+    sec = "Section C"
+
+    # Class 1
+    s1 = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    # Student 1 present, Student 2 present
+    client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s1["session_id"],
+            "token": s1["current_token"],
+            "student_id": "1MS21CS001",
+            "student_name": "Student One",
+            "device_id": "d1_" + ("1" * 61),
+        },
+    )
+    client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s1["session_id"],
+            "token": s1["current_token"],
+            "student_id": "1MS21CS002",
+            "student_name": "Student Two",
+            "device_id": "d2_" + ("2" * 61),
+        },
+    )
+    client.post("/api/attendance/session/end")
+
+    # Class 2
+    s2 = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    # Only Student 1 present (Student 2 absent)
+    client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s2["session_id"],
+            "token": s2["current_token"],
+            "student_id": "1MS21CS001",
+            "student_name": "Student One",
+            "device_id": "d1_" + ("1" * 61),
+        },
+    )
+    client.post("/api/attendance/session/end")
+
+    # Download Matrix CSV
+    matrix_res = client.get(f"/api/attendance/export/matrix?course_name={course}&section={sec}")
+    assert matrix_res.status_code == 200
+    assert "text/csv" in matrix_res.headers["content-type"]
+    csv_text = matrix_res.text
+
+    assert "USN,Student Name" in csv_text
+    assert "Attended Classes,Total Classes,Attendance %" in csv_text
+    # Student 1 attended 2/2 -> 100.0%
+    assert "1MS21CS001,Student One,P,P,2,2,100.0%" in csv_text
+    # Student 2 attended 1/2 -> 50.0% (P for class 1, A for class 2)
+    assert "1MS21CS002,Student Two,P,A,1,2,50.0%" in csv_text
+
 
