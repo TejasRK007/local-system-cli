@@ -615,7 +615,7 @@ export function getStudentHtml() {
       position: fixed;
       inset: 0;
       background: linear-gradient(145deg, #059669 0%, #047857 50%, #065f46 100%);
-      z-index: 10000;
+      z-index: 100001;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -1789,11 +1789,14 @@ export function getStudentHtml() {
 
       // Visual scan confirmation
       scannerReticle.classList.add('detected');
+      if (scannerHintText) {
+        scannerHintText.textContent = 'Verifying Attendance...';
+      }
 
+      // Keep scanner overlay up while verifying so underlying form never flashes!
       setTimeout(() => {
-        closeFullScreenScanner();
         handleScannedPayload(scannedText);
-      }, 300);
+      }, 150);
     }
 
     // -------------------------------------------------------------------------
@@ -1905,9 +1908,6 @@ export function getStudentHtml() {
 
         if (detectedText) {
           resultModal.style.display = 'none';
-          if (fullscreenScanner.style.display === 'flex') {
-            closeFullScreenScanner();
-          }
           handleScannedPayload(detectedText);
         } else {
           showModal('error', 'No QR Code Detected', 'Could not detect a clear QR code in this photo. Please make sure the QR code is clearly visible and in focus.');
@@ -1971,7 +1971,10 @@ export function getStudentHtml() {
         if (!assertion) return;
       }
 
-      showModal('info', 'Verifying Attendance...', 'Validating dynamic rotating token and hardware screen lock with server...');
+      const isScannerActive = fullscreenScanner && fullscreenScanner.style.display === 'flex';
+      if (!isScannerActive) {
+        showModal('info', 'Verifying Attendance...', 'Validating dynamic rotating token and hardware screen lock with server...');
+      }
 
       const payload = {
         session_id: sessionId,
@@ -1994,7 +1997,7 @@ export function getStudentHtml() {
       while (attempt < maxRetries) {
         attempt++;
         try {
-          if (attempt > 1) {
+          if (attempt > 1 && !isScannerActive) {
             showModal('info', 'Connecting...', 'Network blip detected. Retrying check-in (attempt ' + attempt + ' of ' + maxRetries + ')...');
           }
 
@@ -2026,6 +2029,7 @@ export function getStudentHtml() {
       }
 
       if (networkError && !responseData) {
+        if (fullscreenScanner) closeFullScreenScanner();
         showModal('error', 'Network Connection Failed', 'Could not reach attendance server after 3 attempts. Please check your mobile internet and scan again.');
         return;
       }
@@ -2045,22 +2049,18 @@ export function getStudentHtml() {
           data.course_name,
           data.timestamp || 'Already Recorded'
         );
-      } else if (data.device_mismatch) {
-        showModal('error', 'Device Mismatch', data.error);
       } else {
-        showModal('error', 'Check-in Failed', data.error || 'The QR code rotated before submission. Please scan the live screen again.');
+        if (fullscreenScanner) closeFullScreenScanner();
+        if (data.device_mismatch) {
+          showModal('error', 'Device Mismatch', data.error);
+        } else {
+          showModal('error', 'Check-in Failed', data.error || 'The QR code rotated before submission. Please scan the live screen again.');
+        }
       }
     }
 
     // Full-Screen Success Badge Controller (Apple / GPay / UPI Styled)
     function showSuccessBadge(studentName, studentId, courseName, timestamp) {
-      if (resultModal) resultModal.style.display = 'none';
-      if (fullscreenScanner) closeFullScreenScanner();
-
-      // Audio & Haptic celebration
-      playSuccessChime();
-      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
-
       const overlay = document.getElementById('success-screen-overlay');
       const badgeName = document.getElementById('success-badge-name');
       const badgeUsn = document.getElementById('success-badge-usn');
@@ -2072,10 +2072,19 @@ export function getStudentHtml() {
       if (badgeCourse) badgeCourse.textContent = courseName ? (courseName + ' Attendance') : 'Classroom Attendance';
       if (badgeTime) badgeTime.textContent = timestamp || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
+      // 1. Immediately present green celebration screen on top (z-index: 100001)
       if (overlay) {
         overlay.style.opacity = '1';
         overlay.style.display = 'flex';
       }
+
+      // 2. Close camera and clear modals behind the green overlay (ZERO flicker!)
+      if (resultModal) resultModal.style.display = 'none';
+      if (fullscreenScanner) closeFullScreenScanner();
+
+      // Audio & Haptic celebration
+      playSuccessChime();
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
     }
 
     function dismissSuccessBadge() {
