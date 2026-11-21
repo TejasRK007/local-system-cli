@@ -1554,6 +1554,62 @@ export function getLecturerHtml() {
     </div>
   </div>
 
+  <!-- Attendance Session Summary & Report Modal -->
+  <div class="modal-backdrop" id="modal-session-summary" style="display: none;">
+    <div class="modal-box" style="max-width: 520px; text-align: center;">
+      <div style="width: 60px; height: 60px; border-radius: 50%; background: #ecfdf5; color: #059669; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px;">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+          <polyline points="22 4 12 14.01 9 11.01"></polyline>
+        </svg>
+      </div>
+
+      <h3 style="font-family: var(--font-heading); font-size: 20px; font-weight: 800; color: #0f172a; margin-bottom: 4px;">
+        Attendance Session Concluded
+      </h3>
+      <p style="font-size: 13.5px; color: #64748b; margin-bottom: 20px;" id="summary-modal-subtitle">
+        Course Name &bull; Section
+      </p>
+
+      <!-- Stats Grid -->
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 22px;">
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 8px;">
+          <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Total Roster</div>
+          <div style="font-size: 24px; font-weight: 800; color: #0f172a;" id="summary-total-enrolled">0</div>
+          <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Enrolled</div>
+        </div>
+
+        <div style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 14px; padding: 14px 8px;">
+          <div style="font-size: 11px; font-weight: 700; color: #065f46; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Present</div>
+          <div style="font-size: 24px; font-weight: 800; color: #059669;" id="summary-total-present">0</div>
+          <div style="font-size: 11px; color: #047857; margin-top: 2px; font-weight: 700;" id="summary-present-pct">0%</div>
+        </div>
+
+        <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 14px; padding: 14px 8px;">
+          <div style="font-size: 11px; font-weight: 700; color: #991b1b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Absent</div>
+          <div style="font-size: 24px; font-weight: 800; color: #dc2626;" id="summary-total-absent">0</div>
+          <div style="font-size: 11px; color: #b91c1c; margin-top: 2px; font-weight: 700;" id="summary-absent-pct">0%</div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div style="display: flex; flex-direction: column; gap: 10px;">
+        <button type="button" class="pill-btn pill-btn-dark" id="btn-summary-download-csv" style="width: 100%; height: 46px; font-size: 14px; justify-content: center; gap: 8px;">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Download Attendance Report (CSV)</span>
+        </button>
+
+        <button type="button" class="pill-btn pill-btn-outline" id="btn-summary-close" style="width: 100%; height: 44px; font-size: 13.5px; justify-content: center;">
+          Close &amp; Return to Dashboard
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Full Screen Attendance Ledger Page (Not a popup) -->
   <div class="attendance-records-page" id="attendance-records-page" style="display: none;">
     <!-- Top Action / Header Bar -->
@@ -2602,18 +2658,78 @@ export function getLecturerHtml() {
     async function endCurrentSession() {
       if (!activeSession) return;
       if (!confirm('End current attendance session and lock submissions?')) return;
+      let endData = null;
       try {
         const res = await fetch('/api/attendance/session/end', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ session_id: activeSession.session_id })
         });
-        await res.json();
+        endData = await res.json();
       } catch (e) {
         console.error('Error ending session:', e);
       }
       activeSession = null;
       renderIdleSession();
+
+      if (endData && endData.success) {
+        showSessionSummaryModal(endData);
+      }
+    }
+
+    function showSessionSummaryModal(data) {
+      const modal = document.getElementById('modal-session-summary');
+      const subtitle = document.getElementById('summary-modal-subtitle');
+      const enrolledEl = document.getElementById('summary-total-enrolled');
+      const presentEl = document.getElementById('summary-total-present');
+      const presentPctEl = document.getElementById('summary-present-pct');
+      const absentEl = document.getElementById('summary-total-absent');
+      const absentPctEl = document.getElementById('summary-absent-pct');
+      const btnDownload = document.getElementById('btn-summary-download-csv');
+
+      if (subtitle) {
+        subtitle.textContent = (data.course_name || 'Class Attendance') + (data.section ? (' • ' + data.section) : '');
+      }
+
+      const totalEnrolled = data.total_enrolled || data.total_present || 0;
+      const totalPresent = data.total_present || 0;
+      const totalAbsent = data.total_absent !== undefined ? data.total_absent : Math.max(0, totalEnrolled - totalPresent);
+      const pct = totalEnrolled > 0 ? Math.round((totalPresent / totalEnrolled) * 100) : (totalPresent > 0 ? 100 : 0);
+      const absentPct = totalEnrolled > 0 ? (100 - pct) : 0;
+
+      if (enrolledEl) enrolledEl.textContent = totalEnrolled;
+      if (presentEl) presentEl.textContent = totalPresent;
+      if (presentPctEl) presentPctEl.textContent = pct + '%';
+      if (absentEl) absentEl.textContent = totalAbsent;
+      if (absentPctEl) absentPctEl.textContent = absentPct + '%';
+
+      if (btnDownload) {
+        btnDownload.onclick = () => {
+          if (data.export_url) {
+            window.location.href = data.export_url;
+          } else if (data.session_id) {
+            window.location.href = `/api/attendance/export?session_id=${data.session_id}`;
+          }
+        };
+      }
+
+      if (modal) modal.style.display = 'flex';
+    }
+
+    const btnSummaryClose = document.getElementById('btn-summary-close');
+    const modalSessionSummary = document.getElementById('modal-session-summary');
+    if (btnSummaryClose && modalSessionSummary) {
+      btnSummaryClose.addEventListener('click', () => {
+        modalSessionSummary.style.display = 'none';
+      });
+    }
+
+    if (modalSessionSummary) {
+      modalSessionSummary.addEventListener('click', (e) => {
+        if (e.target === modalSessionSummary) {
+          modalSessionSummary.style.display = 'none';
+        }
+      });
     }
 
     if (btnSessionEnd) {

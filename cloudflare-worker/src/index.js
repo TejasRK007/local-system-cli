@@ -684,6 +684,13 @@ export default {
         if (row) targetId = row.id;
       }
 
+      let sess = null;
+      if (targetId) {
+        sess = await env.DB.prepare(
+          'SELECT id, course_name, section FROM attendance_sessions WHERE id = ?'
+        ).bind(targetId).first();
+      }
+
       if (targetId) {
         await env.DB.prepare(
           'UPDATE attendance_sessions SET is_active = 0, ended_at = CURRENT_TIMESTAMP WHERE id = ?'
@@ -695,6 +702,11 @@ export default {
       }
 
       let totalPresent = 0;
+      let totalEnrolled = 0;
+      let totalAbsent = 0;
+      let courseName = sess ? sess.course_name : '';
+      let section = sess ? sess.section : '';
+
       if (targetId) {
         const cntRow = await env.DB.prepare(
           'SELECT COUNT(*) as cnt FROM attendance_records WHERE session_id = ?'
@@ -702,11 +714,27 @@ export default {
         if (cntRow) totalPresent = cntRow.cnt;
       }
 
+      if (courseName && section) {
+        const enrolledRow = await env.DB.prepare(
+          'SELECT COUNT(*) as cnt FROM course_students WHERE course_name = ? AND section = ?'
+        ).bind(courseName, section).first();
+        if (enrolledRow) totalEnrolled = enrolledRow.cnt;
+      }
+
+      if (totalEnrolled > 0) {
+        totalAbsent = Math.max(0, totalEnrolled - totalPresent);
+      }
+
       return jsonResponse({
         success: true,
         message: `Attendance session closed (${totalPresent} students recorded).`,
         session_id: targetId,
+        course_name: courseName,
+        section: section,
         total_present: totalPresent,
+        total_enrolled: totalEnrolled,
+        total_absent: totalAbsent,
+        attendance_percentage: totalEnrolled > 0 ? Math.round((totalPresent / totalEnrolled) * 100) : (totalPresent > 0 ? 100 : 0),
         export_url: targetId ? `/api/attendance/export?session_id=${targetId}` : null
       });
     }
