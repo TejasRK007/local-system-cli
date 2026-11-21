@@ -96,6 +96,9 @@ function jsonResponse(data, status = 200, headers = {}) {
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
       ...headers
     }
   });
@@ -311,7 +314,14 @@ export default {
       pathname === '/attendance/checkin'
     ) {
       return new Response(getStudentHtml(), {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+          'X-Frame-Options': 'DENY',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'strict-origin-when-cross-origin',
+          'Content-Security-Policy': "frame-ancestors 'none';"
+        }
       });
     }
 
@@ -324,7 +334,11 @@ export default {
       return new Response(getLecturerHtml(isAuth, env.TURNSTILE_SITEKEY || '0x4AAAAAAGL70rSE2dTFUbdD'), {
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0'
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+          'X-Frame-Options': 'DENY',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'strict-origin-when-cross-origin',
+          'Content-Security-Policy': "frame-ancestors 'none';"
         }
       });
     }
@@ -457,7 +471,26 @@ export default {
         ).bind('primary', newUsername, newHash).run();
       }
 
-      return jsonResponse({ success: true, message: 'Credentials updated successfully.' });
+      // Revoke all existing sessions so any old/compromised tokens are invalidated
+      const oldUsername = authRow ? authRow.username : 'lecturer';
+      await env.DB.prepare(
+        'DELETE FROM lecturer_sessions WHERE username = ? OR username = ?'
+      ).bind(oldUsername, newUsername).run();
+
+      // Issue a fresh, clean session token for this browser
+      const newSessionToken = crypto.randomUUID();
+      const newExpiresAt = (Date.now() / 1000) + (7 * 24 * 3600);
+      await env.DB.prepare(
+        'INSERT INTO lecturer_sessions (token, username, expires_at) VALUES (?, ?, ?)'
+      ).bind(newSessionToken, newUsername, newExpiresAt).run();
+
+      const newCookie = `lecturer_token=${newSessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800; Secure`;
+      return jsonResponse({
+        success: true,
+        message: 'Credentials updated successfully. All other active sessions have been revoked.'
+      }, 200, {
+        'Set-Cookie': newCookie
+      });
     }
 
     // QR Grace Period Settings
