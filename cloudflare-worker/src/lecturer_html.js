@@ -1090,6 +1090,105 @@ export function getLecturerHtml() {
       height: 100%;
       display: block;
     }
+
+    /* Toast Notification System (replaces native blocking browser alerts) */
+    .toast-container {
+      position: fixed;
+      top: 24px;
+      right: 24px;
+      z-index: 100000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+      max-width: 420px;
+      width: calc(100% - 48px);
+    }
+
+    .toast-item {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 18px;
+      border-radius: 12px;
+      background: #ffffff;
+      box-shadow: 0 12px 28px -4px rgba(15, 23, 42, 0.16), 0 6px 12px -3px rgba(15, 23, 42, 0.08);
+      border: 1px solid #e2e8f0;
+      font-size: 13.5px;
+      color: #0f172a;
+      font-weight: 500;
+      line-height: 1.4;
+      transform: translateX(110%);
+      opacity: 0;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+      cursor: pointer;
+    }
+
+    .toast-item.show {
+      transform: translateX(0);
+      opacity: 1;
+    }
+
+    .toast-item.hide {
+      transform: translateX(110%);
+      opacity: 0;
+    }
+
+    .toast-icon {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .toast-text {
+      flex-grow: 1;
+      font-size: 13px;
+    }
+
+    .toast-close {
+      flex-shrink: 0;
+      background: none;
+      border: none;
+      color: #94a3b8;
+      font-size: 18px;
+      cursor: pointer;
+      padding: 0 4px;
+      line-height: 1;
+      transition: color 0.15s ease;
+    }
+    .toast-close:hover {
+      color: #334155;
+    }
+
+    .toast-success {
+      border-left: 4px solid #16a34a;
+    }
+    .toast-success .toast-icon {
+      color: #16a34a;
+    }
+
+    .toast-error {
+      border-left: 4px solid #dc2626;
+    }
+    .toast-error .toast-icon {
+      color: #dc2626;
+    }
+
+    .toast-warning {
+      border-left: 4px solid #f59e0b;
+    }
+    .toast-warning .toast-icon {
+      color: #f59e0b;
+    }
+
+    .toast-info {
+      border-left: 4px solid #2563eb;
+    }
+    .toast-info .toast-icon {
+      color: #2563eb;
+    }
   </style>
 </head>
 <body>
@@ -1862,6 +1961,66 @@ export function getLecturerHtml() {
         .replace(/'/g, '&#039;');
     }
 
+    // Non-blocking Toast Notification System (replaces native browser alert)
+    function showToast(message, type, duration) {
+      if (!type) type = 'info';
+      if (!duration) duration = 3800;
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const toast = document.createElement('div');
+      toast.className = 'toast-item toast-' + type;
+
+      let iconSvg = '';
+      if (type === 'success') {
+        iconSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+      } else if (type === 'error') {
+        iconSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>';
+      } else if (type === 'warning') {
+        iconSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
+      } else {
+        iconSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>';
+      }
+
+      toast.innerHTML = '<span class="toast-icon">' + iconSvg + '</span>' +
+                        '<span class="toast-text">' + escapeHtml(message) + '</span>' +
+                        '<button type="button" class="toast-close" title="Dismiss">&times;</button>';
+
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.add('show');
+      });
+
+      let timeoutId = setTimeout(dismiss, duration);
+
+      function dismiss() {
+        clearTimeout(timeoutId);
+        toast.classList.remove('show');
+        toast.classList.add('hide');
+        setTimeout(() => {
+          if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 320);
+      }
+
+      toast.addEventListener('click', dismiss);
+    }
+
+    // Override browser window.alert completely so NO native dialogs ever appear!
+    window.alert = function(msg) {
+      const str = String(msg || '');
+      const lower = str.toLowerCase();
+      let type = 'info';
+      if (lower.includes('success') || lower.includes('successfully') || lower.includes('reset for') || lower.includes('saved')) {
+        type = 'success';
+      } else if (lower.includes('error') || lower.includes('failed') || lower.includes('required')) {
+        type = 'error';
+      } else if (lower.includes('please') || lower.includes('first') || lower.includes('no class') || lower.includes('start an attendance session')) {
+        type = 'warning';
+      }
+      showToast(str, type);
+    };
+
     // Elements
     const loginContainer = document.getElementById('login-container');
     const dashboardContainer = document.getElementById('dashboard-container');
@@ -2023,7 +2182,7 @@ export function getLecturerHtml() {
     if (btnManualEntry) {
       btnManualEntry.addEventListener('click', () => {
         if (!activeSession) {
-          alert('Start an attendance session first before recording manual attendance.');
+          showToast('Start an attendance session first before recording manual attendance.', 'warning');
           return;
         }
         manualEntryError.style.display = 'none';
@@ -2040,7 +2199,7 @@ export function getLecturerHtml() {
       formManualEntry.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!activeSession) {
-          alert('No active attendance session.');
+          showToast('No active attendance session.', 'warning');
           return;
         }
         manualEntryError.style.display = 'none';
@@ -2070,6 +2229,7 @@ export function getLecturerHtml() {
           if (data.success) {
             modalManualEntry.style.display = 'none';
             formManualEntry.reset();
+            showToast('Student ' + usn + ' marked present manually.', 'success');
             fetchActiveSession();
           } else {
             manualEntryError.textContent = data.error || 'Failed to record manual attendance.';
@@ -2090,7 +2250,7 @@ export function getLecturerHtml() {
       btnMatrixAddStudent.addEventListener('click', () => {
         const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : '';
         if (!selectedVal) {
-          alert('Please register and select a class first.');
+          showToast('Please register and select a class first.', 'warning');
           return;
         }
         const parts = selectedVal.split(':::');
@@ -2582,14 +2742,14 @@ export function getLecturerHtml() {
               if (d.success) {
                 s.has_device_lock = 0;
                 renderStudentDevicesTable();
-                alert('Device binding successfully reset for ' + name + ' (' + usn + '). They can now bind their new device on their next check-in.');
+                showToast('Device binding successfully reset for ' + name + ' (' + usn + ').', 'success');
               } else {
-                alert(d.error || 'Failed to reset device binding.');
+                showToast(d.error || 'Failed to reset device binding.', 'error');
                 btnReset.disabled = false;
                 btnReset.textContent = 'Reset Device';
               }
             } catch (err) {
-              alert('Network error resetting device binding.');
+              showToast('Network error resetting device binding.', 'error');
               btnReset.disabled = false;
               btnReset.textContent = 'Reset Device';
             }
@@ -2616,8 +2776,10 @@ export function getLecturerHtml() {
         newClassName.value = '';
         newSectionName.value = '';
         await loadClasses();
+        modalClasses.style.display = 'none';
+        showToast('Class ' + course + ' (' + sec + ') registered successfully.', 'success');
       } else {
-        alert(data.error || 'Failed to register class.');
+        showToast(data.error || 'Failed to register class.', 'error');
       }
     });
 
@@ -2654,7 +2816,7 @@ export function getLecturerHtml() {
         if (profileUsernameDisplay) {
           profileUsernameDisplay.textContent = newU;
         }
-        alert('Credentials updated successfully. Please use your new User ID and Password on your next login.');
+        showToast('Credentials updated successfully. Use your new User ID on your next login.', 'success');
         modalCreds.style.display = 'none';
       } else {
         credsError.textContent = data.error || 'Failed to update credentials.';
@@ -2817,7 +2979,6 @@ export function getLecturerHtml() {
 
     async function endCurrentSession() {
       if (!activeSession) return;
-      if (!confirm('End current attendance session and lock submissions?')) return;
       let endData = null;
       try {
         const res = await fetch('/api/attendance/session/end', {
@@ -2903,7 +3064,7 @@ export function getLecturerHtml() {
         // Start Session with selected class & rotation
         const idx = selectClassDropdown.value;
         if (!registeredClasses || !registeredClasses[idx]) {
-          alert('No class registered or selected. Please register a class first via Profile > Register Classes.');
+          showToast('No class registered or selected. Please register a class first via Profile > Register Classes.', 'warning');
           return;
         }
 
@@ -3056,7 +3217,7 @@ export function getLecturerHtml() {
       const newName = editStudentName.value.trim();
 
       if (!newUsn || !newName) {
-        alert('Both USN and Student Name are required.');
+        showToast('Both USN and Student Name are required.', 'warning');
         return;
       }
 
@@ -3074,7 +3235,7 @@ export function getLecturerHtml() {
       }
 
       if (!course || !section) {
-        alert('Please select a valid class first.');
+        showToast('Please select a valid class first.', 'warning');
         return;
       }
 
@@ -3101,11 +3262,12 @@ export function getLecturerHtml() {
             }
           });
           renderRosterTable(currentRoster);
+          showToast('Student ' + newUsn + ' details updated.', 'success');
         } else {
-          alert(data.error || 'Failed to update student details.');
+          showToast(data.error || 'Failed to update student details.', 'error');
         }
       } catch (err) {
-        alert('Network error while updating student.');
+        showToast('Network error while updating student.', 'error');
       }
     });
 
@@ -3113,9 +3275,6 @@ export function getLecturerHtml() {
       btnResetStudentDevice.addEventListener('click', async () => {
         const usn = editOldUsn.value.trim().toUpperCase();
         if (!usn) return;
-        if (!confirm('Are you sure you want to reset the hardware device lock for ' + usn + '? This student will be able to bind a new phone on their next attendance scan.')) {
-          return;
-        }
         btnResetStudentDevice.disabled = true;
         btnResetStudentDevice.textContent = 'Resetting binding...';
         try {
@@ -3126,13 +3285,13 @@ export function getLecturerHtml() {
           });
           const d = await res.json();
           if (d.success) {
-            alert('Hardware device binding reset for ' + usn + '. The student may now scan and register their new phone.');
+            showToast('Device binding reset for ' + usn + '. Student may now register new phone.', 'success');
             closeEditModal();
           } else {
-            alert(d.error || 'Failed to reset device binding.');
+            showToast(d.error || 'Failed to reset device binding.', 'error');
           }
         } catch (e) {
-          alert('Network error while resetting device binding.');
+          showToast('Network error while resetting device binding.', 'error');
         } finally {
           btnResetStudentDevice.disabled = false;
           btnResetStudentDevice.textContent = 'Reset Device Hardware Binding';
@@ -3399,12 +3558,12 @@ export function getLecturerHtml() {
             if (matrixEditActions) matrixEditActions.style.display = 'none';
             if (editModeIndicator) editModeIndicator.style.display = 'none';
             await loadMatrixForCurrentPicker();
-            alert('Attendance records saved successfully.');
+            showToast('Attendance records saved successfully.', 'success');
           } else {
-            alert(data.error || 'Failed to save attendance changes.');
+            showToast(data.error || 'Failed to save attendance changes.', 'error');
           }
         } catch (e) {
-          alert('Network error while saving changes.');
+          showToast('Network error while saving changes.', 'error');
         } finally {
           btnSaveAttendance.disabled = false;
           btnSaveAttendance.innerHTML = origHtml;
@@ -3434,7 +3593,7 @@ export function getLecturerHtml() {
       btnMatrixDownloadCsv.addEventListener('click', () => {
         const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : '';
         if (!selectedVal) {
-          alert('No class selected.');
+          showToast('No class selected.', 'warning');
           return;
         }
         const parts = selectedVal.split(':::');
@@ -3447,7 +3606,7 @@ export function getLecturerHtml() {
     // Projector Mode: click the rotating QR code to bring up fullscreen projector view
     qrContainer.addEventListener('click', () => {
       if (!activeSession || !activeSession.qr_svg) {
-        alert('Start an attendance session first to display fullscreen projector mode.');
+        showToast('Start an attendance session first to display fullscreen projector mode.', 'warning');
         return;
       }
       projCourse.textContent = activeSession.course_name;
@@ -3481,6 +3640,7 @@ export function getLecturerHtml() {
     // Initial load
     checkAuth();
   </script>
+  <div class="toast-container" id="toast-container"></div>
 </body>
 </html>`;
 }
