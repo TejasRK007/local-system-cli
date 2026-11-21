@@ -831,16 +831,24 @@ export function getStudentHtml() {
         Please review your university identity carefully. This physical phone will be bound to this Student ID for all classroom check-ins.
       </p>
 
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; text-align: left; margin-bottom: 20px;">
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; text-align: left; margin-bottom: 14px;">
         <div style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Student ID / USN</div>
         <div style="font-size: 17px; font-weight: 800; color: #0f172a; font-family: monospace; margin-bottom: 12px; margin-top: 2px;" id="confirm-modal-usn">1MS21CS042</div>
         <div style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Full Student Name</div>
         <div style="font-size: 15.5px; font-weight: 700; color: #0f172a; margin-top: 2px;" id="confirm-modal-name">Alex Rivera</div>
       </div>
 
+      <!-- Verification Checkmark Option -->
+      <label id="confirm-checkbox-label" style="display: flex; align-items: flex-start; gap: 10px; text-align: left; margin-bottom: 18px; cursor: pointer; user-select: none; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 12px; transition: border-color 0.15s ease, background 0.15s ease;">
+        <input type="checkbox" id="chk-confirm-details" style="width: 18px; height: 18px; margin-top: 1px; accent-color: var(--brand-blue); cursor: pointer; flex-shrink: 0;" />
+        <span style="font-size: 12.5px; color: #334155; line-height: 1.45; font-weight: 600;">
+          I verify that this USN and Name are 100% correct and belong to me on my personal phone.
+        </span>
+      </label>
+
       <div style="display: flex; gap: 10px;">
         <button type="button" class="btn-secondary" id="btn-cancel-confirm" style="flex: 1; height: 46px; border: 1px solid #cbd5e1; border-radius: 10px; font-weight: 700; font-size: 13.5px; background: #ffffff;">Edit Details</button>
-        <button type="button" class="btn-primary" id="btn-proceed-confirm" style="flex: 2; height: 46px; font-size: 14px;">Confirm &amp; Proceed</button>
+        <button type="button" class="btn-primary" id="btn-proceed-confirm" disabled style="flex: 2; height: 46px; font-size: 14px; opacity: 0.45; cursor: not-allowed;">Confirm &amp; Proceed</button>
       </div>
     </div>
   </div>
@@ -906,6 +914,8 @@ export function getStudentHtml() {
     const modalConfirmRegistration = document.getElementById('modal-confirm-registration');
     const confirmModalUsn = document.getElementById('confirm-modal-usn');
     const confirmModalName = document.getElementById('confirm-modal-name');
+    const chkConfirmDetails = document.getElementById('chk-confirm-details');
+    const confirmCheckboxLabel = document.getElementById('confirm-checkbox-label');
     const btnCancelConfirm = document.getElementById('btn-cancel-confirm');
     const btnProceedConfirm = document.getElementById('btn-proceed-confirm');
 
@@ -1217,6 +1227,18 @@ export function getStudentHtml() {
       if (confirmedUsn !== id) {
         if (confirmModalUsn) confirmModalUsn.textContent = id;
         if (confirmModalName) confirmModalName.textContent = name;
+        if (chkConfirmDetails) {
+          chkConfirmDetails.checked = false;
+          if (btnProceedConfirm) {
+            btnProceedConfirm.disabled = true;
+            btnProceedConfirm.style.opacity = '0.45';
+            btnProceedConfirm.style.cursor = 'not-allowed';
+          }
+          if (confirmCheckboxLabel) {
+            confirmCheckboxLabel.style.borderColor = '#cbd5e1';
+            confirmCheckboxLabel.style.background = '#ffffff';
+          }
+        }
         if (modalConfirmRegistration) modalConfirmRegistration.style.display = 'flex';
         return;
       }
@@ -1224,6 +1246,19 @@ export function getStudentHtml() {
       const profile = saveAndDisplayProfile(id, name);
       await proceedToScanFlow(profile);
     });
+
+    if (chkConfirmDetails && btnProceedConfirm) {
+      chkConfirmDetails.addEventListener('change', () => {
+        const isChecked = chkConfirmDetails.checked;
+        btnProceedConfirm.disabled = !isChecked;
+        btnProceedConfirm.style.opacity = isChecked ? '1' : '0.45';
+        btnProceedConfirm.style.cursor = isChecked ? 'pointer' : 'not-allowed';
+        if (confirmCheckboxLabel) {
+          confirmCheckboxLabel.style.borderColor = isChecked ? 'var(--brand-blue)' : '#cbd5e1';
+          confirmCheckboxLabel.style.background = isChecked ? '#eff6ff' : '#ffffff';
+        }
+      });
+    }
 
     if (btnCancelConfirm) {
       btnCancelConfirm.addEventListener('click', () => {
@@ -1237,6 +1272,13 @@ export function getStudentHtml() {
 
     if (btnProceedConfirm) {
       btnProceedConfirm.addEventListener('click', async () => {
+        if (chkConfirmDetails && !chkConfirmDetails.checked) {
+          if (confirmCheckboxLabel) {
+            confirmCheckboxLabel.style.borderColor = '#ef4444';
+            confirmCheckboxLabel.style.background = '#fef2f2';
+          }
+          return;
+        }
         if (modalConfirmRegistration) modalConfirmRegistration.style.display = 'none';
         const id = inputId.value.trim().toUpperCase();
         const name = inputName.value.trim();
