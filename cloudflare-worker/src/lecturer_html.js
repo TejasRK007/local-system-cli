@@ -2495,7 +2495,7 @@ export function getLecturerHtml() {
       btnResetStudentDevice.addEventListener('click', async () => {
         const usn = editOldUsn.value.trim().toUpperCase();
         if (!usn) return;
-        if (!confirm('Are you sure you want to reset the hardware device lock for ' + usn + '?\n\nThis student will be able to bind a new phone on their next attendance scan.')) {
+        if (!confirm('Are you sure you want to reset the hardware device lock for ' + usn + '? This student will be able to bind a new phone on their next attendance scan.')) {
           return;
         }
         btnResetStudentDevice.disabled = true;
@@ -2508,7 +2508,7 @@ export function getLecturerHtml() {
           });
           const d = await res.json();
           if (d.success) {
-            alert('Hardware device binding reset for ' + usn + '.\n\nThe student may now scan and register their new phone.');
+            alert('Hardware device binding reset for ' + usn + '. The student may now scan and register their new phone.');
             closeEditModal();
           } else {
             alert(d.error || 'Failed to reset device binding.');
