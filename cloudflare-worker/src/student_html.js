@@ -991,12 +991,9 @@ export function getStudentHtml() {
         <span id="success-badge-time">11:42:15 AM</span>
       </div>
 
-      <div class="success-dismiss-hint">
-        <span>Closing in 3s &bull; Tap anywhere to close</span>
-        <div class="success-progress-bar-wrap">
-          <div class="success-progress-bar-fill"></div>
-        </div>
-      </div>
+      <button type="button" id="btn-close-success-badge" style="background: rgba(255, 255, 255, 0.22); border: 1.5px solid rgba(255, 255, 255, 0.45); color: #ffffff; padding: 12px 36px; border-radius: 9999px; font-size: 14.5px; font-weight: 700; cursor: pointer; backdrop-filter: blur(8px); margin-top: 6px; transition: background 0.15s ease, transform 0.1s ease;">
+        Done &bull; Back to Home
+      </button>
     </div>
   </div>
 
@@ -2055,8 +2052,6 @@ export function getStudentHtml() {
     }
 
     // Full-Screen Success Badge Controller (Apple / GPay / UPI Styled)
-    let successDismissTimer = null;
-
     function showSuccessBadge(studentName, studentId, courseName, timestamp) {
       if (resultModal) resultModal.style.display = 'none';
       if (fullscreenScanner) closeFullScreenScanner();
@@ -2076,43 +2071,34 @@ export function getStudentHtml() {
       if (badgeCourse) badgeCourse.textContent = courseName ? (courseName + ' Attendance') : 'Classroom Attendance';
       if (badgeTime) badgeTime.textContent = timestamp || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-      // Restart progress bar animation
       if (overlay) {
-        const barFill = overlay.querySelector('.success-progress-bar-fill');
-        if (barFill) {
-          barFill.style.animation = 'none';
-          void barFill.offsetWidth;
-          barFill.style.animation = 'dismissFill 3s linear forwards';
-        }
         overlay.style.opacity = '1';
         overlay.style.display = 'flex';
       }
-
-      if (successDismissTimer) clearTimeout(successDismissTimer);
-      successDismissTimer = setTimeout(() => {
-        dismissSuccessBadge();
-      }, 3000);
     }
 
     function dismissSuccessBadge() {
-      if (successDismissTimer) {
-        clearTimeout(successDismissTimer);
-        successDismissTimer = null;
-      }
       const overlay = document.getElementById('success-screen-overlay');
       if (overlay) {
-        overlay.style.transition = 'opacity 0.25s ease';
+        overlay.style.transition = 'opacity 0.2s ease';
         overlay.style.opacity = '0';
         setTimeout(() => {
           overlay.style.display = 'none';
           overlay.style.opacity = '1';
-        }, 250);
+        }, 200);
       }
     }
 
     const successScreenOverlay = document.getElementById('success-screen-overlay');
+    const btnCloseSuccessBadge = document.getElementById('btn-close-success-badge');
     if (successScreenOverlay) {
       successScreenOverlay.addEventListener('click', () => {
+        dismissSuccessBadge();
+      });
+    }
+    if (btnCloseSuccessBadge) {
+      btnCloseSuccessBadge.addEventListener('click', (e) => {
+        e.stopPropagation();
         dismissSuccessBadge();
       });
     }
