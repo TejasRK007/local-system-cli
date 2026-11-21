@@ -278,8 +278,12 @@ export default {
     // -------------------------------------------------------------------------
 
     if (pathname === '/' || pathname === '/lecturer') {
-      return new Response(getLecturerHtml(), {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      const isAuth = await isLecturerAuthenticated(request, env);
+      return new Response(getLecturerHtml(isAuth), {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0'
+        }
       });
     }
 

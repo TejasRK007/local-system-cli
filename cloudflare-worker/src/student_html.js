@@ -833,7 +833,7 @@ export function getStudentHtml() {
           </div>
           <div>
             <div class="profile-info-main" id="display-profile-name">Student Name</div>
-            <div class="profile-info-sub" id="display-profile-id">1MS21CS000</div>
+            <div class="profile-info-sub" id="display-profile-id">—</div>
           </div>
         </div>
         <span style="font-size: 11px; color: #059669; font-weight: 700; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 3px 8px; border-radius: 9999px; display: inline-flex; align-items: center; gap: 4px;">
@@ -846,13 +846,13 @@ export function getStudentHtml() {
       <form id="profile-form" onsubmit="return false;">
         <div class="form-group">
           <label class="form-label" for="input-student-id">Student ID / USN</label>
-          <input type="text" class="form-input" id="input-student-id" placeholder="e.g. 1MS21CS042" required autocomplete="off" autocapitalize="characters" style="text-transform: uppercase;">
+          <input type="text" class="form-input" id="input-student-id" placeholder="Enter Student ID / USN" required autocomplete="off" autocapitalize="characters" style="text-transform: uppercase;">
           <div class="form-hint">Stored securely on your phone. Bound to your screen lock.</div>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="input-student-name">Full Student Name</label>
-          <input type="text" class="form-input" id="input-student-name" placeholder="e.g. Alex Rivera" required autocomplete="name">
+          <input type="text" class="form-input" id="input-student-name" placeholder="Enter Full Student Name" required autocomplete="name">
           <div class="form-hint">Your official name as listed in the course roster.</div>
         </div>
       </form>
@@ -979,8 +979,8 @@ export function getStudentHtml() {
       </div>
 
       <div class="success-badge-status">ATTENDANCE VERIFIED</div>
-      <div class="success-badge-name" id="success-badge-name">Alex Rivera</div>
-      <div class="success-badge-usn" id="success-badge-usn">1MS21CS042</div>
+      <div class="success-badge-name" id="success-badge-name">—</div>
+      <div class="success-badge-usn" id="success-badge-usn">—</div>
       <div class="success-badge-course" id="success-badge-course">Classroom Attendance</div>
 
       <div class="success-badge-timestamp-wrap">
@@ -1012,9 +1012,9 @@ export function getStudentHtml() {
 
       <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; text-align: left; margin-bottom: 14px;">
         <div style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Student ID / USN</div>
-        <div style="font-size: 17px; font-weight: 800; color: #0f172a; font-family: monospace; margin-bottom: 12px; margin-top: 2px;" id="confirm-modal-usn">1MS21CS042</div>
+        <div style="font-size: 17px; font-weight: 800; color: #0f172a; font-family: monospace; margin-bottom: 12px; margin-top: 2px;" id="confirm-modal-usn">—</div>
         <div style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Full Student Name</div>
-        <div style="font-size: 15.5px; font-weight: 700; color: #0f172a; margin-top: 2px;" id="confirm-modal-name">Alex Rivera</div>
+        <div style="font-size: 15.5px; font-weight: 700; color: #0f172a; margin-top: 2px;" id="confirm-modal-name">—</div>
       </div>
 
       <!-- Verification Checkmark Option -->

@@ -10,7 +10,223 @@
  * - Real-time verified roster kept visible for instant cross-checking
  */
 
-export function getLecturerHtml() {
+export function getLecturerHtml(isAuthenticated = false) {
+  if (!isAuthenticated) {
+    return getLecturerLoginHtml();
+  }
+  return getLecturerDashboardHtml();
+}
+
+function getLecturerLoginHtml() {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lecturer Sign-In • Live Classroom Attendance</title>
+
+  <link rel="icon" type="image/svg+xml" href="/ui/assets/icon-192.svg">
+  <link rel="shortcut icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/ui/assets/icon-192.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-page: #f8fafc;
+      --card-bg: #ffffff;
+      --border-color: #e2e8f0;
+      --text-main: #0f172a;
+      --text-sub: #64748b;
+      --brand-blue: #2563eb;
+      --brand-blue-hover: #1d4ed8;
+      --font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-page);
+      color: var(--text-main);
+      font-family: var(--font-family);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .top-nav {
+      background: #ffffff;
+      border-bottom: 1px solid var(--border-color);
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+    }
+    .brand-wrap { display: flex; align-items: center; gap: 12px; }
+    .brand-title { font-size: 16px; font-weight: 800; color: #0f172a; }
+    .brand-sub { font-size: 11px; color: var(--text-sub); }
+
+    .login-container {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .login-card {
+      background: #ffffff;
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 36px 32px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.02);
+      text-align: center;
+    }
+    .login-badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 9999px;
+      background: #eff6ff;
+      color: var(--brand-blue);
+      font-size: 11.5px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      border: 1px solid #bfdbfe;
+    }
+    .login-title { font-size: 22px; font-weight: 800; color: #0f172a; margin-bottom: 6px; }
+    .login-desc { font-size: 13px; color: var(--text-sub); margin-bottom: 24px; }
+    .form-group { text-align: left; margin-bottom: 16px; }
+    .form-label { display: block; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 6px; }
+    .form-input {
+      width: 100%;
+      height: 42px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      font-size: 14px;
+      font-family: inherit;
+      color: #0f172a;
+      background: #ffffff;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .form-input:focus {
+      border-color: var(--brand-blue);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+    .btn-submit {
+      width: 100%;
+      height: 44px;
+      border-radius: 8px;
+      background: #0f172a;
+      color: #ffffff;
+      border: none;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 0.15s ease;
+      margin-top: 8px;
+    }
+    .btn-submit:hover { background: #1e293b; }
+    .btn-submit:disabled { opacity: 0.7; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <nav class="top-nav">
+    <div class="brand-wrap">
+      <div class="brand-icon">
+        <svg width="36" height="36" viewBox="0 0 100 100">
+          <rect width="100" height="100" rx="22" fill="#2563eb" />
+          <circle cx="50" cy="50" r="36" fill="#1d4ed8" />
+          <path d="M30 52 L43 65 L70 38" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="50" cy="22" r="4" fill="#60a5fa" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand-title">Classroom Live Attendance</h1>
+        <p class="brand-sub">Cloudflare D1 Persistent Edge Edition</p>
+      </div>
+    </div>
+  </nav>
+
+  <div class="login-container">
+    <div class="login-card">
+      <div class="login-badge">Faculty Access</div>
+      <h2 class="login-title">Lecturer Sign-In</h2>
+      <p class="login-desc">Enter your credentials to manage class attendance sessions.</p>
+
+      <form id="form-login">
+        <div class="form-group">
+          <label class="form-label" for="login-username">User ID</label>
+          <input type="text" class="form-input" id="login-username" placeholder="Enter User ID" required autocomplete="username">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="login-password">Password</label>
+          <input type="password" class="form-input" id="login-password" placeholder="Enter Password" required autocomplete="current-password">
+        </div>
+
+        <button type="submit" class="btn-submit" id="btn-submit-login">
+          <span>Sign In to Dashboard</span>
+        </button>
+      </form>
+      <div id="login-error" style="display: none; color: #dc2626; font-size: 13px; font-weight: 600; margin-top: 12px;"></div>
+    </div>
+  </div>
+
+  <script>
+    const formLogin = document.getElementById('form-login');
+    const loginError = document.getElementById('login-error');
+    const btnSubmitLogin = document.getElementById('btn-submit-login');
+    const loginUsername = document.getElementById('login-username');
+    const loginPassword = document.getElementById('login-password');
+
+    formLogin.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      loginError.style.display = 'none';
+      const u = loginUsername.value.trim();
+      const p = loginPassword.value.trim();
+      if (!u || !p) {
+        loginError.textContent = 'Please enter both User ID and Password.';
+        loginError.style.display = 'block';
+        return;
+      }
+      btnSubmitLogin.disabled = true;
+      btnSubmitLogin.innerHTML = '<span>Signing In...</span>';
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: u, password: p })
+        });
+        const data = await res.json();
+        if (data.success) {
+          window.location.reload();
+        } else {
+          loginError.textContent = data.error || 'Incorrect User ID or Password.';
+          loginError.style.display = 'block';
+        }
+      } catch (err) {
+        loginError.textContent = 'Connection error. Please try again.';
+        loginError.style.display = 'block';
+      } finally {
+        btnSubmitLogin.disabled = false;
+        btnSubmitLogin.innerHTML = '<span>Sign In to Dashboard</span>';
+      }
+    });
+  </script>
+</body>
+</html>`;
+}
+
+function getLecturerDashboardHtml() {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1208,7 +1424,7 @@ export function getLecturerHtml() {
         <p class="brand-sub">Cloudflare D1 Persistent Edge Edition</p>
       </div>
     </div>
-    <div class="nav-actions" id="top-nav-actions" style="display: none;">
+    <div class="nav-actions" id="top-nav-actions">
       <button class="pill-btn pill-btn-outline" id="btn-open-classes-modal" title="Register or manage classes and section names">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
@@ -1292,34 +1508,8 @@ export function getLecturerHtml() {
     </div>
   </nav>
 
-  <!-- Login Section (shown when unauthenticated) -->
-  <div class="login-container" id="login-container">
-    <div class="login-card">
-      <div class="login-badge">Faculty Access</div>
-      <h2 class="login-title">Lecturer Sign-In</h2>
-      <p class="login-desc">Enter your credentials to manage class attendance sessions.</p>
-
-      <form id="form-login">
-        <div class="form-group">
-          <label class="form-label" for="login-username">User ID</label>
-          <input type="text" class="form-input" id="login-username" placeholder="Enter User ID" required autocomplete="username">
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="login-password">Password</label>
-          <input type="password" class="form-input" id="login-password" placeholder="Enter Password" required autocomplete="current-password">
-        </div>
-
-        <button type="submit" class="btn-submit" id="btn-submit-login">
-          <span>Sign In to Dashboard</span>
-        </button>
-      </form>
-      <div id="login-error" style="display: none; color: #dc2626; font-size: 13px; font-weight: 600; margin-top: 12px;"></div>
-    </div>
-  </div>
-
   <!-- Dashboard Section (shown when authenticated) -->
-  <div class="dashboard-wrap" id="dashboard-container" style="display: none;">
+  <div class="dashboard-wrap" id="dashboard-container">
 
 
     <!-- Main Grid -->
@@ -1624,7 +1814,7 @@ export function getLecturerHtml() {
 
       <div class="form-group">
         <label class="form-label" for="edit-student-name">Student Full Name</label>
-        <input type="text" class="form-input" id="edit-student-name" required placeholder="e.g. Alex Rivera">
+        <input type="text" class="form-input" id="edit-student-name" required placeholder="Enter Student Name">
       </div>
 
       <div style="margin-top: 16px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
@@ -1661,11 +1851,11 @@ export function getLecturerHtml() {
       <form id="form-manual-entry">
         <div class="form-group">
           <label class="form-label" for="manual-student-usn">Student ID / USN</label>
-          <input type="text" class="form-input" id="manual-student-usn" required placeholder="e.g. 1MS21CS042" style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
+          <input type="text" class="form-input" id="manual-student-usn" required placeholder="Enter Student USN" style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
         </div>
         <div class="form-group">
           <label class="form-label" for="manual-student-name">Full Student Name</label>
-          <input type="text" class="form-input" id="manual-student-name" required placeholder="e.g. Alex Rivera">
+          <input type="text" class="form-input" id="manual-student-name" required placeholder="Enter Student Name">
         </div>
         <div id="manual-entry-error" style="display: none; color: #dc2626; font-size: 13px; font-weight: 600; margin-bottom: 12px;"></div>
         <div class="modal-actions">
@@ -1689,11 +1879,11 @@ export function getLecturerHtml() {
       <form id="form-matrix-add-student">
         <div class="form-group">
           <label class="form-label" for="matrix-new-student-usn">Student ID / USN</label>
-          <input type="text" class="form-input" id="matrix-new-student-usn" required placeholder="e.g. 1MS21CS042" style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
+          <input type="text" class="form-input" id="matrix-new-student-usn" required placeholder="Enter Student USN" style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
         </div>
         <div class="form-group">
           <label class="form-label" for="matrix-new-student-name">Full Student Name</label>
-          <input type="text" class="form-input" id="matrix-new-student-name" required placeholder="e.g. Alex Rivera">
+          <input type="text" class="form-input" id="matrix-new-student-name" required placeholder="Enter Student Name">
         </div>
         <div id="matrix-student-error" style="display: none; color: #dc2626; font-size: 13px; font-weight: 600; margin-bottom: 12px;"></div>
         <div class="modal-actions">
@@ -2022,14 +2212,8 @@ export function getLecturerHtml() {
     };
 
     // Elements
-    const loginContainer = document.getElementById('login-container');
     const dashboardContainer = document.getElementById('dashboard-container');
     const topNavActions = document.getElementById('top-nav-actions');
-    const formLogin = document.getElementById('form-login');
-    const loginUsername = document.getElementById('login-username');
-    const loginPassword = document.getElementById('login-password');
-    const loginError = document.getElementById('login-error');
-    const btnSubmitLogin = document.getElementById('btn-submit-login');
 
     // Top Row Navigation & Profile Menu
     const btnTopViewRecords = document.getElementById('btn-top-view-records');
@@ -2388,53 +2572,6 @@ export function getLecturerHtml() {
       handleCurrentRoute();
     });
 
-    formLogin.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      loginError.style.display = 'none';
-      const u = loginUsername.value.trim();
-      const p = loginPassword.value.trim();
-      if (!u || !p) {
-        loginError.textContent = 'Please enter both User ID and Password.';
-        loginError.style.display = 'block';
-        return;
-      }
-      const origBtnText = btnSubmitLogin ? btnSubmitLogin.innerHTML : '';
-      if (btnSubmitLogin) {
-        btnSubmitLogin.disabled = true;
-        btnSubmitLogin.innerHTML = '<span>Signing In...</span>';
-      }
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            username: u,
-            password: p
-          })
-        });
-        const data = await res.json();
-        if (data.success) {
-          if (profileUsernameDisplay) {
-            profileUsernameDisplay.textContent = data.username || u;
-          }
-          await loadClasses();
-          fetchActiveSession();
-          handleCurrentRoute();
-        } else {
-          loginError.textContent = data.error || 'Incorrect User ID or Password.';
-          loginError.style.display = 'block';
-        }
-      } catch (err) {
-        loginError.textContent = 'Connection error. Please try again.';
-        loginError.style.display = 'block';
-      } finally {
-        if (btnSubmitLogin) {
-          btnSubmitLogin.disabled = false;
-          btnSubmitLogin.innerHTML = origBtnText;
-        }
-      }
-    });
-
     // Profile Dropdown Actions
     btnProfileAvatar.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2457,21 +2594,14 @@ export function getLecturerHtml() {
     btnMenuLogout.addEventListener('click', async () => {
       profileDropdownMenu.classList.remove('show');
       await fetch('/api/auth/logout', { method: 'POST' });
-      showLogin();
+      window.location.href = '/';
     });
 
     function showLogin() {
-      loginContainer.style.display = 'flex';
-      dashboardContainer.style.display = 'none';
-      attendanceRecordsPage.style.display = 'none';
-      if (studentDevicesPage) studentDevicesPage.style.display = 'none';
-      topNavActions.style.display = 'none';
-      if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
-      stopTimer();
+      window.location.href = '/';
     }
 
     function showDashboard() {
-      loginContainer.style.display = 'none';
       attendanceRecordsPage.style.display = 'none';
       if (studentDevicesPage) studentDevicesPage.style.display = 'none';
       dashboardContainer.style.display = 'block';
@@ -2483,7 +2613,6 @@ export function getLecturerHtml() {
     }
 
     function showAttendancePage() {
-      loginContainer.style.display = 'none';
       dashboardContainer.style.display = 'none';
       if (studentDevicesPage) studentDevicesPage.style.display = 'none';
       attendanceRecordsPage.style.display = 'flex';
@@ -2496,7 +2625,6 @@ export function getLecturerHtml() {
     }
 
     function showStudentDevicesPage() {
-      loginContainer.style.display = 'none';
       dashboardContainer.style.display = 'none';
       attendanceRecordsPage.style.display = 'none';
       if (studentDevicesPage) studentDevicesPage.style.display = 'flex';
