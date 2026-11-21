@@ -1338,6 +1338,7 @@ export function getStudentHtml() {
             action: 'register',
             credential_id: bufferToBase64(cred.rawId),
             public_key: spkiB64,
+            clientData: cred.response && cred.response.clientDataJSON ? bufferToBase64(cred.response.clientDataJSON) : null,
             timestamp: Date.now()
           };
         } else {
@@ -2138,8 +2139,8 @@ export function getStudentHtml() {
       } else {
         resultModalIcon.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>';
       }
-      resultModalTitle.innerHTML = title;
-      resultModalDesc.innerHTML = desc;
+      resultModalTitle.textContent = title;
+      resultModalDesc.textContent = desc;
       resultModal.style.display = 'flex';
     }
 

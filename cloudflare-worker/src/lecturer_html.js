@@ -2725,8 +2725,8 @@ function getLecturerDashboardHtml() {
       registeredClasses.forEach(c => {
         html += '<div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 6px; border-bottom: 1px solid #f1f5f9; font-size: 13px;">' +
           '<div>' +
-            '<strong>' + c.course_name + '</strong> ' +
-            '<span style="color: #64748b; font-size: 12px;">(' + c.section_name + ')</span>' +
+            '<strong>' + escapeHtml(c.course_name) + '</strong> ' +
+            '<span style="color: #64748b; font-size: 12px;">(' + escapeHtml(c.section_name) + ')</span>' +
           '</div>' +
           '<span style="color: #059669; font-size: 11px; font-weight: 600; background: #ecfdf5; padding: 3px 8px; border-radius: 999px;">Registered</span>' +
         '</div>';
@@ -3380,11 +3380,11 @@ function getLecturerDashboardHtml() {
       filtered.forEach((r, idx) => {
         html += '<tr>' +
           '<td>' + (idx + 1) + '</td>' +
-          '<td class="usn-cell">' + r.student_id + '</td>' +
-          '<td class="name-cell">' + r.student_name + '</td>' +
-          '<td style="color: #64748b; font-size: 12.5px;">' + (r.checked_in_at || '') + '</td>' +
+          '<td class="usn-cell">' + escapeHtml(r.student_id) + '</td>' +
+          '<td class="name-cell">' + escapeHtml(r.student_name) + '</td>' +
+          '<td style="color: #64748b; font-size: 12.5px;">' + escapeHtml(r.checked_in_at || '') + '</td>' +
           '<td>' +
-            '<button type="button" class="btn-edit-sm btn-edit-student" data-usn="' + r.student_id + '" data-name="' + encodeURIComponent(r.student_name) + '">' +
+            '<button type="button" class="btn-edit-sm btn-edit-student" data-usn="' + escapeHtml(r.student_id) + '" data-name="' + encodeURIComponent(r.student_name) + '">' +
               'Edit' +
             '</button>' +
           '</td>' +
@@ -3655,8 +3655,8 @@ function getLecturerDashboardHtml() {
 
       filteredStudents.forEach(st => {
         tableHtml += '<tr>';
-        tableHtml += '<td style="font-family: monospace; font-weight: 700; color: #0f172a;">' + st.student_id + '</td>';
-        tableHtml += '<td style="font-weight: 600; color: #1e293b;">' + st.student_name + '</td>';
+        tableHtml += '<td style="font-family: monospace; font-weight: 700; color: #0f172a;">' + escapeHtml(st.student_id) + '</td>';
+        tableHtml += '<td style="font-weight: 600; color: #1e293b;">' + escapeHtml(st.student_name) + '</td>';
 
         // Attendance marks per session
         (data.sessions || []).forEach(s => {
@@ -3668,16 +3668,16 @@ function getLecturerDashboardHtml() {
             tableHtml += '<td style="text-align: center;">' +
               '<button type="button" class="status-pill-toggle btn-toggle-mark ' + (isP ? 'p-mark' : 'a-mark') + '" ' +
                 'title="Click to toggle Present/Absent" ' +
-                'data-session-id="' + s.id + '" ' +
-                'data-student-id="' + st.student_id + '" ' +
-                'data-current-mark="' + mark + '">' +
-                mark +
+                'data-session-id="' + escapeHtml(s.id) + '" ' +
+                'data-student-id="' + escapeHtml(st.student_id) + '" ' +
+                'data-current-mark="' + escapeHtml(mark) + '">' +
+                escapeHtml(mark) +
               '</button>' +
             '</td>';
           } else {
             tableHtml += '<td style="text-align: center;">' +
               '<span class="status-badge-view ' + (isP ? 'p-mark' : 'a-mark') + '">' +
-                mark +
+                escapeHtml(mark) +
               '</span>' +
             '</td>';
           }

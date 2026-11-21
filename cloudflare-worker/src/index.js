@@ -103,7 +103,11 @@ function jsonResponse(data, status = 200, headers = {}) {
 
 function escapeCsv(val) {
   if (val === null || val === undefined) return '';
-  const str = String(val);
+  let str = String(val);
+  const trimmed = str.trimStart();
+  if (trimmed.length > 0 && ['=', '+', '-', '@', '\t', '\r'].includes(trimmed[0])) {
+    str = "'" + str;
+  }
   if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -111,8 +115,46 @@ function escapeCsv(val) {
 }
 
 // ---------------------------------------------------------------------------
-// WebAuthn Cryptographic Helpers
+// WebAuthn Cryptographic Helpers & Challenge Freshness Verification
 // ---------------------------------------------------------------------------
+
+async function getChallengeHmacKey(env) {
+  const secret = env.CHALLENGE_SECRET || env.TURNSTILE_SECRET || 'attendance_sec_hmac_2026_live';
+  return await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify']
+  );
+}
+
+async function createSignedChallenge(studentId, env) {
+  const ts = Date.now();
+  const nonce = crypto.randomUUID().substring(0, 8);
+  const data = `${studentId}:${ts}:${nonce}`;
+  const key = await getChallengeHmacKey(env);
+  const sigBuf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
+  const sigHex = Array.from(new Uint8Array(sigBuf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  return new TextEncoder().encode(`${data}:${sigHex}`);
+}
+
+async function verifySignedChallenge(challengeStr, expectedStudentId, env, maxAgeSeconds = 300) {
+  if (!challengeStr || typeof challengeStr !== 'string') return false;
+  const parts = challengeStr.split(':');
+  if (parts.length !== 4) return false;
+  const [sId, tsStr, nonce, sigHex] = parts;
+  if (sId !== expectedStudentId) return false;
+  const ts = parseInt(tsStr, 10);
+  if (isNaN(ts)) return false;
+  const now = Date.now();
+  if ((now - ts) > (maxAgeSeconds * 1000) || (ts - now) > 60000) return false;
+  const data = `${sId}:${tsStr}:${nonce}`;
+  const key = await getChallengeHmacKey(env);
+  if (!/^[0-9a-f]{64}$/i.test(sigHex)) return false;
+  const sigBytes = new Uint8Array(sigHex.match(/.{1,2}/g).map((b) => parseInt(b, 16)));
+  return await crypto.subtle.verify('HMAC', key, sigBytes, new TextEncoder().encode(data));
+}
 
 function bufferToBase64(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -871,8 +913,7 @@ export default {
         'SELECT credential_id, public_key, algorithm FROM student_credentials WHERE student_id = ?'
       ).bind(studentId).first();
 
-      const challengeBytes = new Uint8Array(32);
-      crypto.getRandomValues(challengeBytes);
+      const challengeBytes = await createSignedChallenge(studentId, env);
       const challengeB64 = bufferToBase64(challengeBytes);
 
       // Hardware silicon lock: return registered credentials so the phone's TPM/KeyStore
@@ -1097,8 +1138,9 @@ export default {
 
       const hardwareDeviceId = webauthn.credential_id;
       const primaryDeviceId = clientDeviceId || hardwareDeviceId;
+      const isNewRegistration = !credRow;
 
-      if (!credRow) {
+      if (isNewRegistration) {
         // First-time device registration for this student
         if (!webauthn.public_key) {
           return jsonResponse({
@@ -1122,14 +1164,41 @@ export default {
           }, 400);
         }
 
-        await env.DB.prepare(
-          `INSERT INTO student_credentials (student_id, credential_id, public_key, algorithm)
-           VALUES (?, ?, ?, -7)
-           ON CONFLICT(student_id) DO UPDATE SET
-             credential_id = excluded.credential_id,
-             public_key = excluded.public_key,
-             updated_at = CURRENT_TIMESTAMP`
-        ).bind(sId, hardwareDeviceId, webauthn.public_key).run();
+        // Check if this physical passkey is already bound to another student in credentials
+        const existingCredBinding = await env.DB.prepare(
+          'SELECT student_id FROM student_credentials WHERE credential_id = ? AND student_id != ?'
+        ).bind(hardwareDeviceId, sId).first();
+
+        if (existingCredBinding) {
+          return jsonResponse({
+            success: false,
+            device_already_used: true,
+            error: `Proxy attendance blocked: This physical phone is already bound to student '${existingCredBinding.student_id}'. To prevent proxy attendance, each phone is bound to one student. If you changed phones, request your lecturer to reset your device lock.`
+          }, 403);
+        }
+
+        // Verify challenge freshness if clientData is present on registration
+        if (webauthn.clientData) {
+          try {
+            const clientDataStr = new TextDecoder().decode(base64ToBuffer(webauthn.clientData));
+            const clientDataObj = JSON.parse(clientDataStr);
+            let b64 = String(clientDataObj.challenge).replace(/-/g, '+').replace(/_/g, '/');
+            while (b64.length % 4 !== 0) b64 += '=';
+            const decodedChallengeStr = atob(b64);
+            const isChallengeValid = await verifySignedChallenge(decodedChallengeStr, sId, env);
+            if (!isChallengeValid) {
+              return jsonResponse({
+                success: false,
+                error: 'Biometric registration challenge expired or invalid. Please scan again.'
+              }, 403);
+            }
+          } catch (err) {
+            return jsonResponse({
+              success: false,
+              error: 'Invalid WebAuthn registration clientData.'
+            }, 400);
+          }
+        }
       } else {
         // Existing registered student: enforce hardware device binding
         if (credRow.credential_id !== hardwareDeviceId) {
@@ -1146,6 +1215,45 @@ export default {
             success: false,
             error: 'Missing cryptographic screen lock signature.'
           }, 400);
+        }
+
+        // Parse clientDataJSON and verify signed challenge freshness & student binding
+        let clientDataObj;
+        try {
+          const clientDataStr = new TextDecoder().decode(base64ToBuffer(webauthn.clientData));
+          clientDataObj = JSON.parse(clientDataStr);
+        } catch (err) {
+          return jsonResponse({
+            success: false,
+            error: 'Invalid WebAuthn clientDataJSON format.'
+          }, 400);
+        }
+
+        if (clientDataObj.type !== 'webauthn.get') {
+          return jsonResponse({
+            success: false,
+            error: 'WebAuthn assertion type mismatch.'
+          }, 403);
+        }
+
+        let decodedChallengeStr = '';
+        try {
+          let b64 = String(clientDataObj.challenge).replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4 !== 0) b64 += '=';
+          decodedChallengeStr = atob(b64);
+        } catch (e) {
+          return jsonResponse({
+            success: false,
+            error: 'Malformed biometric challenge encoding.'
+          }, 400);
+        }
+
+        const isChallengeValid = await verifySignedChallenge(decodedChallengeStr, sId, env);
+        if (!isChallengeValid) {
+          return jsonResponse({
+            success: false,
+            error: 'Biometric challenge expired or invalid. Please scan again with your registered phone.'
+          }, 403);
         }
 
         try {
@@ -1226,6 +1334,17 @@ export default {
       }
 
       // 5. Master Roster Check & Check-in Insertion (Only after ALL checks pass!)
+      if (isNewRegistration) {
+        await env.DB.prepare(
+          `INSERT INTO student_credentials (student_id, credential_id, public_key, algorithm)
+           VALUES (?, ?, ?, -7)
+           ON CONFLICT(student_id) DO UPDATE SET
+             credential_id = excluded.credential_id,
+             public_key = excluded.public_key,
+             updated_at = CURRENT_TIMESTAMP`
+        ).bind(sId, hardwareDeviceId, webauthn.public_key).run();
+      }
+
       const rosterEntry = await env.DB.prepare(
         'SELECT student_name FROM course_students WHERE course_name = ? AND section = ? AND student_id = ?'
       ).bind(courseName, section, sId).first();
