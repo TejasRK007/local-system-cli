@@ -1740,6 +1740,16 @@ export function getLecturerHtml() {
     let registeredClasses = [];
     let matrixDataCache = null;
 
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
     // Elements
     const loginContainer = document.getElementById('login-container');
     const dashboardContainer = document.getElementById('dashboard-container');
@@ -2057,7 +2067,7 @@ export function getLecturerHtml() {
       });
     });
 
-    // Authentication
+    // Authentication & Route Management
     async function checkAuth() {
       try {
         const res = await fetch('/api/auth/check');
@@ -2066,9 +2076,9 @@ export function getLecturerHtml() {
           if (data.username && profileUsernameDisplay) {
             profileUsernameDisplay.textContent = data.username;
           }
-          showDashboard();
           await loadClasses();
           fetchActiveSession();
+          handleCurrentRoute();
         } else {
           showLogin();
         }
@@ -2076,6 +2086,21 @@ export function getLecturerHtml() {
         showLogin();
       }
     }
+
+    function handleCurrentRoute() {
+      const hash = window.location.hash || '';
+      if (hash === '#/devices' || hash === '#devices') {
+        showStudentDevicesPage();
+      } else if (hash === '#/ledger' || hash === '#ledger' || window.location.pathname.startsWith('/ledger')) {
+        showAttendancePage();
+      } else {
+        showDashboard();
+      }
+    }
+
+    window.addEventListener('hashchange', () => {
+      handleCurrentRoute();
+    });
 
     formLogin.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -2106,9 +2131,9 @@ export function getLecturerHtml() {
           if (profileUsernameDisplay) {
             profileUsernameDisplay.textContent = data.username || u;
           }
-          showDashboard();
           await loadClasses();
           fetchActiveSession();
+          handleCurrentRoute();
         } else {
           loginError.textContent = data.error || 'Incorrect User ID or Password.';
           loginError.style.display = 'block';
@@ -2166,6 +2191,9 @@ export function getLecturerHtml() {
       dashboardContainer.style.display = 'block';
       topNavActions.style.display = 'flex';
       if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
+      if (window.location.hash !== '#/live' && window.location.hash !== '') {
+        history.replaceState(null, '', '#/live');
+      }
     }
 
     function showAttendancePage() {
@@ -2175,6 +2203,9 @@ export function getLecturerHtml() {
       attendanceRecordsPage.style.display = 'flex';
       topNavActions.style.display = 'flex';
       if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
+      if (window.location.hash !== '#/ledger') {
+        history.replaceState(null, '', '#/ledger');
+      }
       loadAttendancePageData();
     }
 
@@ -2185,6 +2216,9 @@ export function getLecturerHtml() {
       if (studentDevicesPage) studentDevicesPage.style.display = 'flex';
       topNavActions.style.display = 'flex';
       if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
+      if (window.location.hash !== '#/devices') {
+        history.replaceState(null, '', '#/devices');
+      }
       loadStudentDevicesData();
     }
 
