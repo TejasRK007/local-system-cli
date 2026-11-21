@@ -1425,14 +1425,6 @@ function getLecturerDashboardHtml() {
       </div>
     </div>
     <div class="nav-actions" id="top-nav-actions">
-      <button class="pill-btn pill-btn-outline" id="btn-open-classes-modal" title="Register or manage classes and section names">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-        </svg>
-        <span>Register Classes</span>
-      </button>
-
       <button class="pill-btn pill-btn-outline" id="btn-top-view-records" title="View stored attendance for all classes">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
@@ -1442,15 +1434,6 @@ function getLecturerDashboardHtml() {
           <line x1="15" y1="3" x2="15" y2="21"></line>
         </svg>
         <span>View Attendance</span>
-      </button>
-
-      <button class="pill-btn pill-btn-outline" id="btn-top-student-devices" title="Manage and reset student device hardware locks">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-          <line x1="12" y1="18" x2="12.01" y2="18"></line>
-          <line x1="2" y1="2" x2="22" y2="22"></line>
-        </svg>
-        <span>Reset Devices</span>
       </button>
 
       <div class="profile-menu-container" id="profile-menu-container">
@@ -1480,6 +1463,16 @@ function getLecturerDashboardHtml() {
               <line x1="2" y1="2" x2="22" y2="22"></line>
             </svg>
             <span>Reset Student Device Binding</span>
+          </button>
+          <button class="profile-menu-item" id="btn-menu-view-records">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="3" y1="9" x2="21" y2="9"></line>
+              <line x1="3" y1="15" x2="21" y2="15"></line>
+              <line x1="9" y1="3" x2="9" y2="21"></line>
+              <line x1="15" y1="3" x2="15" y2="21"></line>
+            </svg>
+            <span>View Attendance Records</span>
           </button>
           <button class="profile-menu-item" id="btn-menu-reset-creds">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2136,6 +2129,10 @@ function getLecturerDashboardHtml() {
   <script>
     // State
     let activeSession = null;
+    let lastCompletedSessionId = null;
+    try {
+      lastCompletedSessionId = localStorage.getItem('last_attendance_session_id') || null;
+    } catch (e) {}
     let rotationTimer = null;
     let currentRoster = [];
     let registeredClasses = [];
@@ -2721,7 +2718,16 @@ function getLecturerDashboardHtml() {
     const btnMenuResetStudentDevice = document.getElementById('btn-menu-reset-student-device');
     if (btnMenuResetStudentDevice) {
       btnMenuResetStudentDevice.addEventListener('click', () => {
+        if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
         showStudentDevicesPage();
+      });
+    }
+
+    const btnMenuViewRecords = document.getElementById('btn-menu-view-records');
+    if (btnMenuViewRecords) {
+      btnMenuViewRecords.addEventListener('click', () => {
+        if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
+        showAttendancePage();
       });
     }
 
@@ -3047,13 +3053,23 @@ function getLecturerDashboardHtml() {
       });
     }
 
-    // Session Management
+    // Session Management & Export Helper
+    function updateExportButtonState() {
+      if (!btnExportSession) return;
+      const canExport = !!(activeSession || lastCompletedSessionId || (currentRoster && currentRoster.length > 0));
+      btnExportSession.disabled = !canExport;
+    }
+
     async function fetchActiveSession() {
       try {
         const res = await fetch('/api/attendance/session/active');
         const data = await res.json();
         if (data.active) {
           activeSession = data;
+          lastCompletedSessionId = data.session_id;
+          try {
+            localStorage.setItem('last_attendance_session_id', data.session_id);
+          } catch (e) {}
           renderActiveSession();
         } else {
           activeSession = null;
@@ -3084,7 +3100,7 @@ function getLecturerDashboardHtml() {
       if (statusBadge) statusBadge.className = 'status-badge inactive';
       if (statusText) statusText.textContent = 'No Active Session';
       if (btnSessionLabel) btnSessionLabel.textContent = 'Start Attendance Session';
-      if (btnExportSession) btnExportSession.disabled = true;
+      updateExportButtonState();
       if (sessionConfigBox) sessionConfigBox.style.display = 'block';
       if (activeSessionActions) activeSessionActions.style.display = 'none';
 
@@ -3107,12 +3123,18 @@ function getLecturerDashboardHtml() {
 
     async function endCurrentSession() {
       if (!activeSession) return;
+      const endingSessionId = activeSession.session_id;
+      lastCompletedSessionId = endingSessionId;
+      try {
+        localStorage.setItem('last_attendance_session_id', endingSessionId);
+      } catch (e) {}
+
       let endData = null;
       try {
         const res = await fetch('/api/attendance/session/end', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ session_id: activeSession.session_id })
+          body: JSON.stringify({ session_id: endingSessionId })
         });
         endData = await res.json();
       } catch (e) {
@@ -3213,6 +3235,10 @@ function getLecturerDashboardHtml() {
         const data = await res.json();
         if (data.success) {
           activeSession = data;
+          lastCompletedSessionId = data.session_id;
+          try {
+            localStorage.setItem('last_attendance_session_id', data.session_id);
+          } catch (e) {}
           renderActiveSession();
         }
       }
@@ -3279,6 +3305,7 @@ function getLecturerDashboardHtml() {
       currentRoster = records || [];
       rosterCounter.textContent = \`\${currentRoster.length} Present\`;
       renderRosterTable(currentRoster);
+      updateExportButtonState();
     }
 
     function renderRosterTable(records) {
@@ -3754,8 +3781,19 @@ function getLecturerDashboardHtml() {
     });
 
     btnExportSession.addEventListener('click', () => {
-      if (!activeSession) return;
-      window.location.href = '/api/attendance/export?session_id=' + encodeURIComponent(activeSession.session_id);
+      const targetId = (activeSession && activeSession.session_id) || lastCompletedSessionId;
+      if (targetId) {
+        window.location.href = '/api/attendance/export?session_id=' + encodeURIComponent(targetId);
+        return;
+      }
+      const idx = selectClassDropdown ? selectClassDropdown.value : null;
+      if (registeredClasses && registeredClasses[idx]) {
+        const course = registeredClasses[idx].course_name;
+        const section = registeredClasses[idx].section_name;
+        window.location.href = '/api/attendance/export?course_name=' + encodeURIComponent(course) + '&section=' + encodeURIComponent(section);
+        return;
+      }
+      showToast('No attendance records or session found to export.', 'warning');
     });
 
     // Periodic roster poll when active

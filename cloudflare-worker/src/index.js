@@ -1554,7 +1554,20 @@ export default {
     // -------------------------------------------------------------------------
 
     if (pathname === '/api/attendance/export' && method === 'GET') {
-      const sessionId = url.searchParams.get('session_id');
+      let sessionId = url.searchParams.get('session_id');
+      if (!sessionId) {
+        const courseName = (url.searchParams.get('course_name') || '').trim();
+        const section = (url.searchParams.get('section') || '').trim();
+        if (courseName && section) {
+          const latestSess = await env.DB.prepare(
+            `SELECT id FROM attendance_sessions WHERE course_name = ? AND section = ? ORDER BY created_at DESC LIMIT 1`
+          ).bind(courseName, section).first();
+          if (latestSess) {
+            sessionId = latestSess.id;
+          }
+        }
+      }
+
       if (!sessionId) {
         return new Response('Missing session_id parameter.', { status: 400 });
       }
