@@ -1144,6 +1144,14 @@ export function getLecturerHtml() {
             </svg>
             <span>Register & Manage Classes</span>
           </button>
+          <button class="profile-menu-item" id="btn-menu-reset-student-device">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+              <line x1="12" y1="18" x2="12.01" y2="18"></line>
+              <line x1="2" y1="2" x2="22" y2="22"></line>
+            </svg>
+            <span>Reset Student Device Binding</span>
+          </button>
           <button class="profile-menu-item" id="btn-menu-reset-creds">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="3"></circle>
@@ -1471,6 +1479,33 @@ export function getLecturerHtml() {
       <div class="modal-actions">
         <button class="pill-btn pill-btn-outline" id="btn-cancel-edit-student">Cancel</button>
         <button class="pill-btn pill-btn-dark" id="btn-save-edit-student">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search & Reset Student Device Modal (Profile Menu Shortcut) -->
+  <div class="modal-backdrop" id="modal-search-reset-device" style="display: none;">
+    <div class="modal-box" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Reset Student Device Binding</h3>
+        <button type="button" class="modal-close-icon" id="btn-close-device-search-modal">&times;</button>
+      </div>
+      <p style="font-size: 13px; color: #64748b; margin-bottom: 14px; line-height: 1.5;">
+        Search for a student by USN or Name to release their hardware lock. This allows that student to register a new phone on their next attendance scan.
+      </p>
+
+      <div class="form-group" style="margin-bottom: 12px;">
+        <label class="form-label" for="input-search-student-device">Search by USN or Student Name</label>
+        <input type="text" class="form-input" id="input-search-student-device" placeholder="Type USN or Name (e.g. 1TD24 or Karthik)" autocomplete="off">
+      </div>
+
+      <div id="device-search-status" style="font-size: 12px; color: #64748b; margin-bottom: 8px;">Type to search students...</div>
+      <div id="device-search-results-list" style="max-height: 260px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 16px; background: #f8fafc;">
+        <!-- Live search results inserted here -->
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="pill-btn pill-btn-outline" id="btn-cancel-device-search">Close</button>
       </div>
     </div>
   </div>
@@ -2136,6 +2171,125 @@ export function getLecturerHtml() {
       });
     }
     if (btnCloseClassesModal) btnCloseClassesModal.addEventListener('click', () => { modalClasses.style.display = 'none'; });
+
+    // Reset Student Device Binding (Profile Menu Modal)
+    const btnMenuResetStudentDevice = document.getElementById('btn-menu-reset-student-device');
+    const modalSearchResetDevice = document.getElementById('modal-search-reset-device');
+    const btnCloseDeviceSearchModal = document.getElementById('btn-close-device-search-modal');
+    const btnCancelDeviceSearch = document.getElementById('btn-cancel-device-search');
+    const inputSearchStudentDevice = document.getElementById('input-search-student-device');
+    const deviceSearchResultsList = document.getElementById('device-search-results-list');
+    const deviceSearchStatus = document.getElementById('device-search-status');
+
+    if (btnMenuResetStudentDevice) {
+      btnMenuResetStudentDevice.addEventListener('click', () => {
+        profileDropdownMenu.classList.remove('show');
+        modalSearchResetDevice.style.display = 'flex';
+        inputSearchStudentDevice.value = '';
+        loadDeviceSearchResults('');
+        inputSearchStudentDevice.focus();
+      });
+    }
+
+    if (btnCloseDeviceSearchModal) btnCloseDeviceSearchModal.addEventListener('click', () => { modalSearchResetDevice.style.display = 'none'; });
+    if (btnCancelDeviceSearch) btnCancelDeviceSearch.addEventListener('click', () => { modalSearchResetDevice.style.display = 'none'; });
+
+    let deviceSearchDebounce = null;
+    if (inputSearchStudentDevice) {
+      inputSearchStudentDevice.addEventListener('input', () => {
+        if (deviceSearchDebounce) clearTimeout(deviceSearchDebounce);
+        deviceSearchDebounce = setTimeout(() => {
+          loadDeviceSearchResults(inputSearchStudentDevice.value.trim());
+        }, 200);
+      });
+    }
+
+    async function loadDeviceSearchResults(q) {
+      if (!deviceSearchStatus) return;
+      deviceSearchStatus.textContent = 'Searching students...';
+      try {
+        const res = await fetch('/api/attendance/students/search?q=' + encodeURIComponent(q));
+        const data = await res.json();
+        if (data.success) {
+          renderDeviceSearchResults(data.students || []);
+        } else {
+          deviceSearchStatus.textContent = data.error || 'Failed to search students.';
+        }
+      } catch (e) {
+        deviceSearchStatus.textContent = 'Network error searching students.';
+      }
+    }
+
+    function renderDeviceSearchResults(students) {
+      if (!deviceSearchResultsList) return;
+      deviceSearchResultsList.innerHTML = '';
+      if (!students || students.length === 0) {
+        deviceSearchStatus.textContent = 'No matching students found.';
+        deviceSearchResultsList.innerHTML = '<div style="padding: 16px; text-align: center; color: #94a3b8; font-size: 13px;">No students found matching your search.</div>';
+        return;
+      }
+
+      deviceSearchStatus.textContent = 'Showing ' + students.length + ' student(s):';
+
+      students.forEach(s => {
+        const row = document.createElement('div');
+        row.style.padding = '12px 14px';
+        row.style.borderBottom = '1px solid #e2e8f0';
+        row.style.display = 'flex';
+        row.style.alignItems = 'center';
+        row.style.justifyContent = 'space-between';
+        row.style.gap = '10px';
+
+        const lockedBadge = s.has_device_lock
+          ? '<span style="font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca;">🔒 Locked</span>'
+          : '<span style="font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0;">🔓 Unbound</span>';
+
+        row.innerHTML = '<div>' +
+          '<div style="font-weight: 700; font-size: 14px; color: #0f172a;">' + escapeHtml(s.student_name) + '</div>' +
+          '<div style="font-size: 12px; font-family: monospace; color: #64748b; font-weight: 600; margin-top: 2px;">' + escapeHtml(s.student_id) + ' &bull; ' + escapeHtml(s.course_name) + ' (' + escapeHtml(s.section) + ')</div>' +
+          '</div>' +
+          '<div style="display: flex; align-items: center; gap: 8px;">' +
+            lockedBadge +
+            '<button type="button" class="pill-btn pill-btn-danger btn-unbind-student" data-usn="' + escapeHtml(s.student_id) + '" data-name="' + escapeHtml(s.student_name) + '" style="padding: 5px 10px; font-size: 11.5px; height: auto;">' +
+              'Reset Device' +
+            '</button>' +
+          '</div>';
+
+        const btnUnbind = row.querySelector('.btn-unbind-student');
+        btnUnbind.addEventListener('click', async () => {
+          const usn = s.student_id;
+          const name = s.student_name;
+          if (!confirm('Are you sure you want to release the device hardware binding for ' + name + ' (' + usn + ')? Only this student will be able to register a new phone.')) {
+            return;
+          }
+          btnUnbind.disabled = true;
+          btnUnbind.textContent = 'Resetting...';
+
+          try {
+            const res = await fetch('/api/attendance/student/reset-device', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ student_id: usn })
+            });
+            const d = await res.json();
+            if (d.success) {
+              alert('Device binding reset successfully for ' + name + ' (' + usn + '). They can now bind their new phone on their next scan.');
+              loadDeviceSearchResults(inputSearchStudentDevice.value.trim());
+            } else {
+              alert(d.error || 'Failed to reset device binding.');
+              btnUnbind.disabled = false;
+              btnUnbind.textContent = 'Reset Device';
+            }
+          } catch (e) {
+            alert('Network error resetting device binding.');
+            btnUnbind.disabled = false;
+            btnUnbind.textContent = 'Reset Device';
+          }
+        });
+
+        deviceSearchResultsList.appendChild(row);
+      });
+    }
 
     formAddClass.addEventListener('submit', async (e) => {
       e.preventDefault();

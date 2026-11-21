@@ -831,6 +831,33 @@ export function getStudentHtml() {
     </div>
   </div>
 
+  <!-- New Student Registration Confirmation Modal -->
+  <div class="modal-backdrop" id="modal-confirm-registration" style="display: none;">
+    <div class="modal-card">
+      <div style="width: 58px; height: 58px; border-radius: 50%; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px;">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+        </svg>
+      </div>
+      <h2 class="modal-title">Confirm Your Details</h2>
+      <p style="font-size: 13px; color: #64748b; margin-bottom: 16px; line-height: 1.5;">
+        Please review your university identity carefully. This physical phone will be bound to this Student ID for all classroom check-ins.
+      </p>
+
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; text-align: left; margin-bottom: 20px;">
+        <div style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Student ID / USN</div>
+        <div style="font-size: 17px; font-weight: 800; color: #0f172a; font-family: monospace; margin-bottom: 12px; margin-top: 2px;" id="confirm-modal-usn">1MS21CS042</div>
+        <div style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Full Student Name</div>
+        <div style="font-size: 15.5px; font-weight: 700; color: #0f172a; margin-top: 2px;" id="confirm-modal-name">Alex Rivera</div>
+      </div>
+
+      <div style="display: flex; gap: 10px;">
+        <button type="button" class="btn-secondary" id="btn-cancel-confirm" style="flex: 1; height: 46px; border: 1px solid #cbd5e1; border-radius: 10px; font-weight: 700; font-size: 13.5px; background: #ffffff;">Edit Details</button>
+        <button type="button" class="btn-primary" id="btn-proceed-confirm" style="flex: 2; height: 46px; font-size: 14px;">Confirm &amp; Proceed</button>
+      </div>
+    </div>
+  </div>
+
   <!-- QR Decoder Library -->
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 
@@ -886,6 +913,12 @@ export function getStudentHtml() {
     const resultModalTitle = document.getElementById('result-modal-title');
     const resultModalDesc = document.getElementById('result-modal-desc');
     const btnResultClose = document.getElementById('btn-result-close');
+
+    const modalConfirmRegistration = document.getElementById('modal-confirm-registration');
+    const confirmModalUsn = document.getElementById('confirm-modal-usn');
+    const confirmModalName = document.getElementById('confirm-modal-name');
+    const btnCancelConfirm = document.getElementById('btn-cancel-confirm');
+    const btnProceedConfirm = document.getElementById('btn-proceed-confirm');
 
     const installGateCard = document.getElementById('install-gate-card');
     const profileCard = document.getElementById('profile-card');
@@ -945,6 +978,7 @@ export function getStudentHtml() {
     inputId.addEventListener('input', () => {
       inputId.value = inputId.value.toUpperCase();
       currentAssertion = null; // Clear cached biometric assertion on USN edit
+      try { localStorage.removeItem('attendance_student_profile_confirmed'); } catch (e) {}
       persistDraft();
     });
     inputName.addEventListener('input', () => {
@@ -1013,6 +1047,7 @@ export function getStudentHtml() {
       profileForm.style.display = 'block';
       btnEditProfile.style.display = 'none';
       currentAssertion = null; // Clear cached biometric assertion so editing USN requires fresh verification
+      try { localStorage.removeItem('attendance_student_profile_confirmed'); } catch (e) {}
       inputId.focus();
     });
 
@@ -1174,7 +1209,7 @@ export function getStudentHtml() {
     }
 
     // -------------------------------------------------------------------------
-    // Primary Action: Tap Proceed to Scan -> Verify Lock -> Open Full Screen
+    // Primary Action: Tap Proceed to Scan -> Registration Review -> Verify Lock -> Open Full Screen
     // -------------------------------------------------------------------------
 
     btnProceedScan.addEventListener('click', async () => {
@@ -1188,8 +1223,43 @@ export function getStudentHtml() {
         return;
       }
 
-      const profile = saveAndDisplayProfile(id, name);
+      // First-time or modified student identity: show confirmation review modal
+      const confirmedUsn = localStorage.getItem('attendance_student_profile_confirmed');
+      if (confirmedUsn !== id) {
+        if (confirmModalUsn) confirmModalUsn.textContent = id;
+        if (confirmModalName) confirmModalName.textContent = name;
+        if (modalConfirmRegistration) modalConfirmRegistration.style.display = 'flex';
+        return;
+      }
 
+      const profile = saveAndDisplayProfile(id, name);
+      await proceedToScanFlow(profile);
+    });
+
+    if (btnCancelConfirm) {
+      btnCancelConfirm.addEventListener('click', () => {
+        if (modalConfirmRegistration) modalConfirmRegistration.style.display = 'none';
+        savedProfileView.style.display = 'none';
+        profileForm.style.display = 'block';
+        btnEditProfile.style.display = 'none';
+        inputId.focus();
+      });
+    }
+
+    if (btnProceedConfirm) {
+      btnProceedConfirm.addEventListener('click', async () => {
+        if (modalConfirmRegistration) modalConfirmRegistration.style.display = 'none';
+        const id = inputId.value.trim().toUpperCase();
+        const name = inputName.value.trim();
+        try {
+          localStorage.setItem('attendance_student_profile_confirmed', id);
+        } catch (e) {}
+        const profile = saveAndDisplayProfile(id, name);
+        await proceedToScanFlow(profile);
+      });
+    }
+
+    async function proceedToScanFlow(profile) {
       // Verify Screen Lock / Fingerprint
       if (!currentAssertion || (Date.now() - currentAssertion.timestamp > 300000)) {
         const assertion = await verifyDeviceLock(profile);
@@ -1198,7 +1268,7 @@ export function getStudentHtml() {
 
       // Open Full Screen Scanner
       openFullScreenScanner(profile);
-    });
+    }
 
     // -------------------------------------------------------------------------
     // Full-Screen Camera Scanner & Zoom Management
@@ -1247,11 +1317,13 @@ export function getStudentHtml() {
 
     async function startCamera() {
       stopCamera();
+      // High-resolution sensor constraints with fallback for maximum optical clarity
       const constraints = {
         video: {
-          facingMode: currentFacingMode,
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
+          facingMode: { ideal: currentFacingMode },
+          width: { ideal: 3840, min: 1280 },
+          height: { ideal: 2160, min: 720 },
+          frameRate: { ideal: 60, min: 30 }
         },
         audio: false
       };
@@ -1294,25 +1366,41 @@ export function getStudentHtml() {
       startCamera();
     });
 
-    // Setup Zoom & Torch capabilities
-    function setupCameraCapabilities(stream) {
+    // Setup Zoom & Torch capabilities + Continuous Auto Focus / Auto Exposure
+    async function setupCameraCapabilities(stream) {
       const track = stream.getVideoTracks()[0];
       if (!track) return;
 
       const capabilities = track.getCapabilities ? track.getCapabilities() : {};
 
-      // Hardware Zoom
+      // Enable Continuous Autofocus and Auto Exposure (ISP hardware clarity)
+      const advanced = [];
+      if (capabilities.focusMode && Array.isArray(capabilities.focusMode) && capabilities.focusMode.includes('continuous')) {
+        advanced.push({ focusMode: 'continuous' });
+      }
+      if (capabilities.exposureMode && Array.isArray(capabilities.exposureMode) && capabilities.exposureMode.includes('continuous')) {
+        advanced.push({ exposureMode: 'continuous' });
+      }
+      if (capabilities.whiteBalanceMode && Array.isArray(capabilities.whiteBalanceMode) && capabilities.whiteBalanceMode.includes('continuous')) {
+        advanced.push({ whiteBalanceMode: 'continuous' });
+      }
+      if (advanced.length > 0) {
+        try {
+          await track.applyConstraints({ advanced });
+        } catch (e) {}
+      }
+
+      // Hardware Zoom detection
       if (capabilities.zoom) {
         hasHardwareZoom = true;
         minZoom = capabilities.zoom.min || 1.0;
         maxZoom = capabilities.zoom.max || 5.0;
-        currentZoom = minZoom;
       } else {
         hasHardwareZoom = false;
         minZoom = 1.0;
         maxZoom = 4.0;
-        currentZoom = 1.0;
       }
+      currentZoom = 1.0;
 
       // Torch
       if (capabilities.torch) {
@@ -1323,7 +1411,7 @@ export function getStudentHtml() {
         btnToggleTorch.style.display = 'none';
       }
 
-      applyZoom(1.0);
+      applyZoom(1.0, true);
     }
 
     let zoomHudTimer = null;
@@ -1337,24 +1425,43 @@ export function getStudentHtml() {
       }, 850);
     }
 
-    async function applyZoom(targetZoom) {
-      currentZoom = Math.max(minZoom, Math.min(maxZoom, targetZoom));
-      const track = activeStream ? activeStream.getVideoTracks()[0] : null;
-
-      if (hasHardwareZoom && track) {
-        try {
-          await track.applyConstraints({ advanced: [{ zoom: currentZoom }] });
-        } catch (e) {
-          applySoftwareZoom(currentZoom);
+    // Hardware zoom debouncer so 60fps pinch does not choke camera HAL
+    let hardwareZoomTimer = null;
+    function scheduleHardwareZoom(level) {
+      if (!hasHardwareZoom) return;
+      if (hardwareZoomTimer) clearTimeout(hardwareZoomTimer);
+      hardwareZoomTimer = setTimeout(async () => {
+        const track = activeStream ? activeStream.getVideoTracks()[0] : null;
+        if (track && hasHardwareZoom) {
+          try {
+            await track.applyConstraints({ advanced: [{ zoom: level }] });
+          } catch (e) {}
         }
-      } else {
-        applySoftwareZoom(currentZoom);
-      }
+      }, 120);
     }
 
     function applySoftwareZoom(level) {
-      scannerVideo.style.transform = level > 1.0 ? 'scale(' + level + ')' : 'none';
-      scannerVideo.style.transformOrigin = 'center center';
+      if (scannerVideo) {
+        scannerVideo.style.transform = level > 1.001 ? 'scale(' + level + ')' : 'none';
+        scannerVideo.style.transformOrigin = 'center center';
+      }
+    }
+
+    // Smooth 60fps zoom: instant GPU scale during motion + debounced hardware HAL calls
+    async function applyZoom(targetZoom, immediateHardware = false) {
+      currentZoom = Math.max(minZoom, Math.min(maxZoom, targetZoom));
+      applySoftwareZoom(currentZoom);
+
+      if (immediateHardware && hasHardwareZoom) {
+        const track = activeStream ? activeStream.getVideoTracks()[0] : null;
+        if (track) {
+          try {
+            await track.applyConstraints({ advanced: [{ zoom: currentZoom }] });
+          } catch (e) {}
+        }
+      } else {
+        scheduleHardwareZoom(currentZoom);
+      }
     }
 
     // Direct Pinch-to-zoom Touch Handlers on entire full screen view
@@ -1378,7 +1485,7 @@ export function getStudentHtml() {
           e.touches[0].pageY - e.touches[1].pageY
         );
         const factor = dist / touchStartDist;
-        applyZoom(initialPinchZoom * factor);
+        applyZoom(initialPinchZoom * factor, false);
         showZoomHud(currentZoom);
       }
     }, { passive: true });
@@ -1386,17 +1493,20 @@ export function getStudentHtml() {
     fullscreenScanner.addEventListener('touchend', (e) => {
       if (e.touches.length < 2) {
         touchStartDist = 0;
+        if (hasHardwareZoom) {
+          applyZoom(currentZoom, true);
+        }
       }
     }, { passive: true });
 
     // Double-tap shortcut to toggle between 1x and 2.2x zoom
     let lastTapTime = 0;
     fullscreenScanner.addEventListener('click', (e) => {
-      if (e.target.closest('button') || e.target.closest('.bottom-action-item')) return;
+      if (e.target.closest('button') || e.target.closest('.bottom-action-item') || e.target.closest('.scanner-top-left')) return;
       const now = Date.now();
       if (now - lastTapTime < 320) {
-        const target = currentZoom > 1.5 ? 1.0 : 2.2;
-        applyZoom(target);
+        const target = currentZoom > 1.6 ? 1.0 : 2.2;
+        applyZoom(target, true);
         showZoomHud(currentZoom);
       }
       lastTapTime = now;
@@ -1507,34 +1617,79 @@ export function getStudentHtml() {
       }, 300);
     }
 
-    // Photo file fallback
+    // Photo file fallback (High-res 12MP-50MP downscaler & GPU BarcodeDetector + jsQR)
     fileCameraInput.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
 
-      const reader = new FileReader();
-      reader.onload = (ev) => {
+      showModal('info', 'Scanning QR Photo...', 'Reading image and detecting classroom attendance code...');
+
+      try {
         const img = new Image();
-        img.onload = () => {
-          const c = document.createElement('canvas');
-          c.width = img.width;
-          c.height = img.height;
-          const ctx = c.getContext('2d');
-          ctx.drawImage(img, 0, 0);
-          const data = ctx.getImageData(0, 0, c.width, c.height);
-          if (typeof jsQR !== 'undefined') {
-            const code = jsQR(data.data, c.width, c.height);
-            if (code && code.data) {
-              handleScannedPayload(code.data);
-            } else {
-              showModal('error', 'No QR Code Found', 'Could not detect a clear QR code in this photo. Please capture closer.');
-            }
+        const objectUrl = URL.createObjectURL(file);
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = objectUrl;
+        });
+        URL.revokeObjectURL(objectUrl);
+
+        // Downscale large camera photos to optimal ~1200px dimension
+        const MAX_DIM = 1200;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > MAX_DIM || h > MAX_DIM) {
+          if (w > h) {
+            h = Math.round((h * MAX_DIM) / w);
+            w = MAX_DIM;
+          } else {
+            w = Math.round((w * MAX_DIM) / h);
+            h = MAX_DIM;
           }
-        };
-        img.src = ev.target.result;
-      };
-      reader.readAsDataURL(file);
-      fileCameraInput.value = '';
+        }
+
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, w, h);
+
+        let detectedText = null;
+
+        // 1. Native GPU BarcodeDetector (instant & resilient to angles)
+        if ('BarcodeDetector' in window) {
+          try {
+            const detector = new BarcodeDetector({ formats: ['qr_code'] });
+            const barcodes = await detector.detect(c);
+            if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+              detectedText = barcodes[0].rawValue;
+            }
+          } catch (e) {}
+        }
+
+        // 2. jsQR engine fallback on optimized 1200px buffer
+        if (!detectedText && typeof jsQR !== 'undefined') {
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const qr = jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
+          if (qr && qr.data) {
+            detectedText = qr.data;
+          }
+        }
+
+        if (detectedText) {
+          resultModal.style.display = 'none';
+          if (fullscreenScanner.style.display === 'flex') {
+            closeFullScreenScanner();
+          }
+          handleScannedPayload(detectedText);
+        } else {
+          showModal('error', 'No QR Code Detected', 'Could not detect a clear QR code in this photo. Please make sure the QR code is clearly visible and in focus.');
+        }
+      } catch (err) {
+        showModal('error', 'Image Read Error', 'Could not process the uploaded photo. Please capture directly using the camera.');
+      } finally {
+        fileCameraInput.value = '';
+      }
     });
 
     // -------------------------------------------------------------------------

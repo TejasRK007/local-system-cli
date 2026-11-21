@@ -786,6 +786,37 @@ export default {
     }
 
     // -------------------------------------------------------------------------
+    // Lecturer Search Students (with device lock status)
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/api/attendance/students/search' && method === 'GET') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      const q = (url.searchParams.get('q') || '').trim();
+      let query = `
+        SELECT DISTINCT s.student_id, s.student_name, s.course_name, s.section,
+               CASE WHEN c.student_id IS NOT NULL THEN 1 ELSE 0 END as has_device_lock
+        FROM course_students s
+        LEFT JOIN student_credentials c ON s.student_id = c.student_id
+      `;
+      let params = [];
+      if (q) {
+        query += ` WHERE s.student_id LIKE ? OR s.student_name LIKE ?`;
+        params.push('%' + q + '%', '%' + q + '%');
+      }
+      query += ` ORDER BY s.student_id ASC LIMIT 60`;
+
+      const { results } = await env.DB.prepare(query).bind(...params).all();
+      return jsonResponse({
+        success: true,
+        students: results || []
+      });
+    }
+
+    // -------------------------------------------------------------------------
     // Student Check-in Endpoint (WebAuthn Hardware Biometric Verification)
     // -------------------------------------------------------------------------
 
