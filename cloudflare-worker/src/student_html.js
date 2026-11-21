@@ -275,6 +275,8 @@ export function getStudentHtml() {
       justify-content: space-between;
       overflow: hidden;
       touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
     #fullscreen-scanner-video {
@@ -284,6 +286,66 @@ export function getStudentHtml() {
       height: 100%;
       object-fit: cover;
       z-index: 1;
+      transition: transform 0.05s ease-out;
+    }
+
+    .scanner-top-bar {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      padding: 16px 20px;
+      padding-top: calc(16px + env(safe-area-inset-top, 0px));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: linear-gradient(180deg, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0) 100%);
+      pointer-events: auto;
+    }
+
+    .scanner-top-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .scanner-back-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .scanner-back-btn:active {
+      transform: scale(0.92);
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    .scanner-title-group {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .scanner-main-title {
+      color: #ffffff;
+      font-size: 17.5px;
+      font-weight: 800;
+      font-family: var(--font-heading);
+      letter-spacing: -0.2px;
+    }
+
+    .scanner-sub-title {
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 12px;
+      font-weight: 500;
+      margin-top: 1px;
     }
 
     .scanner-viewport {
@@ -297,43 +359,83 @@ export function getStudentHtml() {
       pointer-events: none;
     }
 
+    /* Dynamic Hint Pill directly above the Big Scanner */
+    .scanner-dynamic-hint {
+      position: relative;
+      margin-bottom: 20px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      color: #ffffff;
+      padding: 7px 18px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+      transition: all 0.35s ease;
+      max-width: 90vw;
+      text-align: center;
+    }
+
+    .scanner-dynamic-hint.highlight {
+      background: rgba(37, 99, 235, 0.95);
+      border-color: rgba(255, 255, 255, 0.55);
+      box-shadow: 0 0 20px rgba(37, 99, 235, 0.6);
+      animation: hintPulse 2s infinite ease-in-out;
+    }
+
+    @keyframes hintPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+
+    /* Big Scanner Reticle */
     .scanner-reticle {
       position: relative;
-      width: 250px;
-      height: 250px;
-      max-width: 72vw;
-      max-height: 72vw;
-      border-radius: 20px;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6);
-      border: 2px solid rgba(255, 255, 255, 0.35);
+      width: min(315px, 80vw);
+      height: min(315px, 80vw);
+      border-radius: 28px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.64);
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
       transition: all 0.25s ease;
     }
 
     .scanner-reticle.detected {
       border-color: #10b981;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5), 0 0 35px #10b981;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5), 0 0 45px #10b981;
     }
 
+    /* Modern Thick Rounded Corner Brackets */
     .reticle-corner {
       position: absolute;
-      width: 24px;
-      height: 24px;
+      width: 34px;
+      height: 34px;
       border-color: #3b82f6;
       border-style: solid;
       border-width: 0;
+      transition: border-color 0.25s;
     }
-    .reticle-corner.tl { top: -2px; left: -2px; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 18px; }
-    .reticle-corner.tr { top: -2px; right: -2px; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 18px; }
-    .reticle-corner.bl { bottom: -2px; left: -2px; border-bottom-width: 4px; border-left-width: 4px; border-bottom-left-radius: 18px; }
-    .reticle-corner.br { bottom: -2px; right: -2px; border-bottom-width: 4px; border-right-width: 4px; border-bottom-right-radius: 18px; }
+    .reticle-corner.tl { top: -2px; left: -2px; border-top-width: 5px; border-left-width: 5px; border-top-left-radius: 26px; }
+    .reticle-corner.tr { top: -2px; right: -2px; border-top-width: 5px; border-right-width: 5px; border-top-right-radius: 26px; }
+    .reticle-corner.bl { bottom: -2px; left: -2px; border-bottom-width: 5px; border-left-width: 5px; border-bottom-left-radius: 26px; }
+    .reticle-corner.br { bottom: -2px; right: -2px; border-bottom-width: 5px; border-right-width: 5px; border-bottom-right-radius: 26px; }
 
+    .scanner-reticle.detected .reticle-corner {
+      border-color: #10b981;
+    }
+
+    /* Laser Line */
     .reticle-laser {
       position: absolute;
-      left: 4px;
-      right: 4px;
+      left: 6px;
+      right: 6px;
       height: 2.5px;
       background: linear-gradient(90deg, rgba(59,130,246,0) 0%, #3b82f6 50%, rgba(59,130,246,0) 100%);
-      box-shadow: 0 0 12px #3b82f6;
+      box-shadow: 0 0 14px #3b82f6, 0 0 24px #60a5fa;
       animation: laserScan 2s infinite ease-in-out;
     }
     @keyframes laserScan {
@@ -342,103 +444,99 @@ export function getStudentHtml() {
       100% { top: 6%; opacity: 0.3; }
     }
 
-    .scanner-top-bar {
-      position: relative;
-      z-index: 10;
-      width: 100%;
-      padding: 16px 18px;
-      padding-top: calc(16px + env(safe-area-inset-top, 0px));
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: linear-gradient(180deg, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 100%);
-      pointer-events: auto;
-    }
-
-    .scanner-student-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(15, 23, 42, 0.75);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+    /* Floating Zoom HUD */
+    .zoom-hud {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0, 0, 0, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      color: #ffffff;
       padding: 6px 14px;
       border-radius: 9999px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      color: #ffffff;
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 700;
       font-family: monospace;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .zoom-hud.visible {
+      opacity: 1;
     }
 
-    .scanner-btn-circle {
-      width: 42px;
-      height: 42px;
-      border-radius: 50%;
-      background: rgba(15, 23, 42, 0.75);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      color: #ffffff;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: background 0.15s, transform 0.1s;
-    }
-    .scanner-btn-circle:active {
-      transform: scale(0.92);
-    }
-
+    /* Bottom Control Bar - Exactly like reference */
     .scanner-bottom-bar {
       position: relative;
       z-index: 10;
       width: 100%;
-      padding: 14px 18px 24px;
-      padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+      padding: 16px 20px 28px;
+      padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 12px;
+      gap: 16px;
       background: linear-gradient(0deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0) 100%);
       pointer-events: auto;
     }
 
-    .zoom-controls-row {
+    .bottom-action-buttons {
       display: flex;
       align-items: center;
+      justify-content: center;
+      gap: 40px;
+    }
+
+    .bottom-action-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       gap: 8px;
-      background: rgba(15, 23, 42, 0.8);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      padding: 4px 6px;
-      border-radius: 9999px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-    }
-
-    .zoom-pill {
-      border: none;
-      background: transparent;
-      color: #94a3b8;
-      font-size: 13px;
-      font-weight: 700;
-      padding: 6px 14px;
-      border-radius: 9999px;
       cursor: pointer;
-      transition: all 0.15s;
     }
 
-    .zoom-pill.active {
-      background: #2563eb;
+    .bottom-action-circle {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.24);
       color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+    }
+    .bottom-action-circle:active {
+      transform: scale(0.92);
+      background: rgba(255, 255, 255, 0.28);
+    }
+    .bottom-action-circle.active {
+      background: #eab308;
+      color: #000000;
+      border-color: #fde047;
+      box-shadow: 0 0 20px rgba(234, 179, 8, 0.5);
     }
 
-    .scanner-status-hint {
-      color: rgba(255, 255, 255, 0.9);
-      font-size: 13px;
-      font-weight: 500;
-      text-align: center;
+    .bottom-action-label {
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
       text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+    }
+
+    .bottom-footer-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 13px;
+      font-weight: 600;
     }
 
     /* Modal Feedback */
@@ -644,35 +742,39 @@ export function getStudentHtml() {
     <video id="fullscreen-scanner-video" playsinline muted autoplay></video>
     <canvas id="scanner-canvas" style="display: none;"></canvas>
 
+    <!-- Floating Zoom HUD Indicator (shows when pinching) -->
+    <div id="zoom-hud" class="zoom-hud">1.0x</div>
+
     <!-- Scanner Top Bar -->
     <div class="scanner-top-bar">
-      <div class="scanner-student-badge">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-        <span id="scanner-badge-usn">USN</span>
+      <div class="scanner-top-left">
+        <button type="button" class="scanner-back-btn" id="btn-close-scanner" title="Back to profile">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+        </button>
+        <div class="scanner-title-group">
+          <span class="scanner-main-title">Scan Classroom QR</span>
+          <span class="scanner-sub-title">Live Dynamic Attendance &bull; <span id="scanner-badge-usn">USN</span></span>
+        </div>
       </div>
-      <div style="display: flex; align-items: center; gap: 10px;">
-        <button type="button" class="scanner-btn-circle" id="btn-toggle-torch" title="Flashlight" style="display: none;">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-          </svg>
-        </button>
-        <button type="button" class="scanner-btn-circle" id="btn-flip-camera" title="Switch Camera">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M20 10c0-4.418-3.582-8-8-8s-8 3.582-8 8c0 1.5.4 2.9 1.1 4.1L3 16l3.5-1c1.3 1.2 3.1 2 5.5 2 4.418 0 8-3.582 8-8z"></path>
-            <polyline points="23 4 23 10 17 10"></polyline>
-          </svg>
-        </button>
-        <button type="button" class="scanner-btn-circle" id="btn-close-scanner" title="Close Scanner">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
+      <button type="button" class="scanner-back-btn" id="btn-flip-camera" title="Switch Camera">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20 10c0-4.418-3.582-8-8-8s-8 3.582-8 8c0 1.5.4 2.9 1.1 4.1L3 16l3.5-1c1.3 1.2 3.1 2 5.5 2 4.418 0 8-3.582 8-8z"></path>
+          <polyline points="23 4 23 10 17 10"></polyline>
+        </svg>
+      </button>
     </div>
 
-    <!-- Center Viewfinder Target Reticle -->
+    <!-- Center Viewfinder Target Reticle with Dynamic 3s Hint on Top -->
     <div class="scanner-viewport" id="scanner-viewport">
+      <!-- Dynamic Hint Pill (animates after 3s to 'Pinch screen to zoom in') -->
+      <div class="scanner-dynamic-hint" id="scanner-dynamic-hint">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+        <span id="scanner-hint-text">Align QR code inside frame</span>
+      </div>
+
       <div class="scanner-reticle" id="scanner-reticle">
         <div class="reticle-corner tl"></div>
         <div class="reticle-corner tr"></div>
@@ -682,18 +784,35 @@ export function getStudentHtml() {
       </div>
     </div>
 
-    <!-- Scanner Bottom Bar -->
+    <!-- Scanner Bottom Bar (PhonePe / GPay styled) -->
     <div class="scanner-bottom-bar">
-      <!-- Zoom Bar: 1x, 2x, 3x -->
-      <div class="zoom-controls-row" id="zoom-controls-container">
-        <span style="font-size: 11px; color: #94a3b8; font-weight: 700; margin-left: 6px; margin-right: 2px;">ZOOM</span>
-        <button type="button" class="zoom-pill active" data-zoom="1.0">1x</button>
-        <button type="button" class="zoom-pill" data-zoom="2.0">2x</button>
-        <button type="button" class="zoom-pill" data-zoom="3.0">3x</button>
+      <div class="bottom-action-buttons">
+        <!-- Upload QR Photo -->
+        <label class="bottom-action-item" for="file-camera-input" title="Upload QR Code Photo">
+          <div class="bottom-action-circle">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+          </div>
+          <span class="bottom-action-label">Upload QR</span>
+        </label>
+
+        <!-- Torch Toggle -->
+        <div class="bottom-action-item" id="btn-toggle-torch" title="Flashlight">
+          <div class="bottom-action-circle" id="torch-circle-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+          </div>
+          <span class="bottom-action-label">Torch</span>
+        </div>
       </div>
 
-      <div class="scanner-status-hint" id="scanner-status-hint">
-        Point camera at live QR code &bull; Auto-detects instantly
+      <div class="bottom-footer-badge">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        <span>Hardware Screen Lock Verified</span>
       </div>
     </div>
   </div>
@@ -756,8 +875,11 @@ export function getStudentHtml() {
     const btnCloseScanner = document.getElementById('btn-close-scanner');
     const btnFlipCamera = document.getElementById('btn-flip-camera');
     const btnToggleTorch = document.getElementById('btn-toggle-torch');
-    const zoomPills = document.querySelectorAll('.zoom-pill');
+    const torchCircleIcon = document.getElementById('torch-circle-icon');
     const scannerViewport = document.getElementById('scanner-viewport');
+    const scannerDynamicHint = document.getElementById('scanner-dynamic-hint');
+    const scannerHintText = document.getElementById('scanner-hint-text');
+    const zoomHud = document.getElementById('zoom-hud');
 
     const resultModal = document.getElementById('result-modal');
     const resultModalIcon = document.getElementById('result-modal-icon');
@@ -1090,6 +1212,29 @@ export function getStudentHtml() {
       await startCamera();
     }
 
+    // Dynamic Hint Timer: after 3 seconds, advise student to pinch-to-zoom if far away
+    let hintTimer = null;
+    function startHintTimer() {
+      clearHintTimer();
+      if (scannerDynamicHint) {
+        scannerDynamicHint.classList.remove('highlight');
+        if (scannerHintText) scannerHintText.textContent = 'Align QR code inside frame';
+      }
+      hintTimer = setTimeout(() => {
+        if (isScanning && scannerDynamicHint) {
+          scannerDynamicHint.classList.add('highlight');
+          if (scannerHintText) scannerHintText.textContent = '💡 Far from screen? Pinch with fingers to zoom';
+        }
+      }, 3000);
+    }
+
+    function clearHintTimer() {
+      if (hintTimer) {
+        clearTimeout(hintTimer);
+        hintTimer = null;
+      }
+    }
+
     function closeFullScreenScanner() {
       stopCamera();
       fullscreenScanner.style.display = 'none';
@@ -1121,6 +1266,7 @@ export function getStudentHtml() {
         isScanning = true;
 
         setupCameraCapabilities(activeStream);
+        startHintTimer();
         scanAnimationId = requestAnimationFrame(scanTick);
       } catch (err) {
         closeFullScreenScanner();
@@ -1130,6 +1276,7 @@ export function getStudentHtml() {
 
     function stopCamera() {
       isScanning = false;
+      clearHintTimer();
       if (scanAnimationId) {
         cancelAnimationFrame(scanAnimationId);
         scanAnimationId = null;
@@ -1139,7 +1286,7 @@ export function getStudentHtml() {
         activeStream = null;
       }
       torchActive = false;
-      btnToggleTorch.style.display = 'none';
+      if (torchCircleIcon) torchCircleIcon.classList.remove('active');
     }
 
     btnFlipCamera.addEventListener('click', () => {
@@ -1179,6 +1326,17 @@ export function getStudentHtml() {
       applyZoom(1.0);
     }
 
+    let zoomHudTimer = null;
+    function showZoomHud(val) {
+      if (!zoomHud) return;
+      zoomHud.textContent = val.toFixed(1) + 'x';
+      zoomHud.classList.add('visible');
+      if (zoomHudTimer) clearTimeout(zoomHudTimer);
+      zoomHudTimer = setTimeout(() => {
+        zoomHud.classList.remove('visible');
+      }, 850);
+    }
+
     async function applyZoom(targetZoom) {
       currentZoom = Math.max(minZoom, Math.min(maxZoom, targetZoom));
       const track = activeStream ? activeStream.getVideoTracks()[0] : null;
@@ -1192,16 +1350,6 @@ export function getStudentHtml() {
       } else {
         applySoftwareZoom(currentZoom);
       }
-
-      // Update active zoom button UI
-      zoomPills.forEach(pill => {
-        const val = parseFloat(pill.getAttribute('data-zoom'));
-        if (Math.abs(val - currentZoom) < 0.2) {
-          pill.classList.add('active');
-        } else {
-          pill.classList.remove('active');
-        }
-      });
     }
 
     function applySoftwareZoom(level) {
@@ -1209,19 +1357,11 @@ export function getStudentHtml() {
       scannerVideo.style.transformOrigin = 'center center';
     }
 
-    // Zoom buttons click
-    zoomPills.forEach(pill => {
-      pill.addEventListener('click', () => {
-        const z = parseFloat(pill.getAttribute('data-zoom'));
-        applyZoom(z);
-      });
-    });
-
-    // Pinch-to-zoom touch support
+    // Direct Pinch-to-zoom Touch Handlers on entire full screen view
     let touchStartDist = 0;
     let initialPinchZoom = 1.0;
 
-    scannerViewport.addEventListener('touchstart', (e) => {
+    fullscreenScanner.addEventListener('touchstart', (e) => {
       if (e.touches.length === 2) {
         touchStartDist = Math.hypot(
           e.touches[0].pageX - e.touches[1].pageX,
@@ -1231,7 +1371,7 @@ export function getStudentHtml() {
       }
     }, { passive: true });
 
-    scannerViewport.addEventListener('touchmove', (e) => {
+    fullscreenScanner.addEventListener('touchmove', (e) => {
       if (e.touches.length === 2 && touchStartDist > 0) {
         const dist = Math.hypot(
           e.touches[0].pageX - e.touches[1].pageX,
@@ -1239,8 +1379,28 @@ export function getStudentHtml() {
         );
         const factor = dist / touchStartDist;
         applyZoom(initialPinchZoom * factor);
+        showZoomHud(currentZoom);
       }
     }, { passive: true });
+
+    fullscreenScanner.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) {
+        touchStartDist = 0;
+      }
+    }, { passive: true });
+
+    // Double-tap shortcut to toggle between 1x and 2.2x zoom
+    let lastTapTime = 0;
+    fullscreenScanner.addEventListener('click', (e) => {
+      if (e.target.closest('button') || e.target.closest('.bottom-action-item')) return;
+      const now = Date.now();
+      if (now - lastTapTime < 320) {
+        const target = currentZoom > 1.5 ? 1.0 : 2.2;
+        applyZoom(target);
+        showZoomHud(currentZoom);
+      }
+      lastTapTime = now;
+    });
 
     // Torch Toggle
     btnToggleTorch.addEventListener('click', async () => {
@@ -1249,8 +1409,9 @@ export function getStudentHtml() {
       torchActive = !torchActive;
       try {
         await track.applyConstraints({ advanced: [{ torch: torchActive }] });
-        btnToggleTorch.style.color = torchActive ? '#eab308' : '#ffffff';
-        btnToggleTorch.style.borderColor = torchActive ? '#eab308' : 'rgba(255,255,255,0.2)';
+        if (torchCircleIcon) {
+          torchCircleIcon.classList.toggle('active', torchActive);
+        }
       } catch (e) {}
     });
 

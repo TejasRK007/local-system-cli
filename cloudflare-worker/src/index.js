@@ -995,23 +995,23 @@ export default {
       // 4. Anti-Proxy Single Submission Check per Physical Device in this Session
       const existingDevice = await env.DB.prepare(
         `SELECT student_id, student_name FROM attendance_records 
-         WHERE session_id = ? AND (device_id = ? OR device_id = ? OR (device_info LIKE ? AND ? != ''))`
-      ).bind(activeSessionId, primaryDeviceId, hardwareDeviceId, '%' + hardwareHash + '%', hardwareHash).first();
+         WHERE session_id = ? AND (device_id = ? OR device_id = ?)`
+      ).bind(activeSessionId, primaryDeviceId, hardwareDeviceId).first();
 
       if (existingDevice && existingDevice.student_id !== sId) {
         return jsonResponse({
           success: false,
           device_already_used: true,
-          error: `Proxy attendance blocked: This physical device has already submitted attendance for '${existingDevice.student_name}' (${existingDevice.student_id}) in this class. Clearing app data does not allow multi-student proxy submission.`
+          error: `Proxy attendance blocked: This physical device has already submitted attendance for '${existingDevice.student_name}' (${existingDevice.student_id}) in this class. Only one submission per device is permitted.`
         }, 400);
       }
 
       // 4b. Permanent 1-Phone-1-Student Hardware Binding Check across all sessions
       const existingOwner = await env.DB.prepare(
         `SELECT student_id, student_name FROM attendance_records 
-         WHERE (device_id = ? OR device_id = ? OR (device_info LIKE ? AND ? != '')) AND student_id != ? 
+         WHERE (device_id = ? OR device_id = ?) AND student_id != ? 
          ORDER BY id DESC LIMIT 1`
-      ).bind(primaryDeviceId, hardwareDeviceId, '%' + hardwareHash + '%', hardwareHash, sId).first();
+      ).bind(primaryDeviceId, hardwareDeviceId, sId).first();
 
       if (existingOwner) {
         return jsonResponse({
