@@ -583,7 +583,7 @@ export function getLecturerHtml() {
       flex-wrap: wrap;
     }
 
-    .preset-pill {
+    .preset-pill, .grace-preset-pill {
       background: #ffffff;
       border: 1px solid #cbd5e1;
       border-radius: 6px;
@@ -594,7 +594,7 @@ export function getLecturerHtml() {
       cursor: pointer;
     }
 
-    .preset-pill.active {
+    .preset-pill.active, .grace-preset-pill.active {
       background: #eff6ff;
       border-color: var(--brand-blue);
       color: var(--brand-blue);
@@ -1173,6 +1173,13 @@ export function getLecturerHtml() {
             </svg>
             <span>Reset ID & Password</span>
           </button>
+          <button class="profile-menu-item" id="btn-menu-qr-grace">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            <span>QR Validity Buffer (Grace)</span>
+          </button>
           <button class="profile-menu-item profile-menu-danger" id="btn-menu-logout">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
@@ -1450,6 +1457,50 @@ export function getLecturerHtml() {
           <button type="submit" class="pill-btn pill-btn-dark">Update Credentials</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- QR Grace Period Buffer Modal -->
+  <div class="modal-backdrop" id="modal-qr-grace" style="display: none;">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title">QR Validity Grace Buffer</h3>
+        <button type="button" class="modal-close-icon" id="btn-close-grace-modal">&times;</button>
+      </div>
+      <p style="font-size: 13px; color: #64748b; margin-bottom: 16px;">
+        Configure extra server-side seconds accepted after a QR code rotates. Accommodates student camera scan lag and campus Wi-Fi / 4G latency. Set to 0 for strict zero-grace expiry.
+      </p>
+
+      <div class="form-group">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <label class="form-label" for="input-grace-seconds" style="margin-bottom: 0;">Grace Buffer (Seconds)</label>
+          <span style="font-size: 11.5px; color: #64748b;">Min: 0s &bull; Default: 2s</span>
+        </div>
+        <div class="rotation-control-row">
+          <input type="number" class="rotation-num-input" id="input-grace-seconds" min="0" max="60" step="0.5" value="2">
+          <div class="preset-pills" id="grace-preset-pills">
+            <button type="button" class="grace-preset-pill" data-sec="0">0s (Strict)</button>
+            <button type="button" class="grace-preset-pill" data-sec="1">1s</button>
+            <button type="button" class="grace-preset-pill active" data-sec="2">2s (Default)</button>
+            <button type="button" class="grace-preset-pill" data-sec="3">3s</button>
+            <button type="button" class="grace-preset-pill" data-sec="5">5s</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 16px;">
+        <div style="font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 4px;">Validation Window Preview:</div>
+        <div style="font-size: 13px; color: #0f172a; font-weight: 500;" id="grace-preview-text">
+          With 5s rotation + 2s buffer = <strong>7.0s</strong> total server validity per QR.
+        </div>
+      </div>
+
+      <div id="grace-save-status" style="display: none; font-size: 12.5px; font-weight: 600; margin-bottom: 12px;"></div>
+
+      <div class="modal-actions">
+        <button type="button" class="pill-btn pill-btn-outline" id="btn-cancel-grace">Cancel</button>
+        <button type="button" class="pill-btn pill-btn-dark" id="btn-save-grace">Save Grace Buffer</button>
+      </div>
     </div>
   </div>
 
@@ -1871,6 +1922,17 @@ export function getLecturerHtml() {
     const credsConfirmPass = document.getElementById('creds-confirm-pass');
     const credsError = document.getElementById('creds-error');
 
+    // QR Grace Period Modal Elements
+    const modalQrGrace = document.getElementById('modal-qr-grace');
+    const btnMenuQrGrace = document.getElementById('btn-menu-qr-grace');
+    const btnCloseGraceModal = document.getElementById('btn-close-grace-modal');
+    const btnCancelGrace = document.getElementById('btn-cancel-grace');
+    const btnSaveGrace = document.getElementById('btn-save-grace');
+    const inputGraceSeconds = document.getElementById('input-grace-seconds');
+    const gracePresetPills = document.querySelectorAll('.grace-preset-pill');
+    const gracePreviewText = document.getElementById('grace-preview-text');
+    const graceSaveStatus = document.getElementById('grace-save-status');
+
     const modalEditStudent = document.getElementById('modal-edit-student');
     const editOldUsn = document.getElementById('edit-old-usn');
     const editStudentUsn = document.getElementById('edit-student-usn');
@@ -2118,6 +2180,7 @@ export function getLecturerHtml() {
         document.querySelectorAll('.preset-pill').forEach(p => p.classList.remove('active'));
         btn.classList.add('active');
         inputRotationSeconds.value = btn.dataset.sec;
+        if (typeof updateGracePreview === 'function') updateGracePreview();
       });
     });
 
@@ -2126,6 +2189,7 @@ export function getLecturerHtml() {
       document.querySelectorAll('.preset-pill').forEach(p => {
         p.classList.toggle('active', parseInt(p.dataset.sec) === val);
       });
+      if (typeof updateGracePreview === 'function') updateGracePreview();
     });
 
     // Authentication & Route Management
@@ -2138,6 +2202,7 @@ export function getLecturerHtml() {
             profileUsernameDisplay.textContent = data.username;
           }
           await loadClasses();
+          loadGracePeriodSetting();
           fetchActiveSession();
           handleCurrentRoute();
         } else {
@@ -2596,6 +2661,101 @@ export function getLecturerHtml() {
         credsError.style.display = 'block';
       }
     });
+
+    // QR Grace Period Buffer Management
+    function updateGracePreview() {
+      const sec = parseFloat(inputGraceSeconds ? inputGraceSeconds.value : 2) || 0;
+      const rot = parseFloat(inputRotationSeconds ? inputRotationSeconds.value : 5) || 5;
+      const total = (rot + sec).toFixed(1);
+      if (gracePreviewText) {
+        gracePreviewText.innerHTML = 'With ' + rot + 's rotation + ' + sec + 's buffer = <strong>' + total + 's</strong> total server validity per QR.';
+      }
+    }
+
+    if (inputGraceSeconds) {
+      inputGraceSeconds.addEventListener('input', () => {
+        const val = parseFloat(inputGraceSeconds.value);
+        gracePresetPills.forEach(pill => {
+          pill.classList.toggle('active', parseFloat(pill.dataset.sec) === val);
+        });
+        updateGracePreview();
+      });
+    }
+
+    gracePresetPills.forEach(pill => {
+      pill.addEventListener('click', () => {
+        gracePresetPills.forEach(p => p.classList.remove('active'));
+        pill.classList.add('active');
+        if (inputGraceSeconds) inputGraceSeconds.value = pill.dataset.sec;
+        updateGracePreview();
+      });
+    });
+
+    async function loadGracePeriodSetting() {
+      try {
+        const res = await fetch('/api/attendance/settings/grace-period');
+        const data = await res.json();
+        if (data.success && data.grace_period_seconds !== undefined) {
+          if (inputGraceSeconds) inputGraceSeconds.value = data.grace_period_seconds;
+          gracePresetPills.forEach(pill => {
+            pill.classList.toggle('active', parseFloat(pill.dataset.sec) === data.grace_period_seconds);
+          });
+          updateGracePreview();
+        }
+      } catch (e) {}
+    }
+
+    if (btnMenuQrGrace) {
+      btnMenuQrGrace.addEventListener('click', () => {
+        if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
+        if (graceSaveStatus) graceSaveStatus.style.display = 'none';
+        loadGracePeriodSetting();
+        if (modalQrGrace) modalQrGrace.style.display = 'flex';
+      });
+    }
+
+    if (btnCloseGraceModal) btnCloseGraceModal.addEventListener('click', () => { if (modalQrGrace) modalQrGrace.style.display = 'none'; });
+    if (btnCancelGrace) btnCancelGrace.addEventListener('click', () => { if (modalQrGrace) modalQrGrace.style.display = 'none'; });
+    if (modalQrGrace) {
+      modalQrGrace.addEventListener('click', (e) => {
+        if (e.target === modalQrGrace) modalQrGrace.style.display = 'none';
+      });
+    }
+
+    if (btnSaveGrace) {
+      btnSaveGrace.addEventListener('click', async () => {
+        const val = Math.max(0, parseFloat(inputGraceSeconds.value) || 0);
+        btnSaveGrace.disabled = true;
+        btnSaveGrace.textContent = 'Saving...';
+        try {
+          const res = await fetch('/api/attendance/settings/grace-period', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ grace_period_seconds: val })
+          });
+          const data = await res.json();
+          if (data.success) {
+            graceSaveStatus.style.color = '#16a34a';
+            graceSaveStatus.textContent = 'Grace buffer updated to ' + data.grace_period_seconds + 's successfully.';
+            graceSaveStatus.style.display = 'block';
+            setTimeout(() => {
+              if (modalQrGrace) modalQrGrace.style.display = 'none';
+            }, 900);
+          } else {
+            graceSaveStatus.style.color = '#dc2626';
+            graceSaveStatus.textContent = data.error || 'Failed to update setting.';
+            graceSaveStatus.style.display = 'block';
+          }
+        } catch (e) {
+          graceSaveStatus.style.color = '#dc2626';
+          graceSaveStatus.textContent = 'Network error saving setting.';
+          graceSaveStatus.style.display = 'block';
+        } finally {
+          btnSaveGrace.disabled = false;
+          btnSaveGrace.textContent = 'Save Grace Buffer';
+        }
+      });
+    }
 
     // Session Management
     async function fetchActiveSession() {

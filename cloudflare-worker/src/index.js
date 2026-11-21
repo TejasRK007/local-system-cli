@@ -176,12 +176,28 @@ async function ensureTables(env) {
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
       CREATE INDEX IF NOT EXISTS idx_student_credentials_cred ON student_credentials(credential_id);
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
     `);
     tablesInitialized = true;
   } catch (err) {
     // If already exists or error, continue
     tablesInitialized = true;
   }
+}
+
+async function getGracePeriodSeconds(env) {
+  try {
+    const row = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'token_grace_seconds'").first();
+    if (row && row.value !== null && row.value !== undefined) {
+      const val = parseFloat(row.value);
+      if (!isNaN(val) && val >= 0) return val;
+    }
+  } catch (e) {}
+  return 2.0; // Default 2.0s extra
 }
 
 // ---------------------------------------------------------------------------
@@ -361,6 +377,37 @@ export default {
       }
 
       return jsonResponse({ success: true, message: 'Credentials updated successfully.' });
+    }
+
+    // QR Grace Period Settings
+    if (pathname === '/api/attendance/settings/grace-period' && method === 'GET') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+      const grace = await getGracePeriodSeconds(env);
+      return jsonResponse({ success: true, grace_period_seconds: grace });
+    }
+
+    if (pathname === '/api/attendance/settings/grace-period' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+      const grace = Math.max(0, parseFloat(body.grace_period_seconds !== undefined ? body.grace_period_seconds : 2.0) || 0);
+
+      await env.DB.prepare(`
+        INSERT INTO app_settings (key, value) VALUES ('token_grace_seconds', ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+      `).bind(String(grace)).run();
+
+      return jsonResponse({
+        success: true,
+        message: 'QR grace buffer updated successfully.',
+        grace_period_seconds: grace
+      });
     }
 
     if (pathname === '/api/auth/logout' && method === 'POST') {
@@ -943,8 +990,9 @@ export default {
         }, 400);
       }
 
-      // Grace period of 1.0s
-      if (now > (tokenRow.expires_at + 1.0)) {
+      // Dynamic grace period buffer (default 2.0s extra, adjustable from 0 upwards)
+      const gracePeriod = await getGracePeriodSeconds(env);
+      if (now > (tokenRow.expires_at + gracePeriod)) {
         return jsonResponse({
           success: false,
           error: 'QR code token expired. Screenshots cannot be used. Scan the live screen.'
