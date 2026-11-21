@@ -10,14 +10,14 @@
  * - Real-time verified roster kept visible for instant cross-checking
  */
 
-export function getLecturerHtml(isAuthenticated = false) {
+export function getLecturerHtml(isAuthenticated = false, sitekey = '0x4AAAAAAGL70rSE2dTFUbdD') {
   if (!isAuthenticated) {
-    return getLecturerLoginHtml();
+    return getLecturerLoginHtml(sitekey);
   }
   return getLecturerDashboardHtml();
 }
 
-function getLecturerLoginHtml() {
+function getLecturerLoginHtml(sitekey = '0x4AAAAAAGL70rSE2dTFUbdD') {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -31,6 +31,7 @@ function getLecturerLoginHtml() {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoaded&render=explicit" async defer></script>
 
   <style>
     :root {
@@ -173,6 +174,8 @@ function getLecturerLoginHtml() {
           <input type="password" class="form-input" id="login-password" placeholder="Enter Password" required autocomplete="current-password">
         </div>
 
+        <div id="login-turnstile" style="margin-bottom: 14px; min-height: 0px; display: flex; justify-content: center;"></div>
+
         <button type="submit" class="btn-submit" id="btn-submit-login">
           <span>Sign In to Dashboard</span>
         </button>
@@ -188,6 +191,31 @@ function getLecturerLoginHtml() {
     const loginUsername = document.getElementById('login-username');
     const loginPassword = document.getElementById('login-password');
 
+    let turnstileWidgetId = null;
+    let turnstileToken = '';
+
+    window.onTurnstileLoaded = function() {
+      if (!window.turnstile) return;
+      try {
+        turnstileWidgetId = window.turnstile.render('#login-turnstile', {
+          sitekey: '` + sitekey + `',
+          action: 'login',
+          theme: 'light',
+          callback: function(token) {
+            turnstileToken = token;
+          },
+          'expired-callback': function() {
+            turnstileToken = '';
+          },
+          'error-callback': function() {
+            turnstileToken = '';
+          }
+        });
+      } catch (err) {
+        console.warn('Turnstile render error:', err);
+      }
+    };
+
     formLogin.addEventListener('submit', async (e) => {
       e.preventDefault();
       loginError.style.display = 'none';
@@ -199,12 +227,29 @@ function getLecturerLoginHtml() {
         return;
       }
       btnSubmitLogin.disabled = true;
-      btnSubmitLogin.innerHTML = '<span>Signing In...</span>';
+      btnSubmitLogin.innerHTML = '<span>Verifying & Signing In...</span>';
+
+      let token = turnstileToken || (document.querySelector('[name="cf-turnstile-response"]')?.value || '');
+      if (!token && window.turnstile && turnstileWidgetId !== null) {
+        try {
+          token = await new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(''), 3000);
+            window.turnstile.execute(turnstileWidgetId, {
+              callback: (t) => { clearTimeout(timer); resolve(t); }
+            });
+          });
+        } catch (e) {}
+      }
+
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: u, password: p })
+          body: JSON.stringify({
+            username: u,
+            password: p,
+            'cf-turnstile-response': token
+          })
         });
         const data = await res.json();
         if (data.success) {
@@ -212,10 +257,18 @@ function getLecturerLoginHtml() {
         } else {
           loginError.textContent = data.error || 'Incorrect User ID or Password.';
           loginError.style.display = 'block';
+          if (window.turnstile && turnstileWidgetId !== null) {
+            window.turnstile.reset(turnstileWidgetId);
+            turnstileToken = '';
+          }
         }
       } catch (err) {
         loginError.textContent = 'Connection error. Please try again.';
         loginError.style.display = 'block';
+        if (window.turnstile && turnstileWidgetId !== null) {
+          window.turnstile.reset(turnstileWidgetId);
+          turnstileToken = '';
+        }
       } finally {
         btnSubmitLogin.disabled = false;
         btnSubmitLogin.innerHTML = '<span>Sign In to Dashboard</span>';

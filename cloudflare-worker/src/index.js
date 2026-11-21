@@ -279,7 +279,7 @@ export default {
 
     if (pathname === '/' || pathname === '/lecturer') {
       const isAuth = await isLecturerAuthenticated(request, env);
-      return new Response(getLecturerHtml(isAuth), {
+      return new Response(getLecturerHtml(isAuth, env.TURNSTILE_SITEKEY || '0x4AAAAAAGL70rSE2dTFUbdD'), {
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0'
@@ -297,6 +297,41 @@ export default {
         body = await request.json();
       } catch (e) {
         return jsonResponse({ success: false, error: 'Invalid JSON body.' }, 400);
+      }
+
+      // Cloudflare Turnstile Bot Verification
+      const turnstileSecret = env.TURNSTILE_SECRET;
+      if (turnstileSecret) {
+        const turnstileToken = String(body['cf-turnstile-response'] || body.turnstile_token || '').trim();
+        if (!turnstileToken) {
+          return jsonResponse({
+            success: false,
+            error: 'Bot verification required. Please complete security check.'
+          }, 403);
+        }
+
+        const clientIp = request.headers.get('CF-Connecting-IP') || '';
+        try {
+          const verifyRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+              secret: turnstileSecret,
+              response: turnstileToken,
+              remoteip: clientIp
+            })
+          });
+          const verifyData = await verifyRes.json();
+          if (!verifyData.success) {
+            return jsonResponse({
+              success: false,
+              error: 'Security challenge failed or expired. Please refresh and try again.'
+            }, 403);
+          }
+        } catch (err) {
+          console.error('Turnstile verification error:', err);
+          return jsonResponse({ success: false, error: 'Security challenge service error.' }, 403);
+        }
       }
 
       const inputUser = String(body.username || 'lecturer').trim();

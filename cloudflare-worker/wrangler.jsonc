@@ -13,7 +13,8 @@
   ],
   "vars": {
     "LECTURER_PIN": "123456",
-    "APP_TITLE": "Live Classroom Attendance"
+    "APP_TITLE": "Live Classroom Attendance",
+    "TURNSTILE_SITEKEY": "0x4AAAAAAGL70rSE2dTFUbdD"
   }
 }
 
