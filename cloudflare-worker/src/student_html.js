@@ -609,6 +609,165 @@ export function getStudentHtml() {
       from { opacity: 0; transform: scale(0.96); }
       to { opacity: 1; transform: scale(1); }
     }
+
+    /* Full-Screen Success Overlay */
+    .success-screen-overlay {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(145deg, #059669 0%, #047857 50%, #065f46 100%);
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      color: #ffffff;
+      text-align: center;
+      animation: successFadeIn 0.25s ease-out forwards;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    @keyframes successFadeIn {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .success-badge-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      max-width: 360px;
+      width: 100%;
+    }
+
+    .success-check-circle {
+      width: 88px;
+      height: 88px;
+      margin-bottom: 22px;
+      filter: drop-shadow(0 10px 25px rgba(0, 0, 0, 0.25));
+    }
+
+    .success-check-svg {
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      display: block;
+      stroke-width: 3.5;
+      stroke: #ffffff;
+      stroke-miterlimit: 10;
+      box-shadow: inset 0 0 0 #ffffff;
+      animation: checkScale 0.35s ease-in-out 0.8s both;
+    }
+
+    .success-check-circle-bg {
+      stroke-dasharray: 166;
+      stroke-dashoffset: 166;
+      stroke-width: 3.5;
+      stroke-miterlimit: 10;
+      stroke: rgba(255, 255, 255, 0.35);
+      animation: checkStroke 0.6s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+    }
+
+    .success-check-check {
+      transform-origin: 50% 50%;
+      stroke-dasharray: 48;
+      stroke-dashoffset: 48;
+      stroke-width: 4.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      animation: checkStroke 0.35s cubic-bezier(0.65, 0, 0.45, 1) 0.45s forwards;
+    }
+
+    @keyframes checkStroke {
+      100% { stroke-dashoffset: 0; }
+    }
+
+    @keyframes checkScale {
+      0%, 100% { transform: none; }
+      50% { transform: scale3d(1.12, 1.12, 1); }
+    }
+
+    .success-badge-status {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: #a7f3d0;
+      margin-bottom: 8px;
+    }
+
+    .success-badge-name {
+      font-family: var(--font-heading);
+      font-size: 25px;
+      font-weight: 800;
+      color: #ffffff;
+      margin-bottom: 4px;
+      line-height: 1.2;
+    }
+
+    .success-badge-usn {
+      font-family: monospace;
+      font-size: 17px;
+      font-weight: 700;
+      color: #d1fae5;
+      letter-spacing: 0.8px;
+      margin-bottom: 8px;
+    }
+
+    .success-badge-course {
+      font-size: 14px;
+      color: #e2e8f0;
+      opacity: 0.92;
+      margin-bottom: 18px;
+    }
+
+    .success-badge-timestamp-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(8px);
+      padding: 7px 18px;
+      border-radius: 9999px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 0.3px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      margin-bottom: 26px;
+    }
+
+    .success-dismiss-hint {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #a7f3d0;
+      font-weight: 500;
+    }
+
+    .success-progress-bar-wrap {
+      width: 140px;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 9999px;
+      overflow: hidden;
+    }
+
+    .success-progress-bar-fill {
+      width: 100%;
+      height: 100%;
+      background: #ffffff;
+      animation: dismissFill 3s linear forwards;
+    }
+
+    @keyframes dismissFill {
+      from { width: 100%; }
+      to { width: 0%; }
+    }
   </style>
 </head>
 <body>
@@ -806,6 +965,38 @@ export function getStudentHtml() {
       <h2 class="modal-title" id="result-modal-title">Attendance Recorded</h2>
       <div class="modal-desc" id="result-modal-desc">You are verified present.</div>
       <button type="button" class="btn-primary" id="btn-result-close">Done</button>
+    </div>
+  </div>
+
+  <!-- Full-Screen Animated Success Badge Overlay -->
+  <div class="success-screen-overlay" id="success-screen-overlay" style="display: none;" title="Tap anywhere to dismiss">
+    <div class="success-badge-card">
+      <div class="success-check-circle">
+        <svg class="success-check-svg" viewBox="0 0 52 52">
+          <circle class="success-check-circle-bg" cx="26" cy="26" r="23" fill="none"/>
+          <path class="success-check-check" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
+        </svg>
+      </div>
+
+      <div class="success-badge-status">ATTENDANCE VERIFIED</div>
+      <div class="success-badge-name" id="success-badge-name">Alex Rivera</div>
+      <div class="success-badge-usn" id="success-badge-usn">1MS21CS042</div>
+      <div class="success-badge-course" id="success-badge-course">Classroom Attendance</div>
+
+      <div class="success-badge-timestamp-wrap">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+        <span id="success-badge-time">11:42:15 AM</span>
+      </div>
+
+      <div class="success-dismiss-hint">
+        <span>Closing in 3s &bull; Tap anywhere to close</span>
+        <div class="success-progress-bar-wrap">
+          <div class="success-progress-bar-fill"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1784,44 +1975,171 @@ export function getStudentHtml() {
 
       showModal('info', 'Verifying Attendance...', 'Validating dynamic rotating token and hardware screen lock with server...');
 
-      try {
-        const res = await fetch('/api/attendance/checkin', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            session_id: sessionId,
-            token: token,
-            student_id: profile.id,
-            student_name: profile.name,
-            device_id: getPersistentDeviceId(),
-            hardware_hash: getHardwareChipHash(),
-            device_info: navigator.userAgent.substring(0, 100),
-            webauthn: currentAssertion,
-            is_standalone: true
-          })
-        });
+      const payload = {
+        session_id: sessionId,
+        token: token,
+        student_id: profile.id,
+        student_name: profile.name,
+        device_id: getPersistentDeviceId(),
+        hardware_hash: getHardwareChipHash(),
+        device_info: navigator.userAgent.substring(0, 100),
+        webauthn: currentAssertion,
+        is_standalone: true
+      };
 
-        const data = await res.json();
-        if (data.success) {
-          showModal(
-            'success',
-            'Verified Present!',
-            'Attendance recorded for <strong>' + data.student_name + '</strong> (' + data.student_id + ') in <strong>' + data.course_name + '</strong> at ' + data.timestamp + '.'
-          );
-        } else if (data.already_checked_in) {
-          showModal(
-            'success',
-            'Already Checked In',
-            'You (' + profile.id + ') have already been verified for this attendance session.'
-          );
-        } else if (data.device_mismatch) {
-          showModal('error', 'Device Mismatch', data.error);
-        } else {
-          showModal('error', 'Check-in Failed', data.error || 'The QR code rotated before submission. Please scan the live screen again.');
+      // Automatic silent retry with exponential backoff (2-3 attempts)
+      const maxRetries = 3;
+      let attempt = 0;
+      let responseData = null;
+      let networkError = null;
+
+      while (attempt < maxRetries) {
+        attempt++;
+        try {
+          if (attempt > 1) {
+            showModal('info', 'Connecting...', 'Network blip detected. Retrying check-in (attempt ' + attempt + ' of ' + maxRetries + ')...');
+          }
+
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+          const res = await fetch('/api/attendance/checkin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+          clearTimeout(timeoutId);
+
+          if (res.ok || res.status < 500) {
+            responseData = await res.json();
+            networkError = null;
+            break;
+          } else {
+            throw new Error('Server returned error status ' + res.status);
+          }
+        } catch (err) {
+          networkError = err;
+          if (attempt < maxRetries) {
+            const delay = Math.min(2000, 400 * Math.pow(2, attempt - 1));
+            await new Promise(r => setTimeout(r, delay));
+          }
         }
-      } catch (err) {
-        showModal('error', 'Network Error', 'Could not reach attendance server. Please check your internet connection.');
       }
+
+      if (networkError && !responseData) {
+        showModal('error', 'Network Connection Failed', 'Could not reach attendance server after 3 attempts. Please check your mobile internet and scan again.');
+        return;
+      }
+
+      const data = responseData;
+      if (data.success) {
+        showSuccessBadge(
+          data.student_name || profile.name,
+          data.student_id || profile.id,
+          data.course_name,
+          data.timestamp
+        );
+      } else if (data.already_checked_in) {
+        showSuccessBadge(
+          profile.name,
+          profile.id,
+          data.course_name,
+          data.timestamp || 'Already Recorded'
+        );
+      } else if (data.device_mismatch) {
+        showModal('error', 'Device Mismatch', data.error);
+      } else {
+        showModal('error', 'Check-in Failed', data.error || 'The QR code rotated before submission. Please scan the live screen again.');
+      }
+    }
+
+    // Full-Screen Success Badge Controller (Apple / GPay / UPI Styled)
+    let successDismissTimer = null;
+
+    function showSuccessBadge(studentName, studentId, courseName, timestamp) {
+      if (resultModal) resultModal.style.display = 'none';
+      if (fullscreenScanner) closeFullScreenScanner();
+
+      // Audio & Haptic celebration
+      playSuccessChime();
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+
+      const overlay = document.getElementById('success-screen-overlay');
+      const badgeName = document.getElementById('success-badge-name');
+      const badgeUsn = document.getElementById('success-badge-usn');
+      const badgeCourse = document.getElementById('success-badge-course');
+      const badgeTime = document.getElementById('success-badge-time');
+
+      if (badgeName) badgeName.textContent = studentName || 'Verified Student';
+      if (badgeUsn) badgeUsn.textContent = studentId || '';
+      if (badgeCourse) badgeCourse.textContent = courseName ? (courseName + ' Attendance') : 'Classroom Attendance';
+      if (badgeTime) badgeTime.textContent = timestamp || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      // Restart progress bar animation
+      if (overlay) {
+        const barFill = overlay.querySelector('.success-progress-bar-fill');
+        if (barFill) {
+          barFill.style.animation = 'none';
+          void barFill.offsetWidth;
+          barFill.style.animation = 'dismissFill 3s linear forwards';
+        }
+        overlay.style.opacity = '1';
+        overlay.style.display = 'flex';
+      }
+
+      if (successDismissTimer) clearTimeout(successDismissTimer);
+      successDismissTimer = setTimeout(() => {
+        dismissSuccessBadge();
+      }, 3000);
+    }
+
+    function dismissSuccessBadge() {
+      if (successDismissTimer) {
+        clearTimeout(successDismissTimer);
+        successDismissTimer = null;
+      }
+      const overlay = document.getElementById('success-screen-overlay');
+      if (overlay) {
+        overlay.style.transition = 'opacity 0.25s ease';
+        overlay.style.opacity = '0';
+        setTimeout(() => {
+          overlay.style.display = 'none';
+          overlay.style.opacity = '1';
+        }, 250);
+      }
+    }
+
+    const successScreenOverlay = document.getElementById('success-screen-overlay');
+    if (successScreenOverlay) {
+      successScreenOverlay.addEventListener('click', () => {
+        dismissSuccessBadge();
+      });
+    }
+
+    function playSuccessChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, now); // C5
+        osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+        osc.frequency.setValueAtTime(783.99, now + 0.16); // G5
+        osc.frequency.setValueAtTime(1046.50, now + 0.24); // C6
+
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.55);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.55);
+      } catch (e) {}
     }
 
     // Modal Display Helper
