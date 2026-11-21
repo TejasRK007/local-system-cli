@@ -601,34 +601,36 @@ export function getLecturerHtml() {
     }
 
     .att-qr-box {
-      background: #f8fafc;
-      border: 2px dashed #cbd5e1;
+      background: #ffffff;
+      border: 2px solid #e2e8f0;
       border-radius: 16px;
       width: 100%;
       aspect-ratio: 1 / 1;
-      max-width: 380px;
-      margin: 0 auto 8px auto;
+      max-width: 414px;
+      margin: 0 auto 10px auto;
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      padding: 16px;
+      padding: 12px;
       cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
       transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
     }
 
     .att-qr-box:hover {
       transform: scale(1.015);
       border-color: var(--brand-blue);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.07);
+      box-shadow: 0 8px 24px rgba(37, 99, 235, 0.12);
     }
 
     .att-qr-box svg {
       width: 100%;
       height: 100%;
-      max-width: 320px;
-      max-height: 320px;
-      border-radius: 8px;
+      max-width: 100%;
+      max-height: 100%;
+      display: block;
+      border-radius: 6px;
     }
 
     .att-qr-placeholder {
@@ -1070,12 +1072,14 @@ export function getLecturerHtml() {
 
     .projector-qr-wrap {
       background: #ffffff;
-      padding: 24px;
-      border-radius: 24px;
-      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
-      margin: 20px 0;
-      width: 480px;
-      height: 480px;
+      padding: clamp(16px, 3vmin, 36px);
+      border-radius: 28px;
+      box-shadow: 0 25px 70px rgba(0,0,0,0.6);
+      margin: 18px 0;
+      width: min(74vh, 88vw);
+      height: min(74vh, 88vw);
+      max-width: 820px;
+      max-height: 820px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1084,6 +1088,7 @@ export function getLecturerHtml() {
     .projector-qr-wrap svg {
       width: 100%;
       height: 100%;
+      display: block;
     }
   </style>
 </head>

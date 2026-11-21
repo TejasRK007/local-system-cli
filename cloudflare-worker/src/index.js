@@ -51,7 +51,7 @@ async function generateQrSvg(url) {
     return await QRCode.toString(url, {
       type: 'svg',
       margin: 1,
-      width: 320,
+      errorCorrectionLevel: 'L',
       color: {
         dark: '#000000',
         light: '#ffffff'

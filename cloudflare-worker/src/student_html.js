@@ -1522,12 +1522,12 @@ export function getStudentHtml() {
               } catch (e) {}
             }
 
-            // 2. Fast jsQR fallback on downscaled 640px full frame if BarcodeDetector is unavailable
+            // 2. Fast jsQR fallback on optimized 960px frame if BarcodeDetector is unavailable
             if (!detectedText && typeof jsQR !== 'undefined') {
               const vw = scannerVideo.videoWidth;
               const vh = scannerVideo.videoHeight;
               if (vw && vh) {
-                const scale = Math.min(1, 640 / Math.max(vw, vh));
+                const scale = Math.min(1, 960 / Math.max(vw, vh));
                 const cw = Math.round(vw * scale);
                 const ch = Math.round(vh * scale);
                 if (scannerCanvas.width !== cw || scannerCanvas.height !== ch) {
