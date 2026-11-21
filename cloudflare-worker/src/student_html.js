@@ -1306,12 +1306,12 @@ export function getStudentHtml() {
 
     async function startCamera() {
       stopCamera();
-      // Fast, battery-efficient 720p stream: prevents phone overheating and camera HAL UI freezes
+      // 1080p Full HD sensor constraints: PhonePe-level optical clarity and sharp focus
       const constraints = {
         video: {
           facingMode: { ideal: currentFacingMode },
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
+          width: { ideal: 1920, min: 1280 },
+          height: { ideal: 1080, min: 720 }
         },
         audio: false
       };
@@ -1505,57 +1505,48 @@ export function getStudentHtml() {
 
       if (scannerVideo.readyState === scannerVideo.HAVE_ENOUGH_DATA && !isProcessingFrame) {
         const now = Date.now();
-        if (now - lastScanTime > 120) { // Check every 120ms
+        if (now - lastScanTime > 100) { // 10 scans/second
           lastScanTime = now;
           isProcessingFrame = true;
 
           try {
-            const vw = scannerVideo.videoWidth;
-            const vh = scannerVideo.videoHeight;
-            if (vw && vh) {
-              // 480x480 fixed canvas: enables instant <5ms QR decoding with ZERO main-thread lag
-              const TARGET_SIZE = 480;
-              if (scannerCanvas.width !== TARGET_SIZE || scannerCanvas.height !== TARGET_SIZE) {
-                scannerCanvas.width = TARGET_SIZE;
-                scannerCanvas.height = TARGET_SIZE;
-              }
-              const ctx = scannerCanvas.getContext('2d', { willReadFrequently: true });
+            let detectedText = null;
 
-              // Crop the square area corresponding to the viewfinder reticle (centered at 40% height)
-              const minDim = Math.min(vw, vh);
-              const cropBox = Math.round(minDim * (currentZoom > 1.001 ? 0.72 / currentZoom : 0.82));
-              const cropX = Math.max(0, Math.round((vw - cropBox) / 2));
-              const cropY = Math.max(0, Math.round((vh - cropBox) * 0.40));
-              const sourceW = Math.min(cropBox, vw - cropX);
-              const sourceH = Math.min(cropBox, vh - cropY);
+            // 1. Hardware ML BarcodeDetector directly on the 1080p camera video stream (same engine PhonePe uses)
+            if (barcodeDetector) {
+              try {
+                const barcodes = await barcodeDetector.detect(scannerVideo);
+                if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+                  detectedText = barcodes[0].rawValue;
+                }
+              } catch (e) {}
+            }
 
-              ctx.drawImage(scannerVideo, cropX, cropY, sourceW, sourceH, 0, 0, TARGET_SIZE, TARGET_SIZE);
-
-              let detectedText = null;
-
-              // 1. Ultra-fast Native GPU BarcodeDetector on 480x480 canvas (~1-2ms)
-              if (barcodeDetector) {
-                try {
-                  const barcodes = await barcodeDetector.detect(scannerCanvas);
-                  if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-                    detectedText = barcodes[0].rawValue;
-                  }
-                } catch (e) {}
-              }
-
-              // 2. Fallback to jsQR on optimized 480x480 buffer (~3-5ms instead of 400ms!)
-              if (!detectedText && typeof jsQR !== 'undefined') {
-                const imgData = ctx.getImageData(0, 0, TARGET_SIZE, TARGET_SIZE);
-                const code = jsQR(imgData.data, TARGET_SIZE, TARGET_SIZE, { inversionAttempts: 'dontInvert' });
+            // 2. Fast jsQR fallback on downscaled 640px full frame if BarcodeDetector is unavailable
+            if (!detectedText && typeof jsQR !== 'undefined') {
+              const vw = scannerVideo.videoWidth;
+              const vh = scannerVideo.videoHeight;
+              if (vw && vh) {
+                const scale = Math.min(1, 640 / Math.max(vw, vh));
+                const cw = Math.round(vw * scale);
+                const ch = Math.round(vh * scale);
+                if (scannerCanvas.width !== cw || scannerCanvas.height !== ch) {
+                  scannerCanvas.width = cw;
+                  scannerCanvas.height = ch;
+                }
+                const ctx = scannerCanvas.getContext('2d', { willReadFrequently: true });
+                ctx.drawImage(scannerVideo, 0, 0, cw, ch);
+                const imgData = ctx.getImageData(0, 0, cw, ch);
+                const code = jsQR(imgData.data, cw, ch, { inversionAttempts: 'dontInvert' });
                 if (code && code.data) {
                   detectedText = code.data;
                 }
               }
+            }
 
-              if (detectedText) {
-                onQrDetected(detectedText);
-                return;
-              }
+            if (detectedText) {
+              onQrDetected(detectedText);
+              return;
             }
           } finally {
             isProcessingFrame = false;
