@@ -529,7 +529,7 @@ export default {
         'INSERT INTO attendance_tokens (session_id, token, expires_at) VALUES (?, ?, ?)'
       ).bind(sessionId, initialToken, expiresAt).run();
 
-      const checkinUrl = `${origin}/student?session_id=${sessionId}&token=${initialToken}`;
+      const checkinUrl = `${origin}/student?t=${initialToken}`;
       const qrSvg = await generateQrSvg(checkinUrl);
 
       return jsonResponse({
@@ -581,7 +581,7 @@ export default {
         'INSERT INTO attendance_tokens (session_id, token, expires_at) VALUES (?, ?, ?)'
       ).bind(sess.id, newToken, expiresAt).run();
 
-      const checkinUrl = `${origin}/student?session_id=${sess.id}&token=${newToken}`;
+      const checkinUrl = `${origin}/student?t=${newToken}`;
       const qrSvg = await generateQrSvg(checkinUrl);
 
       return jsonResponse({
@@ -625,12 +625,12 @@ export default {
         await env.DB.prepare(
           'INSERT INTO attendance_tokens (session_id, token, expires_at) VALUES (?, ?, ?)'
         ).bind(sessionId, currentToken, expiresAt).run();
-        checkinUrl = `${origin}/student?session_id=${sessionId}&token=${currentToken}`;
+        checkinUrl = `${origin}/student?t=${currentToken}`;
         qrSvg = await generateQrSvg(checkinUrl);
       } else {
         currentToken = latestTokenRow.token;
         expiresAt = latestTokenRow.expires_at;
-        checkinUrl = `${origin}/student?session_id=${sessionId}&token=${currentToken}`;
+        checkinUrl = `${origin}/student?t=${currentToken}`;
         qrSvg = await generateQrSvg(checkinUrl);
       }
 
@@ -855,7 +855,7 @@ export default {
       }
 
       const sessionId = (body.session_id || '').trim();
-      const token = (body.token || '').trim();
+      const token = (body.token || body.t || '').trim();
       const sId = (body.student_id || '').trim().toUpperCase();
       let sName = (body.student_name || '').trim();
       const clientDeviceId = (body.device_id || '').trim();

@@ -1714,8 +1714,8 @@ export function getStudentHtml() {
       try {
         if (scannedText.includes('?') && (scannedText.startsWith('http') || scannedText.startsWith('/'))) {
           const u = new URL(scannedText, window.location.origin);
-          sessionId = u.searchParams.get('session_id') || '';
-          token = u.searchParams.get('token') || '';
+          sessionId = u.searchParams.get('session_id') || u.searchParams.get('s') || '';
+          token = u.searchParams.get('token') || u.searchParams.get('t') || '';
         } else {
           token = scannedText.trim();
         }
@@ -1849,15 +1849,15 @@ export function getStudentHtml() {
 
       // Check if URL or pending storage has token
       const params = new URLSearchParams(window.location.search);
-      let token = params.get('token');
-      let sess = params.get('session_id');
+      let token = params.get('token') || params.get('t');
+      let sess = params.get('session_id') || params.get('s');
 
       if (!token) {
         try {
           const pending = JSON.parse(localStorage.getItem('attendance_pending_scan') || '{}');
-          if (pending && pending.token && (Date.now() - (pending.time || 0) < 300000)) {
-            token = pending.token;
-            sess = pending.session_id;
+          if (pending && (pending.token || pending.t) && (Date.now() - (pending.time || 0) < 300000)) {
+            token = pending.token || pending.t;
+            sess = pending.session_id || pending.s;
             localStorage.removeItem('attendance_pending_scan');
           }
         } catch (e) {}
@@ -1873,8 +1873,8 @@ export function getStudentHtml() {
       loadSavedProfile();
 
       const params = new URLSearchParams(window.location.search);
-      const token = params.get('token');
-      const sess = params.get('session_id');
+      const token = params.get('token') || params.get('t');
+      const sess = params.get('session_id') || params.get('s');
       if (token) {
         try {
           localStorage.setItem('attendance_pending_scan', JSON.stringify({ token, session_id: sess, time: Date.now() }));
