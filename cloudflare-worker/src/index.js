@@ -484,6 +484,11 @@ export default {
     // -------------------------------------------------------------------------
 
     if (pathname === '/api/classes' && method === 'GET') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
       const { results: classes } = await env.DB.prepare(
         'SELECT id, course_name, section_name, created_at FROM registered_classes ORDER BY course_name ASC, section_name ASC'
       ).all();
@@ -534,6 +539,11 @@ export default {
 
     // Get all classes (combining registered classes and past sessions) for the Attendance Sheets viewer
     if (pathname === '/api/attendance/classes' && method === 'GET') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
       const { results: past } = await env.DB.prepare(
         `SELECT course_name, section, COUNT(id) as total_sessions, MAX(created_at) as last_session
          FROM attendance_sessions
@@ -700,6 +710,11 @@ export default {
 
     // Get Active Session (auto-refreshes expired tokens and fetches roster)
     if (pathname === '/api/attendance/session/active' && method === 'GET') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
       const sess = await env.DB.prepare(
         'SELECT * FROM attendance_sessions WHERE is_active = 1 ORDER BY created_at DESC LIMIT 1'
       ).first();
@@ -1303,6 +1318,18 @@ export default {
              SELECT id FROM attendance_sessions WHERE course_name = ? AND section = ?
            )`
         ).bind(newId, newName, oldId, courseName, section).run();
+
+        // Transfer student biometric credentials / passkey binding if oldId had one
+        const existingCred = await env.DB.prepare(
+          'SELECT student_id FROM student_credentials WHERE student_id = ?'
+        ).bind(newId).first();
+        if (existingCred) {
+          await env.DB.prepare('DELETE FROM student_credentials WHERE student_id = ?').bind(oldId).run();
+        } else {
+          await env.DB.prepare(
+            'UPDATE student_credentials SET student_id = ?, updated_at = CURRENT_TIMESTAMP WHERE student_id = ?'
+          ).bind(newId, oldId).run();
+        }
       } else {
         // Name-only update
         await env.DB.prepare(
@@ -1423,6 +1450,11 @@ export default {
     // -------------------------------------------------------------------------
 
     if (pathname === '/api/attendance/matrix/data' && method === 'GET') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
       const courseName = (url.searchParams.get('course_name') || '').trim();
       const section = (url.searchParams.get('section') || '').trim();
 
@@ -1606,6 +1638,11 @@ export default {
     // -------------------------------------------------------------------------
 
     if (pathname === '/api/attendance/export' && method === 'GET') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return new Response('Unauthorized.', { status: 401 });
+      }
+
       let sessionId = url.searchParams.get('session_id');
       if (!sessionId) {
         const courseName = (url.searchParams.get('course_name') || '').trim();
@@ -1668,6 +1705,11 @@ export default {
     // -------------------------------------------------------------------------
 
     if (pathname === '/api/attendance/export/matrix' && method === 'GET') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return new Response('Unauthorized.', { status: 401 });
+      }
+
       const courseName = (url.searchParams.get('course_name') || '').trim();
       const section = (url.searchParams.get('section') || '').trim();
 
