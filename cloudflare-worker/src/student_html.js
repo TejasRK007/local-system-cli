@@ -360,13 +360,14 @@ export function getStudentHtml() {
       flex-direction: column;
       align-items: center;
       justify-content: center;
+      padding-bottom: 20vh;
       pointer-events: none;
     }
 
     /* Dynamic Hint Pill directly above the Big Scanner */
     .scanner-dynamic-hint {
       position: relative;
-      margin-bottom: 20px;
+      margin-bottom: 14px;
       background: rgba(15, 23, 42, 0.82);
       border: 1px solid rgba(59, 130, 246, 0.4);
       color: #ffffff;
@@ -731,9 +732,6 @@ export function getStudentHtml() {
     <video id="fullscreen-scanner-video" playsinline muted autoplay></video>
     <canvas id="scanner-canvas" style="display: none;"></canvas>
 
-    <!-- Floating Zoom HUD Indicator (shows when pinching) -->
-    <div id="zoom-hud" class="zoom-hud">1.0x</div>
-
     <!-- Scanner Top Bar -->
     <div class="scanner-top-bar">
       <div class="scanner-top-left">
@@ -769,6 +767,8 @@ export function getStudentHtml() {
         <div class="reticle-corner tr"></div>
         <div class="reticle-corner bl"></div>
         <div class="reticle-corner br"></div>
+        <!-- Floating Zoom HUD Indicator (centered inside reticle) -->
+        <div id="zoom-hud" class="zoom-hud">1.0x</div>
       </div>
     </div>
 
@@ -1412,7 +1412,7 @@ export function getStudentHtml() {
       currentZoom = Math.max(minZoom, Math.min(maxZoom, targetZoom));
       if (scannerVideo) {
         scannerVideo.style.transform = currentZoom > 1.001 ? 'scale(' + currentZoom + ')' : 'none';
-        scannerVideo.style.transformOrigin = 'center center';
+        scannerVideo.style.transformOrigin = 'center 40%';
       }
     }
 
@@ -1518,7 +1518,7 @@ export function getStudentHtml() {
               const cropW = w / currentZoom;
               const cropH = h / currentZoom;
               const startX = (w - cropW) / 2;
-              const startY = (h - cropH) / 2;
+              const startY = (h - cropH) * 0.40;
               ctx.drawImage(scannerVideo, startX, startY, cropW, cropH, 0, 0, w, h);
             } else {
               ctx.drawImage(scannerVideo, 0, 0, w, h);
