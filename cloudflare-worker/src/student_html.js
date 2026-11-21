@@ -778,9 +778,24 @@ export function getStudentHtml() {
       }
     }
 
+    function getPersistentDeviceId() {
+      let devId = null;
+      try {
+        devId = localStorage.getItem('attendance_device_uuid');
+      } catch (e) {}
+      if (!devId) {
+        devId = 'dev_' + crypto.randomUUID().replace(/-/g, '');
+        try {
+          localStorage.setItem('attendance_device_uuid', devId);
+        } catch (e) {}
+      }
+      return devId;
+    }
+
     // Force uppercase input & live auto-save
     inputId.addEventListener('input', () => {
       inputId.value = inputId.value.toUpperCase();
+      currentAssertion = null; // Clear cached biometric assertion on USN edit
       persistDraft();
     });
     inputName.addEventListener('input', () => {
@@ -848,6 +863,7 @@ export function getStudentHtml() {
       savedProfileView.style.display = 'none';
       profileForm.style.display = 'block';
       btnEditProfile.style.display = 'none';
+      currentAssertion = null; // Clear cached biometric assertion so editing USN requires fresh verification
       inputId.focus();
     });
 
@@ -1381,6 +1397,7 @@ export function getStudentHtml() {
             token: token,
             student_id: profile.id,
             student_name: profile.name,
+            device_id: getPersistentDeviceId(),
             device_info: navigator.userAgent.substring(0, 100),
             webauthn: currentAssertion,
             is_standalone: true

@@ -760,6 +760,10 @@ export default {
         'DELETE FROM student_credentials WHERE student_id = ?'
       ).bind(studentId).run();
 
+      await env.DB.prepare(
+        'UPDATE attendance_records SET device_id = NULL WHERE student_id = ?'
+      ).bind(studentId).run();
+
       return jsonResponse({
         success: true,
         message: `Hardware device binding reset for student ${studentId}. They may now bind a new device.`
@@ -782,6 +786,7 @@ export default {
       const token = (body.token || '').trim();
       const sId = (body.student_id || '').trim().toUpperCase();
       let sName = (body.student_name || '').trim();
+      const clientDeviceId = (body.device_id || '').trim();
       const devInfo = (body.device_info || 'Mobile Client').trim();
       const webauthn = body.webauthn || null;
 
@@ -871,6 +876,7 @@ export default {
       ).bind(sId).first();
 
       const hardwareDeviceId = webauthn.credential_id;
+      const primaryDeviceId = clientDeviceId || hardwareDeviceId;
 
       if (!credRow) {
         // First-time device registration for this student
@@ -972,15 +978,31 @@ export default {
 
       // 4. Anti-Proxy Single Submission Check per Physical Device in this Session
       const existingDevice = await env.DB.prepare(
-        'SELECT student_id, student_name FROM attendance_records WHERE session_id = ? AND device_id = ?'
-      ).bind(activeSessionId, hardwareDeviceId).first();
+        `SELECT student_id, student_name FROM attendance_records 
+         WHERE session_id = ? AND (device_id = ? OR device_id = ?)`
+      ).bind(activeSessionId, primaryDeviceId, hardwareDeviceId).first();
 
       if (existingDevice && existingDevice.student_id !== sId) {
         return jsonResponse({
           success: false,
           device_already_used: true,
-          error: `Proxy attendance blocked: This physical device has already submitted attendance for '${existingDevice.student_name}' (${existingDevice.student_id}). Only one submission per device is permitted.`
+          error: `Proxy attendance blocked: This physical device has already submitted attendance for '${existingDevice.student_name}' (${existingDevice.student_id}) in this class. Only one submission per device is permitted.`
         }, 400);
+      }
+
+      // 4b. Permanent 1-Phone-1-Student Hardware Binding Check across all sessions
+      const existingOwner = await env.DB.prepare(
+        `SELECT student_id, student_name FROM attendance_records 
+         WHERE (device_id = ? OR device_id = ?) AND student_id != ? 
+         ORDER BY id DESC LIMIT 1`
+      ).bind(primaryDeviceId, hardwareDeviceId, sId).first();
+
+      if (existingOwner) {
+        return jsonResponse({
+          success: false,
+          device_already_used: true,
+          error: `Proxy attendance blocked: This physical phone is already bound to '${existingOwner.student_name}' (${existingOwner.student_id}). To prevent proxy attendance, each phone is bound to one student. If you changed phones, request your lecturer to reset your device lock.`
+        }, 403);
       }
 
       // 5. Master Roster Check & Check-in Insertion (Only after ALL checks pass!)
@@ -1002,7 +1024,7 @@ export default {
       await env.DB.prepare(
         `INSERT INTO attendance_records (session_id, student_id, student_name, device_info, device_id)
          VALUES (?, ?, ?, ?, ?)`
-      ).bind(activeSessionId, sId, sName, devInfo, hardwareDeviceId).run();
+      ).bind(activeSessionId, sId, sName, devInfo, primaryDeviceId).run();
 
       const istFormattedTime = formatIST(new Date());
 
