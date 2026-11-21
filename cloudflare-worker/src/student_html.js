@@ -1,5 +1,5 @@
 /**
- * Student Check-in & Camera Scanner PWA Page.
+ * Student Check-in & Full-Screen Camera Scanner PWA Page.
  */
 
 export function getStudentHtml() {
@@ -7,7 +7,7 @@ export function getStudentHtml() {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Student Attendance Check-in - Live Verification</title>
 
   <link rel="manifest" href="/manifest.json">
@@ -48,7 +48,6 @@ export function getStudentHtml() {
       --error-bg: #fef2f2;
       --error-border: #fecaca;
       --warning-amber: #d97706;
-      --warning-bg: #fffbeb;
       --font-heading: 'Plus Jakarta Sans', -apple-system, sans-serif;
       --font-body: 'Inter', -apple-system, sans-serif;
     }
@@ -60,6 +59,7 @@ export function getStudentHtml() {
       background-color: var(--bg-page);
       color: var(--text-main);
       min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -70,13 +70,13 @@ export function getStudentHtml() {
 
     .container {
       width: 100%;
-      max-width: 460px;
+      max-width: 440px;
       margin: 0 auto;
     }
 
     .header-bar {
       text-align: center;
-      margin: 10px 0 18px 0;
+      margin: 12px 0 20px 0;
     }
 
     .header-badge {
@@ -129,7 +129,7 @@ export function getStudentHtml() {
       font-family: var(--font-heading);
       font-size: 15px;
       font-weight: 700;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -149,12 +149,12 @@ export function getStudentHtml() {
 
     .form-input {
       width: 100%;
-      height: 44px;
+      height: 46px;
       padding: 0 14px;
       border-radius: 10px;
       border: 1px solid var(--border-subtle);
       background: #f8fafc;
-      font-size: 14.5px;
+      font-size: 15px;
       color: var(--text-main);
       outline: none;
       transition: all 0.2s ease;
@@ -172,36 +172,34 @@ export function getStudentHtml() {
       margin-top: 4px;
     }
 
-    .form-checkbox-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 14px;
-      font-size: 13px;
-      color: #475569;
-      cursor: pointer;
-    }
-
     .btn-primary {
       width: 100%;
-      height: 46px;
+      height: 48px;
       background: var(--brand-blue);
       color: #ffffff;
       border: none;
-      border-radius: 10px;
+      border-radius: 12px;
       font-family: var(--font-heading);
-      font-size: 14.5px;
+      font-size: 15px;
       font-weight: 700;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      transition: background 0.15s ease;
+      gap: 10px;
+      transition: all 0.15s ease;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
     }
 
-    .btn-primary:hover {
+    .btn-primary:active {
+      transform: scale(0.98);
       background: var(--brand-hover);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+      transform: none;
     }
 
     .btn-secondary {
@@ -215,107 +213,33 @@ export function getStudentHtml() {
 
     .saved-profile-box {
       background: #f1f5f9;
-      border-radius: 12px;
-      padding: 12px 14px;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 14px;
+      margin-bottom: 16px;
     }
 
     .profile-info-main {
       font-weight: 700;
-      font-size: 14px;
+      font-size: 15px;
       color: #0f172a;
     }
 
     .profile-info-sub {
-      font-size: 12px;
-      color: #64748b;
+      font-size: 12.5px;
+      color: #475569;
       font-family: monospace;
       letter-spacing: 0.5px;
-    }
-
-    /* Scanner Viewfinder */
-    .scanner-wrap {
-      position: relative;
-      width: 100%;
-      height: 290px;
-      background: #000000;
-      border-radius: 14px;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 14px;
-    }
-
-    #scanner-video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-
-    .viewfinder-overlay {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      pointer-events: none;
-    }
-
-    .scan-target-box {
-      width: 200px;
-      height: 200px;
-      border: 2px dashed rgba(255, 255, 255, 0.7);
-      border-radius: 16px;
-      position: relative;
-      box-shadow: 0 0 0 4000px rgba(0, 0, 0, 0.45);
-    }
-
-    .scan-target-box::after {
-      content: "";
-      position: absolute;
-      left: 0;
-      right: 0;
-      height: 2px;
-      background: #3b82f6;
-      box-shadow: 0 0 10px #3b82f6, 0 0 20px #60a5fa;
-      animation: scanLaser 2s infinite ease-in-out;
-    }
-
-    @keyframes scanLaser {
-      0% { top: 5%; opacity: 0.4; }
-      50% { top: 92%; opacity: 1; }
-      100% { top: 5%; opacity: 0.4; }
-    }
-
-    .scanner-controls {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      display: flex;
-      gap: 8px;
-      z-index: 10;
-    }
-
-    .scanner-btn-pill {
-      background: rgba(15, 23, 42, 0.75);
-      color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      border-radius: 9999px;
-      padding: 6px 12px;
-      font-size: 11.5px;
       font-weight: 600;
-      cursor: pointer;
-      backdrop-filter: blur(4px);
+      margin-top: 2px;
     }
 
     .file-input-btn-wrap {
       text-align: center;
-      margin-top: 10px;
+      margin-top: 14px;
     }
 
     .file-upload-label {
@@ -326,7 +250,7 @@ export function getStudentHtml() {
       font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
-      padding: 6px 12px;
+      padding: 8px 14px;
       border-radius: 8px;
       border: 1px dashed #cbd5e1;
       background: #f8fafc;
@@ -334,45 +258,255 @@ export function getStudentHtml() {
       justify-content: center;
     }
 
-    /* Result Feedback Card */
-    .result-box {
-      border-radius: 12px;
-      padding: 16px;
-      margin-top: 14px;
+    /* ----------------------------------------------------------------------- */
+    /* Full-Screen Camera Scanner Overlay                                      */
+    /* ----------------------------------------------------------------------- */
+    #fullscreen-scanner-overlay {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      background: #000000;
+      z-index: 99999;
       display: none;
-      animation: fadeIn 0.3s ease;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      overflow: hidden;
+      touch-action: none;
     }
 
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(6px); }
-      to { opacity: 1; transform: translateY(0); }
+    #fullscreen-scanner-video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
     }
 
-    .result-box.success {
-      background: var(--success-bg);
-      border: 1px solid var(--success-border);
-      color: #065f46;
+    .scanner-viewport {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
     }
 
-    .result-box.error {
-      background: var(--error-bg);
-      border: 1px solid var(--error-border);
-      color: #991b1b;
+    .scanner-reticle {
+      position: relative;
+      width: 250px;
+      height: 250px;
+      max-width: 72vw;
+      max-height: 72vw;
+      border-radius: 20px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.6);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      transition: all 0.25s ease;
     }
 
-    .result-title {
-      font-family: var(--font-heading);
-      font-size: 15px;
-      font-weight: 800;
-      margin-bottom: 6px;
+    .scanner-reticle.detected {
+      border-color: #10b981;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5), 0 0 35px #10b981;
+    }
+
+    .reticle-corner {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-color: #3b82f6;
+      border-style: solid;
+      border-width: 0;
+    }
+    .reticle-corner.tl { top: -2px; left: -2px; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 18px; }
+    .reticle-corner.tr { top: -2px; right: -2px; border-top-width: 4px; border-right-width: 4px; border-top-right-radius: 18px; }
+    .reticle-corner.bl { bottom: -2px; left: -2px; border-bottom-width: 4px; border-left-width: 4px; border-bottom-left-radius: 18px; }
+    .reticle-corner.br { bottom: -2px; right: -2px; border-bottom-width: 4px; border-right-width: 4px; border-bottom-right-radius: 18px; }
+
+    .reticle-laser {
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      height: 2.5px;
+      background: linear-gradient(90deg, rgba(59,130,246,0) 0%, #3b82f6 50%, rgba(59,130,246,0) 100%);
+      box-shadow: 0 0 12px #3b82f6;
+      animation: laserScan 2s infinite ease-in-out;
+    }
+    @keyframes laserScan {
+      0% { top: 6%; opacity: 0.3; }
+      50% { top: 92%; opacity: 1; }
+      100% { top: 6%; opacity: 0.3; }
+    }
+
+    .scanner-top-bar {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      padding: 16px 18px;
+      padding-top: calc(16px + env(safe-area-inset-top, 0px));
       display: flex;
       align-items: center;
-      gap: 6px;
+      justify-content: space-between;
+      background: linear-gradient(180deg, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0) 100%);
+      pointer-events: auto;
     }
 
-    .result-desc {
+    .scanner-student-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 6px 14px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #ffffff;
       font-size: 13px;
-      line-height: 1.45;
+      font-weight: 700;
+      font-family: monospace;
+    }
+
+    .scanner-btn-circle {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .scanner-btn-circle:active {
+      transform: scale(0.92);
+    }
+
+    .scanner-bottom-bar {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      padding: 14px 18px 24px;
+      padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      background: linear-gradient(0deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0) 100%);
+      pointer-events: auto;
+    }
+
+    .zoom-controls-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 4px 6px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    .zoom-pill {
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .zoom-pill.active {
+      background: #2563eb;
+      color: #ffffff;
+    }
+
+    .scanner-status-hint {
+      color: rgba(255, 255, 255, 0.9);
+      font-size: 13px;
+      font-weight: 500;
+      text-align: center;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+    }
+
+    /* Modal Feedback */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      z-index: 100000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      animation: fadeIn 0.2s ease;
+    }
+
+    .modal-card {
+      background: #ffffff;
+      border-radius: 20px;
+      width: 100%;
+      max-width: 400px;
+      padding: 26px 20px;
+      text-align: center;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    }
+
+    .modal-icon-circle {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      margin: 0 auto 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-icon-circle.success {
+      background: #ecfdf5;
+      color: #059669;
+      border: 2px solid #a7f3d0;
+    }
+
+    .modal-icon-circle.error {
+      background: #fef2f2;
+      color: #dc2626;
+      border: 2px solid #fecaca;
+    }
+
+    .modal-icon-circle.info {
+      background: #eff6ff;
+      color: #2563eb;
+      border: 2px solid #bfdbfe;
+    }
+
+    .modal-title {
+      font-family: var(--font-heading);
+      font-size: 20px;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 8px;
+    }
+
+    .modal-desc {
+      font-size: 13.5px;
+      color: #475569;
+      line-height: 1.5;
+      margin-bottom: 20px;
     }
 
     .footer-note {
@@ -381,6 +515,11 @@ export function getStudentHtml() {
       color: #94a3b8;
       margin-top: 18px;
     }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
   </style>
 </head>
 <body>
@@ -388,10 +527,10 @@ export function getStudentHtml() {
     <header class="header-bar">
       <div class="header-badge">
         <span class="live-dot"></span>
-        <span>Secure Classroom Attendance</span>
+        <span>Secure Live Attendance</span>
       </div>
-      <h1 class="page-title">Student Live Check-in</h1>
-      <p class="page-subtitle">Scan the dynamic rotating QR code projected on the screen</p>
+      <h1 class="page-title">Student Check-in</h1>
+      <p class="page-subtitle">Hardware screen lock verification &bull; In-person live scan</p>
     </header>
 
     <!-- App Installation Required Gate (Shown when visiting from normal web browser) -->
@@ -409,7 +548,6 @@ export function getStudentHtml() {
         To prevent proxy attendance, check-in cannot be completed from a web browser tab. Please install and open the official Attendance App.
       </p>
 
-      <!-- 1-Tap Install Button (Chromium / Android) -->
       <button class="btn-primary" id="btn-pwa-install" style="display: none; margin-bottom: 16px;">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -419,10 +557,9 @@ export function getStudentHtml() {
         <span>Install App to Home Screen</span>
       </button>
 
-      <!-- Step-by-Step Instructions -->
       <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; text-align: left; font-size: 12.5px; color: #334155; line-height: 1.6;">
-        <div style="font-weight: 700; margin-bottom: 8px; color: #0f172a; display: flex; align-items: center; gap: 6px;">
-          <span>How to install on your mobile device:</span>
+        <div style="font-weight: 700; margin-bottom: 8px; color: #0f172a;">
+          How to install on your mobile device:
         </div>
         <div style="margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px dashed #e2e8f0;">
           <strong>Android (Chrome):</strong> Tap the <strong>⋮</strong> menu in the top-right &rarr; Tap <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.
@@ -433,105 +570,55 @@ export function getStudentHtml() {
       </div>
     </div>
 
-    <!-- Student Profile Form Card -->
+    <!-- Student Profile & Action Card -->
     <div class="card" id="profile-card">
       <div class="section-title">
         <span>Student Identity</span>
-        <button class="btn-secondary" id="btn-edit-profile" style="display: none;">Edit Details</button>
+        <button type="button" class="btn-secondary" id="btn-edit-profile" style="display: none;">Change USN / Name</button>
       </div>
 
+      <!-- Saved Profile Badge View (Active once entered) -->
       <div class="saved-profile-box" id="saved-profile-view" style="display: none;">
-        <div>
-          <div class="profile-info-main" id="display-profile-name">Student Name</div>
-          <div class="profile-info-sub" id="display-profile-id">1MS21CS000</div>
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <div style="width: 44px; height: 44px; border-radius: 12px; background: #eff6ff; display: flex; align-items: center; justify-content: center; color: #2563eb; font-weight: 800; font-size: 18px;" id="avatar-initials">
+            S
+          </div>
+          <div>
+            <div class="profile-info-main" id="display-profile-name">Student Name</div>
+            <div class="profile-info-sub" id="display-profile-id">1MS21CS000</div>
+          </div>
         </div>
-        <span style="font-size: 11.5px; color: #059669; font-weight: 700; background: #ecfdf5; padding: 3px 8px; border-radius: 6px;">Saved Profile</span>
+        <span style="font-size: 11px; color: #059669; font-weight: 700; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 3px 8px; border-radius: 9999px; display: inline-flex; align-items: center; gap: 4px;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          Device Bound
+        </span>
       </div>
 
-      <form id="profile-form">
+      <!-- Input Form (Shown for first-time or editing) -->
+      <form id="profile-form" onsubmit="return false;">
         <div class="form-group">
           <label class="form-label" for="input-student-id">Student ID / USN</label>
           <input type="text" class="form-input" id="input-student-id" placeholder="e.g. 1MS21CS042" required autocomplete="off" autocapitalize="characters" style="text-transform: uppercase;">
-          <div class="form-hint">Stored in uppercase. Used as primary key for your course attendance.</div>
+          <div class="form-hint">Stored securely on your phone. Bound to your screen lock.</div>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="input-student-name">Full Student Name</label>
           <input type="text" class="form-input" id="input-student-name" placeholder="e.g. Alex Rivera" required autocomplete="name">
-          <div class="form-hint">First-time entry registers your canonical name in the roster.</div>
+          <div class="form-hint">Your official name as listed in the course roster.</div>
         </div>
-
-        <label class="form-checkbox-row">
-          <input type="checkbox" id="check-remember-me" checked>
-          <span>Remember my profile on this device</span>
-        </label>
-
-        <button type="submit" class="btn-primary" id="btn-save-profile">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
-            <polyline points="17 21 17 13 7 13 7 21"></polyline>
-            <polyline points="7 3 7 8 15 8"></polyline>
-          </svg>
-          <span>Save & Proceed to Scan</span>
-        </button>
       </form>
-    </div>
 
-    <!-- Biometric / Screen Lock Security Card -->
-    <div class="card" id="security-lock-card" style="display: none;">
-      <div class="section-title">
-        <span>Hardware Screen Lock</span>
-        <span id="lock-status-badge" style="font-size: 11px; padding: 2.5px 8px; border-radius: 9999px; background: #fef3c7; color: #92400e; font-weight: 700;">Locked</span>
-      </div>
-
-      <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 14px;">
-        <div style="width: 44px; height: 44px; border-radius: 12px; background: #eff6ff; display: flex; align-items: center; justify-content: center; color: #2563eb; flex-shrink: 0;" id="lock-icon-box">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-          </svg>
-        </div>
-        <div>
-          <div style="font-weight: 700; font-size: 14px; color: #0f172a;" id="security-title">Screen Lock Verification</div>
-          <div style="font-size: 12px; color: #64748b;" id="security-desc">Touch fingerprint or enter PIN/Face ID to unlock scanner.</div>
-        </div>
-      </div>
-
-      <button type="button" class="btn-primary" id="btn-verify-lock" style="margin-bottom: 0;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-        </svg>
-        <span id="btn-verify-lock-text">Verify Screen Lock &amp; Open Scanner</span>
-      </button>
-    </div>
-
-    <!-- Scanner & Verification Card -->
-    <div class="card" id="scanner-card">
-      <div class="section-title">
-        <span>Live Camera Scanner</span>
-        <span style="font-size: 11.5px; color: #2563eb; font-weight: 600;">Point at screen</span>
-      </div>
-
-      <div class="scanner-wrap">
-        <video id="scanner-video" playsinline muted></video>
-        <canvas id="scanner-canvas" style="display: none;"></canvas>
-        <div class="viewfinder-overlay">
-          <div class="scan-target-box"></div>
-        </div>
-        <div class="scanner-controls">
-          <button class="scanner-btn-pill" id="btn-flip-camera" title="Switch Camera">Switch Cam</button>
-          <button class="scanner-btn-pill" id="btn-toggle-scanner" title="Pause Scanner">Pause</button>
-        </div>
-      </div>
-
-      <button class="btn-primary" id="btn-start-camera" style="margin-bottom: 10px;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <!-- Primary Action: Proceed to Scan -->
+      <button type="button" class="btn-primary" id="btn-proceed-scan">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
           <circle cx="12" cy="13" r="4"></circle>
         </svg>
-        <span>Open Camera Scanner</span>
+        <span id="btn-proceed-scan-text">Proceed to Scan</span>
       </button>
 
+      <!-- Fallback photo upload button -->
       <div class="file-input-btn-wrap">
         <label class="file-upload-label" for="file-camera-input">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -543,17 +630,86 @@ export function getStudentHtml() {
         </label>
         <input type="file" id="file-camera-input" accept="image/*" capture="environment" style="display: none;">
       </div>
-
-      <!-- Result Card -->
-      <div class="result-box" id="result-box">
-        <div class="result-title" id="result-title"></div>
-        <div class="result-desc" id="result-desc"></div>
-      </div>
     </div>
 
     <footer class="footer-note">
       Anti-Proxy Security &bull; Requires In-Person Classroom Presence
     </footer>
+  </div>
+
+  <!-- --------------------------------------------------------------------- -->
+  <!-- Full-Screen Camera Scanner Overlay                                    -->
+  <!-- --------------------------------------------------------------------- -->
+  <div id="fullscreen-scanner-overlay">
+    <video id="fullscreen-scanner-video" playsinline muted autoplay></video>
+    <canvas id="scanner-canvas" style="display: none;"></canvas>
+
+    <!-- Scanner Top Bar -->
+    <div class="scanner-top-bar">
+      <div class="scanner-student-badge">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        <span id="scanner-badge-usn">USN</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <button type="button" class="scanner-btn-circle" id="btn-toggle-torch" title="Flashlight" style="display: none;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+        </button>
+        <button type="button" class="scanner-btn-circle" id="btn-flip-camera" title="Switch Camera">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 10c0-4.418-3.582-8-8-8s-8 3.582-8 8c0 1.5.4 2.9 1.1 4.1L3 16l3.5-1c1.3 1.2 3.1 2 5.5 2 4.418 0 8-3.582 8-8z"></path>
+            <polyline points="23 4 23 10 17 10"></polyline>
+          </svg>
+        </button>
+        <button type="button" class="scanner-btn-circle" id="btn-close-scanner" title="Close Scanner">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Center Viewfinder Target Reticle -->
+    <div class="scanner-viewport" id="scanner-viewport">
+      <div class="scanner-reticle" id="scanner-reticle">
+        <div class="reticle-corner tl"></div>
+        <div class="reticle-corner tr"></div>
+        <div class="reticle-corner bl"></div>
+        <div class="reticle-corner br"></div>
+        <div class="reticle-laser" id="scanner-laser"></div>
+      </div>
+    </div>
+
+    <!-- Scanner Bottom Bar -->
+    <div class="scanner-bottom-bar">
+      <!-- Zoom Bar: 1x, 2x, 3x -->
+      <div class="zoom-controls-row" id="zoom-controls-container">
+        <span style="font-size: 11px; color: #94a3b8; font-weight: 700; margin-left: 6px; margin-right: 2px;">ZOOM</span>
+        <button type="button" class="zoom-pill active" data-zoom="1.0">1x</button>
+        <button type="button" class="zoom-pill" data-zoom="2.0">2x</button>
+        <button type="button" class="zoom-pill" data-zoom="3.0">3x</button>
+      </div>
+
+      <div class="scanner-status-hint" id="scanner-status-hint">
+        Point camera at live QR code &bull; Auto-detects instantly
+      </div>
+    </div>
+  </div>
+
+  <!-- --------------------------------------------------------------------- -->
+  <!-- Result Feedback Modal Dialog                                          -->
+  <!-- --------------------------------------------------------------------- -->
+  <div class="modal-backdrop" id="result-modal">
+    <div class="modal-card">
+      <div class="modal-icon-circle success" id="result-modal-icon">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+      </div>
+      <h2 class="modal-title" id="result-modal-title">Attendance Recorded</h2>
+      <div class="modal-desc" id="result-modal-desc">You are verified present.</div>
+      <button type="button" class="btn-primary" id="btn-result-close">Done</button>
+    </div>
   </div>
 
   <!-- QR Decoder Library -->
@@ -566,40 +722,80 @@ export function getStudentHtml() {
     let currentFacingMode = 'environment';
     let isScanning = false;
     let lastScanTime = 0;
+    let barcodeDetector = null;
 
-    // Elements
+    // Zoom & Torch State
+    let currentZoom = 1.0;
+    let minZoom = 1.0;
+    let maxZoom = 3.0;
+    let hasHardwareZoom = false;
+    let hasTorch = false;
+    let torchActive = false;
+
+    // WebAuthn state
+    let currentAssertion = null;
+
+    // DOM Elements
     const profileForm = document.getElementById('profile-form');
     const savedProfileView = document.getElementById('saved-profile-view');
     const displayProfileName = document.getElementById('display-profile-name');
     const displayProfileId = document.getElementById('display-profile-id');
+    const avatarInitials = document.getElementById('avatar-initials');
     const inputName = document.getElementById('input-student-name');
     const inputId = document.getElementById('input-student-id');
-    const checkRemember = document.getElementById('check-remember-me');
     const btnEditProfile = document.getElementById('btn-edit-profile');
-    const scannerVideo = document.getElementById('scanner-video');
-    const scannerCanvas = document.getElementById('scanner-canvas');
-    const btnStartCamera = document.getElementById('btn-start-camera');
-    const btnToggleScanner = document.getElementById('btn-toggle-scanner');
-    const btnFlipCamera = document.getElementById('btn-flip-camera');
+    const btnProceedScan = document.getElementById('btn-proceed-scan');
+    const btnProceedScanText = document.getElementById('btn-proceed-scan-text');
     const fileCameraInput = document.getElementById('file-camera-input');
-    const resultBox = document.getElementById('result-box');
-    const resultTitle = document.getElementById('result-title');
-    const resultDesc = document.getElementById('result-desc');
 
-    const securityLockCard = document.getElementById('security-lock-card');
-    const lockStatusBadge = document.getElementById('lock-status-badge');
-    const lockIconBox = document.getElementById('lock-icon-box');
-    const securityTitle = document.getElementById('security-title');
-    const securityDesc = document.getElementById('security-desc');
-    const btnVerifyLock = document.getElementById('btn-verify-lock');
+    const fullscreenScanner = document.getElementById('fullscreen-scanner-overlay');
+    const scannerVideo = document.getElementById('fullscreen-scanner-video');
+    const scannerCanvas = document.getElementById('scanner-canvas');
+    const scannerReticle = document.getElementById('scanner-reticle');
+    const scannerBadgeUsn = document.getElementById('scanner-badge-usn');
+    const btnCloseScanner = document.getElementById('btn-close-scanner');
+    const btnFlipCamera = document.getElementById('btn-flip-camera');
+    const btnToggleTorch = document.getElementById('btn-toggle-torch');
+    const zoomPills = document.querySelectorAll('.zoom-pill');
+    const scannerViewport = document.getElementById('scanner-viewport');
 
-    let currentAssertion = null;
-    let isScreenLockVerified = false;
+    const resultModal = document.getElementById('result-modal');
+    const resultModalIcon = document.getElementById('result-modal-icon');
+    const resultModalTitle = document.getElementById('result-modal-title');
+    const resultModalDesc = document.getElementById('result-modal-desc');
+    const btnResultClose = document.getElementById('btn-result-close');
 
-    // Force uppercase input
+    const installGateCard = document.getElementById('install-gate-card');
+    const profileCard = document.getElementById('profile-card');
+    const btnPwaInstall = document.getElementById('btn-pwa-install');
+
+    // Initialize BarcodeDetector if available
+    if ('BarcodeDetector' in window) {
+      try {
+        barcodeDetector = new BarcodeDetector({ formats: ['qr_code'] });
+      } catch (e) {
+        barcodeDetector = null;
+      }
+    }
+
+    // Force uppercase input & live auto-save
     inputId.addEventListener('input', () => {
       inputId.value = inputId.value.toUpperCase();
+      persistDraft();
     });
+    inputName.addEventListener('input', () => {
+      persistDraft();
+    });
+
+    function persistDraft() {
+      const id = inputId.value.trim().toUpperCase();
+      const name = inputName.value.trim();
+      if (id || name) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ id, name }));
+        } catch (e) {}
+      }
+    }
 
     // Profile Management
     function loadSavedProfile() {
@@ -610,6 +806,7 @@ export function getStudentHtml() {
           if (profile && profile.id && profile.name) {
             displayProfileName.textContent = profile.name;
             displayProfileId.textContent = profile.id.toUpperCase();
+            avatarInitials.textContent = profile.name.charAt(0).toUpperCase() || 'S';
             inputId.value = profile.id.toUpperCase();
             inputName.value = profile.name;
             savedProfileView.style.display = 'flex';
@@ -622,15 +819,14 @@ export function getStudentHtml() {
       return null;
     }
 
-    function saveProfile(id, name) {
+    function saveAndDisplayProfile(id, name) {
       const profile = { id: id.trim().toUpperCase(), name: name.trim() };
-      if (checkRemember.checked) {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
-        } catch (e) {}
-      }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+      } catch (e) {}
       displayProfileName.textContent = profile.name;
       displayProfileId.textContent = profile.id;
+      avatarInitials.textContent = profile.name.charAt(0).toUpperCase() || 'S';
       savedProfileView.style.display = 'flex';
       profileForm.style.display = 'none';
       btnEditProfile.style.display = 'inline-block';
@@ -638,46 +834,32 @@ export function getStudentHtml() {
     }
 
     function getActiveProfile() {
-      const saved = loadSavedProfile();
-      if (saved) return saved;
       const id = inputId.value.trim().toUpperCase();
       const name = inputName.value.trim();
-      if (id && name) return { id, name };
+      if (id && name) {
+        return saveAndDisplayProfile(id, name);
+      }
+      const saved = loadSavedProfile();
+      if (saved) return saved;
       return null;
     }
-
-    profileForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const id = inputId.value.trim();
-      const name = inputName.value.trim();
-      if (!id || !name) {
-        showError('Missing Information', 'Please provide both Student ID (USN) and Full Name.');
-        return;
-      }
-      const profile = saveProfile(id, name);
-      if (securityLockCard) securityLockCard.style.display = 'block';
-      const assertion = await verifyDeviceLock(profile);
-      if (assertion) {
-        startCamera();
-        document.getElementById('scanner-card').scrollIntoView({ behavior: 'smooth' });
-      }
-    });
 
     btnEditProfile.addEventListener('click', () => {
       savedProfileView.style.display = 'none';
       profileForm.style.display = 'block';
       btnEditProfile.style.display = 'none';
+      inputId.focus();
     });
 
     // -------------------------------------------------------------------------
-    // WebAuthn Cryptographic Hardware Verification (Anti-Proxy & Zero Collision)
+    // WebAuthn Cryptographic Hardware Verification (Screen Lock / Biometrics)
     // -------------------------------------------------------------------------
 
     function bufferToBase64(buffer) {
       const bytes = new Uint8Array(buffer);
       let binary = '';
       for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
-      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
     }
 
     function base64ToBuffer(b64url) {
@@ -711,53 +893,28 @@ export function getStudentHtml() {
       return spki.buffer;
     }
 
-    function setLockUiVerified(profile) {
-      if (lockStatusBadge) {
-        lockStatusBadge.style.background = '#ecfdf5';
-        lockStatusBadge.style.color = '#059669';
-        lockStatusBadge.textContent = 'Verified';
-      }
-      if (securityTitle) {
-        securityTitle.textContent = 'Screen Lock Verified: ' + profile.name;
-      }
-      if (securityDesc) {
-        securityDesc.textContent = 'Hardware biometric key confirmed. Point camera at live QR code.';
-      }
-      if (btnVerifyLock) {
-        btnVerifyLock.style.display = 'none';
-      }
-      if (lockIconBox) {
-        lockIconBox.style.background = '#ecfdf5';
-        lockIconBox.style.color = '#059669';
-        lockIconBox.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-      }
-      if (resultBox && resultBox.className.includes('error')) {
-        resultBox.style.display = 'none';
-      }
-    }
-
     async function verifyDeviceLock(profile) {
       if (!window.PublicKeyCredential || !navigator.credentials) {
-        showError('Device Security Required', 'WebAuthn hardware screen lock is not supported on this browser. Please open the official Attendance App on a smartphone with screen lock configured.');
+        showModal('info', 'Hardware Screen Lock', 'WebAuthn is not supported in this browser. Please open the official Attendance App on a smartphone with screen lock enabled.');
         return null;
       }
 
-      showInfo('Hardware Lock', 'Please touch your fingerprint sensor or enter your screen lock PIN...');
+      btnProceedScan.disabled = true;
+      btnProceedScanText.textContent = 'Verifying Screen Lock...';
 
       try {
         const challengeRes = await fetch('/api/attendance/student/webauthn-challenge?student_id=' + encodeURIComponent(profile.id));
         const challengeData = await challengeRes.json();
         if (!challengeData.success) {
-          showError('Security Challenge Error', challengeData.error || 'Failed to initialize security challenge.');
+          showModal('error', 'Security Error', challengeData.error || 'Failed to initialize security challenge.');
+          resetProceedButton();
           return null;
         }
 
         const challengeBuf = base64ToBuffer(challengeData.challenge);
 
         if (!challengeData.registered) {
-          // First-time setup on this phone: register hardware key
-          showInfo('Registering Device Lock', 'Touch your fingerprint sensor or enter PIN to bind this device to your USN.');
-
+          // First-time registration on phone
           const cred = await navigator.credentials.create({
             publicKey: {
               challenge: challengeBuf,
@@ -790,9 +947,7 @@ export function getStudentHtml() {
             if (extracted) spkiB64 = bufferToBase64(extracted);
           }
 
-          if (!spkiB64) {
-            throw new Error('Unable to export hardware public key.');
-          }
+          if (!spkiB64) throw new Error('Unable to export device public key.');
 
           currentAssertion = {
             action: 'register',
@@ -801,7 +956,7 @@ export function getStudentHtml() {
             timestamp: Date.now()
           };
         } else {
-          // Returning student: verify assertion with existing registered key
+          // Returning student
           const credIdBuf = base64ToBuffer(challengeData.credential_id);
 
           const assertion = await navigator.credentials.get({
@@ -828,59 +983,96 @@ export function getStudentHtml() {
           };
         }
 
-        isScreenLockVerified = true;
-        setLockUiVerified(profile);
+        resetProceedButton();
         return currentAssertion;
       } catch (err) {
-        if (err.name === 'NotAllowedError') {
-          showError('Screen Lock Cancelled', 'Biometric / Screen Lock was cancelled or timed out. Tap "Verify Screen Lock" when you are ready to scan.');
-        } else {
-          showError('Device Verification Failed', err.message || 'Unable to verify screen lock.');
+        resetProceedButton();
+        if (err.name !== 'NotAllowedError') {
+          showModal('error', 'Device Verification Failed', err.message || 'Screen lock verification failed.');
         }
         return null;
       }
     }
 
-    if (btnVerifyLock) {
-      btnVerifyLock.addEventListener('click', async () => {
-        const profile = getActiveProfile();
-        if (!profile) {
-          showError('Profile Required', 'Please enter and save your Student ID and Name first.');
-          return;
-        }
-        const assertion = await verifyDeviceLock(profile);
-        if (assertion) {
-          startCamera();
-          document.getElementById('scanner-card').scrollIntoView({ behavior: 'smooth' });
-        }
-      });
+    function resetProceedButton() {
+      btnProceedScan.disabled = false;
+      btnProceedScanText.textContent = 'Proceed to Scan';
     }
 
-    // Camera Management
+    // -------------------------------------------------------------------------
+    // Primary Action: Tap Proceed to Scan -> Verify Lock -> Open Full Screen
+    // -------------------------------------------------------------------------
+
+    btnProceedScan.addEventListener('click', async () => {
+      const id = inputId.value.trim().toUpperCase();
+      const name = inputName.value.trim();
+
+      if (!id || !name) {
+        showModal('error', 'Missing Information', 'Please provide both your Student ID (USN) and Full Name.');
+        if (!id) inputId.focus();
+        else inputName.focus();
+        return;
+      }
+
+      const profile = saveAndDisplayProfile(id, name);
+
+      // Verify Screen Lock / Fingerprint
+      if (!currentAssertion || (Date.now() - currentAssertion.timestamp > 300000)) {
+        const assertion = await verifyDeviceLock(profile);
+        if (!assertion) return;
+      }
+
+      // Open Full Screen Scanner
+      openFullScreenScanner(profile);
+    });
+
+    // -------------------------------------------------------------------------
+    // Full-Screen Camera Scanner & Zoom Management
+    // -------------------------------------------------------------------------
+
+    async function openFullScreenScanner(profile) {
+      scannerBadgeUsn.textContent = profile.id;
+      scannerReticle.classList.remove('detected');
+      fullscreenScanner.style.display = 'flex';
+
+      await startCamera();
+    }
+
+    function closeFullScreenScanner() {
+      stopCamera();
+      fullscreenScanner.style.display = 'none';
+      resetProceedButton();
+    }
+
+    btnCloseScanner.addEventListener('click', () => {
+      closeFullScreenScanner();
+    });
+
     async function startCamera() {
       stopCamera();
       const constraints = {
         video: {
           facingMode: currentFacingMode,
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
         },
         audio: false
       };
 
       try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error('Camera not supported by browser. Try uploading a photo below.');
+          throw new Error('Camera not supported. You can upload a photo using the fallback option.');
         }
         activeStream = await navigator.mediaDevices.getUserMedia(constraints);
         scannerVideo.srcObject = activeStream;
         await scannerVideo.play();
         isScanning = true;
-        btnStartCamera.style.display = 'none';
-        btnToggleScanner.textContent = 'Pause';
+
+        setupCameraCapabilities(activeStream);
         scanAnimationId = requestAnimationFrame(scanTick);
       } catch (err) {
-        showError('Camera Access Error', err.message || 'Unable to access camera. Please allow camera permissions.');
+        closeFullScreenScanner();
+        showModal('error', 'Camera Access Error', err.message || 'Unable to access camera. Please allow camera permissions in your settings.');
       }
     }
 
@@ -894,63 +1086,212 @@ export function getStudentHtml() {
         activeStream.getTracks().forEach(t => t.stop());
         activeStream = null;
       }
-      btnStartCamera.style.display = 'flex';
-      btnToggleScanner.textContent = 'Resume';
+      torchActive = false;
+      btnToggleTorch.style.display = 'none';
     }
-
-    btnStartCamera.addEventListener('click', async () => {
-      const profile = getActiveProfile();
-      if (!profile) {
-        showError('Profile Required', 'Please enter and save your Student ID and Name first.');
-        return;
-      }
-      if (!isScreenLockVerified || !currentAssertion || (Date.now() - currentAssertion.timestamp > 300000)) {
-        const assertion = await verifyDeviceLock(profile);
-        if (assertion) {
-          startCamera();
-        }
-      } else {
-        startCamera();
-      }
-    });
-
-    btnToggleScanner.addEventListener('click', () => {
-      if (isScanning) {
-        stopCamera();
-      } else {
-        startCamera();
-      }
-    });
 
     btnFlipCamera.addEventListener('click', () => {
       currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
       startCamera();
     });
 
-    function scanTick() {
-      if (!isScanning) return;
-      if (scannerVideo.readyState === scannerVideo.HAVE_ENOUGH_DATA) {
-        const w = scannerVideo.videoWidth;
-        const h = scannerVideo.videoHeight;
-        scannerCanvas.width = w;
-        scannerCanvas.height = h;
-        const ctx = scannerCanvas.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(scannerVideo, 0, 0, w, h);
+    // Setup Zoom & Torch capabilities
+    function setupCameraCapabilities(stream) {
+      const track = stream.getVideoTracks()[0];
+      if (!track) return;
 
+      const capabilities = track.getCapabilities ? track.getCapabilities() : {};
+
+      // Hardware Zoom
+      if (capabilities.zoom) {
+        hasHardwareZoom = true;
+        minZoom = capabilities.zoom.min || 1.0;
+        maxZoom = capabilities.zoom.max || 5.0;
+        currentZoom = minZoom;
+      } else {
+        hasHardwareZoom = false;
+        minZoom = 1.0;
+        maxZoom = 4.0;
+        currentZoom = 1.0;
+      }
+
+      // Torch
+      if (capabilities.torch) {
+        hasTorch = true;
+        btnToggleTorch.style.display = 'flex';
+      } else {
+        hasTorch = false;
+        btnToggleTorch.style.display = 'none';
+      }
+
+      applyZoom(1.0);
+    }
+
+    async function applyZoom(targetZoom) {
+      currentZoom = Math.max(minZoom, Math.min(maxZoom, targetZoom));
+      const track = activeStream ? activeStream.getVideoTracks()[0] : null;
+
+      if (hasHardwareZoom && track) {
+        try {
+          await track.applyConstraints({ advanced: [{ zoom: currentZoom }] });
+        } catch (e) {
+          applySoftwareZoom(currentZoom);
+        }
+      } else {
+        applySoftwareZoom(currentZoom);
+      }
+
+      // Update active zoom button UI
+      zoomPills.forEach(pill => {
+        const val = parseFloat(pill.getAttribute('data-zoom'));
+        if (Math.abs(val - currentZoom) < 0.2) {
+          pill.classList.add('active');
+        } else {
+          pill.classList.remove('active');
+        }
+      });
+    }
+
+    function applySoftwareZoom(level) {
+      scannerVideo.style.transform = level > 1.0 ? 'scale(' + level + ')' : 'none';
+      scannerVideo.style.transformOrigin = 'center center';
+    }
+
+    // Zoom buttons click
+    zoomPills.forEach(pill => {
+      pill.addEventListener('click', () => {
+        const z = parseFloat(pill.getAttribute('data-zoom'));
+        applyZoom(z);
+      });
+    });
+
+    // Pinch-to-zoom touch support
+    let touchStartDist = 0;
+    let initialPinchZoom = 1.0;
+
+    scannerViewport.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        touchStartDist = Math.hypot(
+          e.touches[0].pageX - e.touches[1].pageX,
+          e.touches[0].pageY - e.touches[1].pageY
+        );
+        initialPinchZoom = currentZoom;
+      }
+    }, { passive: true });
+
+    scannerViewport.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && touchStartDist > 0) {
+        const dist = Math.hypot(
+          e.touches[0].pageX - e.touches[1].pageX,
+          e.touches[0].pageY - e.touches[1].pageY
+        );
+        const factor = dist / touchStartDist;
+        applyZoom(initialPinchZoom * factor);
+      }
+    }, { passive: true });
+
+    // Torch Toggle
+    btnToggleTorch.addEventListener('click', async () => {
+      const track = activeStream ? activeStream.getVideoTracks()[0] : null;
+      if (!track || !hasTorch) return;
+      torchActive = !torchActive;
+      try {
+        await track.applyConstraints({ advanced: [{ torch: torchActive }] });
+        btnToggleTorch.style.color = torchActive ? '#eab308' : '#ffffff';
+        btnToggleTorch.style.borderColor = torchActive ? '#eab308' : 'rgba(255,255,255,0.2)';
+      } catch (e) {}
+    });
+
+    // -------------------------------------------------------------------------
+    // Auto-Scan Execution Loop (GPU BarcodeDetector + jsQR Fallback)
+    // -------------------------------------------------------------------------
+
+    function playBeep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1760, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.12);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.12);
+      } catch (e) {}
+    }
+
+    async function scanTick() {
+      if (!isScanning) return;
+
+      if (scannerVideo.readyState === scannerVideo.HAVE_ENOUGH_DATA) {
         const now = Date.now();
-        if (now - lastScanTime > 250) { // Throttle decode to 4 FPS to preserve CPU/battery
+        if (now - lastScanTime > 150) { // Fast 6.6 FPS check
           lastScanTime = now;
-          const imgData = ctx.getImageData(0, 0, w, h);
-          if (typeof jsQR !== 'undefined') {
-            const code = jsQR(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
-            if (code && code.data) {
-              handleScannedUrl(code.data);
-              return;
+
+          // 1. Try Native GPU BarcodeDetector if available
+          if (barcodeDetector) {
+            try {
+              const barcodes = await barcodeDetector.detect(scannerVideo);
+              if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+                onQrDetected(barcodes[0].rawValue);
+                return;
+              }
+            } catch (e) {}
+          }
+
+          // 2. jsQR Engine Fallback
+          const w = scannerVideo.videoWidth;
+          const h = scannerVideo.videoHeight;
+          if (w && h) {
+            scannerCanvas.width = w;
+            scannerCanvas.height = h;
+            const ctx = scannerCanvas.getContext('2d', { willReadFrequently: true });
+
+            if (!hasHardwareZoom && currentZoom > 1.0) {
+              const cropW = w / currentZoom;
+              const cropH = h / currentZoom;
+              const startX = (w - cropW) / 2;
+              const startY = (h - cropH) / 2;
+              ctx.drawImage(scannerVideo, startX, startY, cropW, cropH, 0, 0, w, h);
+            } else {
+              ctx.drawImage(scannerVideo, 0, 0, w, h);
+            }
+
+            if (typeof jsQR !== 'undefined') {
+              const imgData = ctx.getImageData(0, 0, w, h);
+              const code = jsQR(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
+              if (code && code.data) {
+                onQrDetected(code.data);
+                return;
+              }
             }
           }
         }
       }
+
       scanAnimationId = requestAnimationFrame(scanTick);
+    }
+
+    function onQrDetected(scannedText) {
+      if (!isScanning) return;
+      isScanning = false;
+
+      // Haptic & Audio feedback
+      if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
+      playBeep();
+
+      // Visual scan confirmation
+      scannerReticle.classList.add('detected');
+
+      setTimeout(() => {
+        closeFullScreenScanner();
+        handleScannedPayload(scannedText);
+      }, 300);
     }
 
     // Photo file fallback
@@ -971,9 +1312,9 @@ export function getStudentHtml() {
           if (typeof jsQR !== 'undefined') {
             const code = jsQR(data.data, c.width, c.height);
             if (code && code.data) {
-              handleScannedUrl(code.data);
+              handleScannedPayload(code.data);
             } else {
-              showError('No QR Code Found', 'Could not detect a clear QR code in this photo. Please capture the screen closer.');
+              showModal('error', 'No QR Code Found', 'Could not detect a clear QR code in this photo. Please capture closer.');
             }
           }
         };
@@ -983,8 +1324,11 @@ export function getStudentHtml() {
       fileCameraInput.value = '';
     });
 
-    // Handle Scanned URL / Token
-    async function handleScannedUrl(scannedText) {
+    // -------------------------------------------------------------------------
+    // Submit Attendance to Backend
+    // -------------------------------------------------------------------------
+
+    async function handleScannedPayload(scannedText) {
       let token = '';
       let sessionId = '';
 
@@ -1001,35 +1345,32 @@ export function getStudentHtml() {
       }
 
       if (!token) {
-        showError('Invalid Code', 'The scanned QR code is missing a valid attendance token.');
+        showModal('error', 'Invalid Code', 'The scanned QR code is missing a valid attendance token.');
         return;
       }
 
       const profile = getActiveProfile();
       if (!profile) {
-        stopCamera();
-        document.getElementById('profile-card').scrollIntoView({ behavior: 'smooth' });
-        showError('Profile Required', 'Please enter and save your Student ID and Name before scanning.');
+        showModal('error', 'Profile Required', 'Please enter your Student ID and Name.');
         return;
       }
 
-      // Submit check-in
       submitAttendance(sessionId, token, profile);
     }
 
     async function submitAttendance(sessionId, token, profile) {
       if (!isPwaStandalone()) {
-        showError('App Installation Required', 'Attendance check-in is strictly protected. Please install and open the official Attendance App to submit attendance.');
+        showModal('info', 'App Installation Required', 'Attendance check-in must be submitted through the installed Attendance App to prevent proxying.');
         return;
       }
-      stopCamera();
 
-      if (!isScreenLockVerified || !currentAssertion || (Date.now() - currentAssertion.timestamp > 300000)) {
+      // Ensure valid assertion
+      if (!currentAssertion || (Date.now() - currentAssertion.timestamp > 300000)) {
         const assertion = await verifyDeviceLock(profile);
         if (!assertion) return;
       }
 
-      showInfo('Verifying Attendance...', 'Validating dynamic rotating token and hardware screen lock with server...');
+      showModal('info', 'Verifying Attendance...', 'Validating dynamic rotating token and hardware screen lock with server...');
 
       try {
         const res = await fetch('/api/attendance/checkin', {
@@ -1048,57 +1389,50 @@ export function getStudentHtml() {
 
         const data = await res.json();
         if (data.success) {
-          showSuccess(
-            'Verified Present',
-            'Attendance recorded for <strong>' + data.student_name + '</strong> (' + data.student_id + ') in <strong>' + data.course_name + '</strong> at ' + data.timestamp + '. You are marked present on the live roster.'
+          showModal(
+            'success',
+            'Verified Present!',
+            'Attendance recorded for <strong>' + data.student_name + '</strong> (' + data.student_id + ') in <strong>' + data.course_name + '</strong> at ' + data.timestamp + '.'
           );
         } else if (data.already_checked_in) {
-          showSuccess(
+          showModal(
+            'success',
             'Already Checked In',
             'You (' + profile.id + ') have already been verified for this attendance session.'
           );
         } else if (data.device_mismatch) {
-          showError('Device Mismatch', data.error);
-        } else if (data.device_already_used) {
-          showError('Proxy Blocked: Device Already Registered', data.error);
+          showModal('error', 'Device Mismatch', data.error);
         } else {
-          showError('Verification Failed', data.error || 'The QR code rotated before submission. Please scan the live screen again.');
+          showModal('error', 'Check-in Failed', data.error || 'The QR code rotated before submission. Please scan the live screen again.');
         }
       } catch (err) {
-        showError('Network Error', 'Could not reach attendance server. Please verify your connection.');
+        showModal('error', 'Network Error', 'Could not reach attendance server. Please check your internet connection.');
       }
     }
 
-    function showSuccess(title, desc) {
-      resultBox.className = 'result-box success';
-      resultTitle.innerHTML = \`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> \${title}\`;
-      resultDesc.innerHTML = desc;
-      resultBox.style.display = 'block';
+    // Modal Display Helper
+    function showModal(type, title, desc) {
+      resultModalIcon.className = 'modal-icon-circle ' + type;
+      if (type === 'success') {
+        resultModalIcon.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+      } else if (type === 'error') {
+        resultModalIcon.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>';
+      } else {
+        resultModalIcon.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>';
+      }
+      resultModalTitle.innerHTML = title;
+      resultModalDesc.innerHTML = desc;
+      resultModal.style.display = 'flex';
     }
 
-    function showError(title, desc) {
-      resultBox.className = 'result-box error';
-      resultTitle.innerHTML = \`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg> \${title}\`;
-      resultDesc.innerHTML = desc;
-      resultBox.style.display = 'block';
-    }
+    btnResultClose.addEventListener('click', () => {
+      resultModal.style.display = 'none';
+    });
 
-    function showInfo(title, desc) {
-      resultBox.className = 'result-box';
-      resultBox.style.background = '#eff6ff';
-      resultBox.style.border = '1px solid #bfdbfe';
-      resultBox.style.color = '#1e40af';
-      resultTitle.innerHTML = \`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg> \${title}\`;
-      resultDesc.innerHTML = desc;
-      resultBox.style.display = 'block';
-    }
-
-    // PWA Standalone Gate
+    // -------------------------------------------------------------------------
+    // PWA Standalone Detection & Installation Gate
+    // -------------------------------------------------------------------------
     let deferredPrompt = null;
-    const installGateCard = document.getElementById('install-gate-card');
-    const profileCard = document.getElementById('profile-card');
-    const scannerCard = document.getElementById('scanner-card');
-    const btnPwaInstall = document.getElementById('btn-pwa-install');
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -1129,12 +1463,8 @@ export function getStudentHtml() {
     function activateAppViews() {
       if (installGateCard) installGateCard.style.display = 'none';
       if (profileCard) profileCard.style.display = 'block';
-      if (scannerCard) scannerCard.style.display = 'block';
 
       const saved = loadSavedProfile();
-      if (saved && securityLockCard) {
-        securityLockCard.style.display = 'block';
-      }
 
       // Check if URL or pending storage has token
       const params = new URLSearchParams(window.location.search);
@@ -1159,7 +1489,8 @@ export function getStudentHtml() {
 
     // Initialize
     window.addEventListener('DOMContentLoaded', () => {
-      // Check if scanned from external camera while in web browser
+      loadSavedProfile();
+
       const params = new URLSearchParams(window.location.search);
       const token = params.get('token');
       const sess = params.get('session_id');
@@ -1172,7 +1503,6 @@ export function getStudentHtml() {
       if (!isPwaStandalone()) {
         if (installGateCard) installGateCard.style.display = 'block';
         if (profileCard) profileCard.style.display = 'none';
-        if (scannerCard) scannerCard.style.display = 'none';
       } else {
         activateAppViews();
       }
@@ -1181,4 +1511,3 @@ export function getStudentHtml() {
 </body>
 </html>`;
 }
-
