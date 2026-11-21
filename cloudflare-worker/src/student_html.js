@@ -248,6 +248,7 @@ export function getStudentHtml() {
       gap: 6px;
       color: var(--brand-blue);
       font-size: 12.5px;
+      font-family: inherit;
       font-weight: 600;
       cursor: pointer;
       padding: 8px 14px;
@@ -256,6 +257,7 @@ export function getStudentHtml() {
       background: #f8fafc;
       width: 100%;
       justify-content: center;
+      outline: none;
     }
 
     /* ----------------------------------------------------------------------- */
@@ -286,7 +288,9 @@ export function getStudentHtml() {
       height: 100%;
       object-fit: cover;
       z-index: 1;
-      transition: transform 0.05s ease-out;
+      transform-origin: center center;
+      will-change: transform;
+      pointer-events: none;
     }
 
     .scanner-top-bar {
@@ -428,21 +432,7 @@ export function getStudentHtml() {
       border-color: #10b981;
     }
 
-    /* Laser Line */
-    .reticle-laser {
-      position: absolute;
-      left: 6px;
-      right: 6px;
-      height: 2.5px;
-      background: linear-gradient(90deg, rgba(59,130,246,0) 0%, #3b82f6 50%, rgba(59,130,246,0) 100%);
-      box-shadow: 0 0 14px #3b82f6, 0 0 24px #60a5fa;
-      animation: laserScan 2s infinite ease-in-out;
-    }
-    @keyframes laserScan {
-      0% { top: 6%; opacity: 0.3; }
-      50% { top: 92%; opacity: 1; }
-      100% { top: 6%; opacity: 0.3; }
-    }
+
 
     /* Floating Zoom HUD */
     .zoom-hud {
@@ -716,16 +706,15 @@ export function getStudentHtml() {
         <span id="btn-proceed-scan-text">Proceed to Scan</span>
       </button>
 
-      <!-- Fallback photo upload button -->
+      <!-- Camera App fallback button -->
       <div class="file-input-btn-wrap">
-        <label class="file-upload-label" for="file-camera-input">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-            <circle cx="8.5" cy="8.5" r="1.5"></circle>
-            <polyline points="21 15 16 10 5 21"></polyline>
+        <button type="button" class="file-upload-label" id="btn-fallback-camera-app">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
           </svg>
-          <span>Upload QR Code Photo (Fallback)</span>
-        </label>
+          <span>Scan with Camera App</span>
+        </button>
         <input type="file" id="file-camera-input" accept="image/*" capture="environment" style="display: none;">
       </div>
     </div>
@@ -780,24 +769,22 @@ export function getStudentHtml() {
         <div class="reticle-corner tr"></div>
         <div class="reticle-corner bl"></div>
         <div class="reticle-corner br"></div>
-        <div class="reticle-laser" id="scanner-laser"></div>
       </div>
     </div>
 
     <!-- Scanner Bottom Bar (PhonePe / GPay styled) -->
     <div class="scanner-bottom-bar">
       <div class="bottom-action-buttons">
-        <!-- Upload QR Photo -->
-        <label class="bottom-action-item" for="file-camera-input" title="Upload QR Code Photo">
+        <!-- Open Native Camera App -->
+        <div class="bottom-action-item" id="btn-open-camera-app" title="Scan with Camera App">
           <div class="bottom-action-circle">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-              <circle cx="8.5" cy="8.5" r="1.5"></circle>
-              <polyline points="21 15 16 10 5 21"></polyline>
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
             </svg>
           </div>
-          <span class="bottom-action-label">Upload QR</span>
-        </label>
+          <span class="bottom-action-label">Camera App</span>
+        </div>
 
         <!-- Torch Toggle -->
         <div class="bottom-action-item" id="btn-toggle-torch" title="Flashlight">
@@ -893,6 +880,8 @@ export function getStudentHtml() {
     const btnProceedScan = document.getElementById('btn-proceed-scan');
     const btnProceedScanText = document.getElementById('btn-proceed-scan-text');
     const fileCameraInput = document.getElementById('file-camera-input');
+    const btnOpenCameraApp = document.getElementById('btn-open-camera-app');
+    const btnFallbackCameraApp = document.getElementById('btn-fallback-camera-app');
 
     const fullscreenScanner = document.getElementById('fullscreen-scanner-overlay');
     const scannerVideo = document.getElementById('fullscreen-scanner-video');
@@ -1390,16 +1379,9 @@ export function getStudentHtml() {
         } catch (e) {}
       }
 
-      // Hardware Zoom detection
-      if (capabilities.zoom) {
-        hasHardwareZoom = true;
-        minZoom = capabilities.zoom.min || 1.0;
-        maxZoom = capabilities.zoom.max || 5.0;
-      } else {
-        hasHardwareZoom = false;
-        minZoom = 1.0;
-        maxZoom = 4.0;
-      }
+      // Zoom configuration (Fluid 60fps GPU scaling)
+      minZoom = 1.0;
+      maxZoom = 4.5;
       currentZoom = 1.0;
 
       // Torch
@@ -1411,7 +1393,7 @@ export function getStudentHtml() {
         btnToggleTorch.style.display = 'none';
       }
 
-      applyZoom(1.0, true);
+      applyZoom(1.0);
     }
 
     let zoomHudTimer = null;
@@ -1425,42 +1407,12 @@ export function getStudentHtml() {
       }, 850);
     }
 
-    // Hardware zoom debouncer so 60fps pinch does not choke camera HAL
-    let hardwareZoomTimer = null;
-    function scheduleHardwareZoom(level) {
-      if (!hasHardwareZoom) return;
-      if (hardwareZoomTimer) clearTimeout(hardwareZoomTimer);
-      hardwareZoomTimer = setTimeout(async () => {
-        const track = activeStream ? activeStream.getVideoTracks()[0] : null;
-        if (track && hasHardwareZoom) {
-          try {
-            await track.applyConstraints({ advanced: [{ zoom: level }] });
-          } catch (e) {}
-        }
-      }, 120);
-    }
-
-    function applySoftwareZoom(level) {
-      if (scannerVideo) {
-        scannerVideo.style.transform = level > 1.001 ? 'scale(' + level + ')' : 'none';
-        scannerVideo.style.transformOrigin = 'center center';
-      }
-    }
-
-    // Smooth 60fps zoom: instant GPU scale during motion + debounced hardware HAL calls
-    async function applyZoom(targetZoom, immediateHardware = false) {
+    // Ultra-fluid 60fps GPU transform zoom: zero camera HAL stutter or stepped lag
+    function applyZoom(targetZoom) {
       currentZoom = Math.max(minZoom, Math.min(maxZoom, targetZoom));
-      applySoftwareZoom(currentZoom);
-
-      if (immediateHardware && hasHardwareZoom) {
-        const track = activeStream ? activeStream.getVideoTracks()[0] : null;
-        if (track) {
-          try {
-            await track.applyConstraints({ advanced: [{ zoom: currentZoom }] });
-          } catch (e) {}
-        }
-      } else {
-        scheduleHardwareZoom(currentZoom);
+      if (scannerVideo) {
+        scannerVideo.style.transform = currentZoom > 1.001 ? 'scale(' + currentZoom + ')' : 'none';
+        scannerVideo.style.transformOrigin = 'center center';
       }
     }
 
@@ -1470,34 +1422,33 @@ export function getStudentHtml() {
 
     fullscreenScanner.addEventListener('touchstart', (e) => {
       if (e.touches.length === 2) {
+        e.preventDefault();
         touchStartDist = Math.hypot(
-          e.touches[0].pageX - e.touches[1].pageX,
-          e.touches[0].pageY - e.touches[1].pageY
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
         );
         initialPinchZoom = currentZoom;
       }
-    }, { passive: true });
+    }, { passive: false });
 
     fullscreenScanner.addEventListener('touchmove', (e) => {
       if (e.touches.length === 2 && touchStartDist > 0) {
+        e.preventDefault();
         const dist = Math.hypot(
-          e.touches[0].pageX - e.touches[1].pageX,
-          e.touches[0].pageY - e.touches[1].pageY
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
         );
         const factor = dist / touchStartDist;
-        applyZoom(initialPinchZoom * factor, false);
+        applyZoom(initialPinchZoom * factor);
         showZoomHud(currentZoom);
       }
-    }, { passive: true });
+    }, { passive: false });
 
     fullscreenScanner.addEventListener('touchend', (e) => {
       if (e.touches.length < 2) {
         touchStartDist = 0;
-        if (hasHardwareZoom) {
-          applyZoom(currentZoom, true);
-        }
       }
-    }, { passive: true });
+    }, { passive: false });
 
     // Double-tap shortcut to toggle between 1x and 2.2x zoom
     let lastTapTime = 0;
@@ -1506,7 +1457,7 @@ export function getStudentHtml() {
       const now = Date.now();
       if (now - lastTapTime < 320) {
         const target = currentZoom > 1.6 ? 1.0 : 2.2;
-        applyZoom(target, true);
+        applyZoom(target);
         showZoomHud(currentZoom);
       }
       lastTapTime = now;
@@ -1556,18 +1507,6 @@ export function getStudentHtml() {
         if (now - lastScanTime > 150) { // Fast 6.6 FPS check
           lastScanTime = now;
 
-          // 1. Try Native GPU BarcodeDetector if available
-          if (barcodeDetector) {
-            try {
-              const barcodes = await barcodeDetector.detect(scannerVideo);
-              if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-                onQrDetected(barcodes[0].rawValue);
-                return;
-              }
-            } catch (e) {}
-          }
-
-          // 2. jsQR Engine Fallback
           const w = scannerVideo.videoWidth;
           const h = scannerVideo.videoHeight;
           if (w && h) {
@@ -1575,7 +1514,7 @@ export function getStudentHtml() {
             scannerCanvas.height = h;
             const ctx = scannerCanvas.getContext('2d', { willReadFrequently: true });
 
-            if (!hasHardwareZoom && currentZoom > 1.0) {
+            if (currentZoom > 1.001) {
               const cropW = w / currentZoom;
               const cropH = h / currentZoom;
               const startX = (w - cropW) / 2;
@@ -1585,6 +1524,18 @@ export function getStudentHtml() {
               ctx.drawImage(scannerVideo, 0, 0, w, h);
             }
 
+            // 1. Try Native GPU BarcodeDetector on high-res canvas (instant & zoom-aware)
+            if (barcodeDetector) {
+              try {
+                const barcodes = await barcodeDetector.detect(scannerCanvas);
+                if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+                  onQrDetected(barcodes[0].rawValue);
+                  return;
+                }
+              } catch (e) {}
+            }
+
+            // 2. jsQR Engine Fallback on zoom-aware canvas
             if (typeof jsQR !== 'undefined') {
               const imgData = ctx.getImageData(0, 0, w, h);
               const code = jsQR(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
@@ -1617,10 +1568,58 @@ export function getStudentHtml() {
       }, 300);
     }
 
-    // Photo file fallback (High-res 12MP-50MP downscaler & GPU BarcodeDetector + jsQR)
+    // -------------------------------------------------------------------------
+    // Native Camera App Fallback Integration
+    // -------------------------------------------------------------------------
+    let waitingForCameraApp = false;
+
+    function launchCameraApp() {
+      // 1. Instantly stop in-app camera to release hardware sensor lock so native Camera app opens with zero lag!
+      stopCamera();
+      // 2. Clear input value so capturing again triggers change event
+      fileCameraInput.value = '';
+      waitingForCameraApp = true;
+      fileCameraInput.click();
+    }
+
+    if (btnOpenCameraApp) {
+      btnOpenCameraApp.addEventListener('click', (e) => {
+        e.preventDefault();
+        launchCameraApp();
+      });
+    }
+
+    if (btnFallbackCameraApp) {
+      btnFallbackCameraApp.addEventListener('click', (e) => {
+        e.preventDefault();
+        launchCameraApp();
+      });
+    }
+
+    // Auto-resume camera if user returns to app without capturing photo
+    window.addEventListener('focus', () => {
+      if (waitingForCameraApp) {
+        setTimeout(() => {
+          if (waitingForCameraApp) {
+            waitingForCameraApp = false;
+            if (fullscreenScanner && fullscreenScanner.style.display === 'flex' && !isScanning) {
+              startCamera();
+            }
+          }
+        }, 500);
+      }
+    });
+
+    // Native Camera App photo capture handler (High-res downscaler & GPU BarcodeDetector + jsQR)
     fileCameraInput.addEventListener('change', async (e) => {
+      waitingForCameraApp = false;
       const file = e.target.files && e.target.files[0];
-      if (!file) return;
+      if (!file) {
+        if (fullscreenScanner && fullscreenScanner.style.display === 'flex' && !isScanning) {
+          startCamera();
+        }
+        return;
+      }
 
       showModal('info', 'Scanning QR Photo...', 'Reading image and detecting classroom attendance code...');
 
@@ -1684,9 +1683,15 @@ export function getStudentHtml() {
           handleScannedPayload(detectedText);
         } else {
           showModal('error', 'No QR Code Detected', 'Could not detect a clear QR code in this photo. Please make sure the QR code is clearly visible and in focus.');
+          if (fullscreenScanner && fullscreenScanner.style.display === 'flex' && !isScanning) {
+            startCamera();
+          }
         }
       } catch (err) {
-        showModal('error', 'Image Read Error', 'Could not process the uploaded photo. Please capture directly using the camera.');
+        showModal('error', 'Image Read Error', 'Could not process the captured photo. Please capture directly using the camera.');
+        if (fullscreenScanner && fullscreenScanner.style.display === 'flex' && !isScanning) {
+          startCamera();
+        }
       } finally {
         fileCameraInput.value = '';
       }
