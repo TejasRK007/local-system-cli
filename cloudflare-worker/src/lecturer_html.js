@@ -1455,6 +1455,19 @@ export function getLecturerHtml() {
         <input type="text" class="form-input" id="edit-student-name" required placeholder="e.g. Alex Rivera">
       </div>
 
+      <div style="margin-top: 16px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <span style="font-size: 12px; font-weight: 600; color: #1e293b;">Biometric / Device Hardware Binding</span>
+          <span style="font-size: 11px; padding: 2px 8px; border-radius: 9999px; background: #e0f2fe; color: #0369a1; font-weight: 600;">Active</span>
+        </div>
+        <p style="font-size: 11.5px; color: #64748b; line-height: 1.4; margin-bottom: 8px;">
+          If this student legitimately switched to a new phone, reset their hardware biometric binding so they can register their new device.
+        </p>
+        <button type="button" class="pill-btn" id="btn-reset-student-device" style="background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; font-size: 12px; padding: 6px 12px; width: 100%; font-weight: 600;">
+          Reset Device Hardware Binding
+        </button>
+      </div>
+
       <div class="modal-actions">
         <button class="pill-btn pill-btn-outline" id="btn-cancel-edit-student">Cancel</button>
         <button class="pill-btn pill-btn-dark" id="btn-save-edit-student">Save Changes</button>
@@ -1697,6 +1710,7 @@ export function getLecturerHtml() {
     const btnCloseEditModal = document.getElementById('btn-close-edit-modal');
     const btnCancelEditStudent = document.getElementById('btn-cancel-edit-student');
     const btnSaveEditStudent = document.getElementById('btn-save-edit-student');
+    const btnResetStudentDevice = document.getElementById('btn-reset-student-device');
 
     // Fullscreen Attendance Ledger Page Elements
     const attendanceRecordsPage = document.getElementById('attendance-records-page');
@@ -2476,6 +2490,37 @@ export function getLecturerHtml() {
         alert('Network error while updating student.');
       }
     });
+
+    if (btnResetStudentDevice) {
+      btnResetStudentDevice.addEventListener('click', async () => {
+        const usn = editOldUsn.value.trim().toUpperCase();
+        if (!usn) return;
+        if (!confirm('Are you sure you want to reset the hardware device lock for ' + usn + '?\n\nThis student will be able to bind a new phone on their next attendance scan.')) {
+          return;
+        }
+        btnResetStudentDevice.disabled = true;
+        btnResetStudentDevice.textContent = 'Resetting binding...';
+        try {
+          const res = await fetch('/api/attendance/student/reset-device', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ student_id: usn })
+          });
+          const d = await res.json();
+          if (d.success) {
+            alert('Hardware device binding reset for ' + usn + '.\n\nThe student may now scan and register their new phone.');
+            closeEditModal();
+          } else {
+            alert(d.error || 'Failed to reset device binding.');
+          }
+        } catch (e) {
+          alert('Network error while resetting device binding.');
+        } finally {
+          btnResetStudentDevice.disabled = false;
+          btnResetStudentDevice.textContent = 'Reset Device Hardware Binding';
+        }
+      });
+    }
 
     // Attendance Records Page Logic
     let matrixAllClasses = [];

@@ -68,3 +68,13 @@ CREATE INDEX IF NOT EXISTS idx_records_session ON attendance_records(session_id)
 CREATE INDEX IF NOT EXISTS idx_records_device ON attendance_records(session_id, device_id);
 CREATE INDEX IF NOT EXISTS idx_course_students ON course_students(course_name, section, student_id);
 CREATE INDEX IF NOT EXISTS idx_registered_classes ON registered_classes(course_name, section_name);
+
+CREATE TABLE IF NOT EXISTS student_credentials (
+    student_id TEXT PRIMARY KEY,
+    credential_id TEXT NOT NULL,
+    public_key TEXT NOT NULL,
+    algorithm INTEGER NOT NULL DEFAULT -7,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_student_credentials_cred ON student_credentials(credential_id);

@@ -477,6 +477,34 @@ export function getStudentHtml() {
       </form>
     </div>
 
+    <!-- Biometric / Screen Lock Security Card -->
+    <div class="card" id="security-lock-card" style="display: none;">
+      <div class="section-title">
+        <span>Hardware Screen Lock</span>
+        <span id="lock-status-badge" style="font-size: 11px; padding: 2.5px 8px; border-radius: 9999px; background: #fef3c7; color: #92400e; font-weight: 700;">Locked</span>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 14px;">
+        <div style="width: 44px; height: 44px; border-radius: 12px; background: #eff6ff; display: flex; align-items: center; justify-content: center; color: #2563eb; flex-shrink: 0;" id="lock-icon-box">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </div>
+        <div>
+          <div style="font-weight: 700; font-size: 14px; color: #0f172a;" id="security-title">Screen Lock Verification</div>
+          <div style="font-size: 12px; color: #64748b;" id="security-desc">Touch fingerprint or enter PIN/Face ID to unlock scanner.</div>
+        </div>
+      </div>
+
+      <button type="button" class="btn-primary" id="btn-verify-lock" style="margin-bottom: 0;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+        </svg>
+        <span id="btn-verify-lock-text">Verify Screen Lock &amp; Open Scanner</span>
+      </button>
+    </div>
+
     <!-- Scanner & Verification Card -->
     <div class="card" id="scanner-card">
       <div class="section-title">
@@ -558,6 +586,16 @@ export function getStudentHtml() {
     const resultTitle = document.getElementById('result-title');
     const resultDesc = document.getElementById('result-desc');
 
+    const securityLockCard = document.getElementById('security-lock-card');
+    const lockStatusBadge = document.getElementById('lock-status-badge');
+    const lockIconBox = document.getElementById('lock-icon-box');
+    const securityTitle = document.getElementById('security-title');
+    const securityDesc = document.getElementById('security-desc');
+    const btnVerifyLock = document.getElementById('btn-verify-lock');
+
+    let currentAssertion = null;
+    let isScreenLockVerified = false;
+
     // Force uppercase input
     inputId.addEventListener('input', () => {
       inputId.value = inputId.value.toUpperCase();
@@ -608,7 +646,7 @@ export function getStudentHtml() {
       return null;
     }
 
-    profileForm.addEventListener('submit', (e) => {
+    profileForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = inputId.value.trim();
       const name = inputName.value.trim();
@@ -616,9 +654,13 @@ export function getStudentHtml() {
         showError('Missing Information', 'Please provide both Student ID (USN) and Full Name.');
         return;
       }
-      saveProfile(id, name);
-      startCamera();
-      document.getElementById('scanner-card').scrollIntoView({ behavior: 'smooth' });
+      const profile = saveProfile(id, name);
+      if (securityLockCard) securityLockCard.style.display = 'block';
+      const assertion = await verifyDeviceLock(profile);
+      if (assertion) {
+        startCamera();
+        document.getElementById('scanner-card').scrollIntoView({ behavior: 'smooth' });
+      }
     });
 
     btnEditProfile.addEventListener('click', () => {
@@ -627,58 +669,191 @@ export function getStudentHtml() {
       btnEditProfile.style.display = 'none';
     });
 
-    // Canvas Hardware Fingerprint (Anti-Proxy)
-    async function getCanvasFingerprint() {
-      const CACHE_KEY = 'attendance_canvas_fp_v1';
-      const cached = localStorage.getItem(CACHE_KEY);
-      if (cached && cached.length === 64) return cached;
+    // -------------------------------------------------------------------------
+    // WebAuthn Cryptographic Hardware Verification (Anti-Proxy & Zero Collision)
+    // -------------------------------------------------------------------------
+
+    function bufferToBase64(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function base64ToBuffer(b64url) {
+      let b64 = String(b64url).replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4 !== 0) b64 += '=';
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes.buffer;
+    }
+
+    function extractSpkiFromCoseKey(coseBytes) {
+      const spkiPrefix = new Uint8Array([
+        0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01,
+        0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04
+      ]);
+      let x = null, y = null;
+      for (let i = 0; i < coseBytes.length - 34; i++) {
+        if (coseBytes[i] === 0x21 && coseBytes[i+1] === 0x58 && coseBytes[i+2] === 0x20) {
+          x = coseBytes.subarray(i + 3, i + 35);
+        }
+        if (coseBytes[i] === 0x22 && coseBytes[i+1] === 0x58 && coseBytes[i+2] === 0x20) {
+          y = coseBytes.subarray(i + 3, i + 35);
+        }
+      }
+      if (!x || !y) return null;
+      const spki = new Uint8Array(spkiPrefix.length + 64);
+      spki.set(spkiPrefix, 0);
+      spki.set(x, spkiPrefix.length);
+      spki.set(y, spkiPrefix.length + 32);
+      return spki.buffer;
+    }
+
+    function setLockUiVerified(profile) {
+      if (lockStatusBadge) {
+        lockStatusBadge.style.background = '#ecfdf5';
+        lockStatusBadge.style.color = '#059669';
+        lockStatusBadge.textContent = 'Verified';
+      }
+      if (securityTitle) {
+        securityTitle.textContent = 'Screen Lock Verified: ' + profile.name;
+      }
+      if (securityDesc) {
+        securityDesc.textContent = 'Hardware biometric key confirmed. Point camera at live QR code.';
+      }
+      if (btnVerifyLock) {
+        btnVerifyLock.style.display = 'none';
+      }
+      if (lockIconBox) {
+        lockIconBox.style.background = '#ecfdf5';
+        lockIconBox.style.color = '#059669';
+        lockIconBox.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+      }
+      if (resultBox && resultBox.className.includes('error')) {
+        resultBox.style.display = 'none';
+      }
+    }
+
+    async function verifyDeviceLock(profile) {
+      if (!window.PublicKeyCredential || !navigator.credentials) {
+        showError('Device Security Required', 'WebAuthn hardware screen lock is not supported on this browser. Please open the official Attendance App on a smartphone with screen lock configured.');
+        return null;
+      }
+
+      showInfo('Hardware Lock', 'Please touch your fingerprint sensor or enter your screen lock PIN...');
 
       try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 240;
-        canvas.height = 60;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#f0f4ff';
-        ctx.fillRect(0, 0, 240, 60);
-
-        ctx.fillStyle = '#1e3a8a';
-        ctx.font = 'bold 14px Arial, sans-serif';
-        ctx.fillText('AttendanceFP::CheckIn Aa#01', 8, 24);
-
-        ctx.fillStyle = '#7c3aed';
-        ctx.font = '11px "Courier New", monospace';
-        ctx.fillText('device-verify-2026', 8, 44);
-
-        ctx.beginPath();
-        ctx.arc(210, 30, 18, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(37, 99, 235, 0.15)';
-        ctx.fill();
-        ctx.strokeStyle = '#2563eb';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        const rawPixels = canvas.toDataURL('image/png');
-        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-        const lang = navigator.language || '';
-        const screen_sig = \`\${screen.width}x\${screen.height}x\${screen.colorDepth}\`;
-        const combined = rawPixels + '|' + tz + '|' + lang + '|' + screen_sig;
-
-        const encoder = new TextEncoder();
-        const data = encoder.encode(combined);
-        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-        const hashArray = Array.from(new Uint8Array(hashBuffer));
-        const fp = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-
-        try { localStorage.setItem(CACHE_KEY, fp); } catch (e) {}
-        return fp;
-      } catch (err) {
-        let fb = localStorage.getItem('attendance_fp_fb');
-        if (!fb) {
-          fb = crypto.randomUUID ? crypto.randomUUID() : 'fb-' + Date.now();
-          try { localStorage.setItem('attendance_fp_fb', fb); } catch (e) {}
+        const challengeRes = await fetch('/api/attendance/student/webauthn-challenge?student_id=' + encodeURIComponent(profile.id));
+        const challengeData = await challengeRes.json();
+        if (!challengeData.success) {
+          showError('Security Challenge Error', challengeData.error || 'Failed to initialize security challenge.');
+          return null;
         }
-        return fb;
+
+        const challengeBuf = base64ToBuffer(challengeData.challenge);
+
+        if (!challengeData.registered) {
+          // First-time setup on this phone: register hardware key
+          showInfo('Registering Device Lock', 'Touch your fingerprint sensor or enter PIN to bind this device to your USN.');
+
+          const cred = await navigator.credentials.create({
+            publicKey: {
+              challenge: challengeBuf,
+              rp: { name: 'Live Attendance System', id: window.location.hostname },
+              user: {
+                id: new TextEncoder().encode(profile.id),
+                name: profile.id,
+                displayName: profile.name
+              },
+              pubKeyCredParams: [
+                { type: 'public-key', alg: -7 }
+              ],
+              authenticatorSelection: {
+                authenticatorAttachment: 'platform',
+                userVerification: 'required'
+              },
+              timeout: 60000
+            }
+          });
+
+          if (!cred) throw new Error('Biometric setup cancelled.');
+
+          let spkiB64 = '';
+          if (typeof cred.response.getPublicKey === 'function') {
+            const pk = cred.response.getPublicKey();
+            if (pk) spkiB64 = bufferToBase64(pk);
+          }
+          if (!spkiB64 && cred.response.attestationObject) {
+            const extracted = extractSpkiFromCoseKey(new Uint8Array(cred.response.attestationObject));
+            if (extracted) spkiB64 = bufferToBase64(extracted);
+          }
+
+          if (!spkiB64) {
+            throw new Error('Unable to export hardware public key.');
+          }
+
+          currentAssertion = {
+            action: 'register',
+            credential_id: bufferToBase64(cred.rawId),
+            public_key: spkiB64,
+            timestamp: Date.now()
+          };
+        } else {
+          // Returning student: verify assertion with existing registered key
+          const credIdBuf = base64ToBuffer(challengeData.credential_id);
+
+          const assertion = await navigator.credentials.get({
+            publicKey: {
+              challenge: challengeBuf,
+              rpId: window.location.hostname,
+              allowCredentials: [
+                { type: 'public-key', id: credIdBuf, transports: ['internal'] }
+              ],
+              userVerification: 'required',
+              timeout: 60000
+            }
+          });
+
+          if (!assertion) throw new Error('Screen lock verification cancelled.');
+
+          currentAssertion = {
+            action: 'authenticate',
+            credential_id: bufferToBase64(assertion.rawId),
+            authData: bufferToBase64(assertion.response.authenticatorData),
+            clientData: bufferToBase64(assertion.response.clientDataJSON),
+            signature: bufferToBase64(assertion.response.signature),
+            timestamp: Date.now()
+          };
+        }
+
+        isScreenLockVerified = true;
+        setLockUiVerified(profile);
+        return currentAssertion;
+      } catch (err) {
+        if (err.name === 'NotAllowedError') {
+          showError('Screen Lock Cancelled', 'Biometric / Screen Lock was cancelled or timed out. Tap "Verify Screen Lock" when you are ready to scan.');
+        } else {
+          showError('Device Verification Failed', err.message || 'Unable to verify screen lock.');
+        }
+        return null;
       }
+    }
+
+    if (btnVerifyLock) {
+      btnVerifyLock.addEventListener('click', async () => {
+        const profile = getActiveProfile();
+        if (!profile) {
+          showError('Profile Required', 'Please enter and save your Student ID and Name first.');
+          return;
+        }
+        const assertion = await verifyDeviceLock(profile);
+        if (assertion) {
+          startCamera();
+          document.getElementById('scanner-card').scrollIntoView({ behavior: 'smooth' });
+        }
+      });
     }
 
     // Camera Management
@@ -723,7 +898,21 @@ export function getStudentHtml() {
       btnToggleScanner.textContent = 'Resume';
     }
 
-    btnStartCamera.addEventListener('click', startCamera);
+    btnStartCamera.addEventListener('click', async () => {
+      const profile = getActiveProfile();
+      if (!profile) {
+        showError('Profile Required', 'Please enter and save your Student ID and Name first.');
+        return;
+      }
+      if (!isScreenLockVerified || !currentAssertion || (Date.now() - currentAssertion.timestamp > 300000)) {
+        const assertion = await verifyDeviceLock(profile);
+        if (assertion) {
+          startCamera();
+        }
+      } else {
+        startCamera();
+      }
+    });
 
     btnToggleScanner.addEventListener('click', () => {
       if (isScanning) {
@@ -834,10 +1023,15 @@ export function getStudentHtml() {
         return;
       }
       stopCamera();
-      showInfo('Verifying Attendance...', 'Validating dynamic rotating token with server...');
+
+      if (!isScreenLockVerified || !currentAssertion || (Date.now() - currentAssertion.timestamp > 300000)) {
+        const assertion = await verifyDeviceLock(profile);
+        if (!assertion) return;
+      }
+
+      showInfo('Verifying Attendance...', 'Validating dynamic rotating token and hardware screen lock with server...');
 
       try {
-        const deviceId = await getCanvasFingerprint();
         const res = await fetch('/api/attendance/checkin', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -847,7 +1041,7 @@ export function getStudentHtml() {
             student_id: profile.id,
             student_name: profile.name,
             device_info: navigator.userAgent.substring(0, 100),
-            device_id: deviceId,
+            webauthn: currentAssertion,
             is_standalone: true
           })
         });
@@ -856,13 +1050,15 @@ export function getStudentHtml() {
         if (data.success) {
           showSuccess(
             'Verified Present',
-            \`Attendance recorded for <strong>\${data.student_name}</strong> (\${data.student_id}) in <strong>\${data.course_name}</strong> at \${data.timestamp}. You are marked present on the live roster.\`
+            'Attendance recorded for <strong>' + data.student_name + '</strong> (' + data.student_id + ') in <strong>' + data.course_name + '</strong> at ' + data.timestamp + '. You are marked present on the live roster.'
           );
         } else if (data.already_checked_in) {
           showSuccess(
             'Already Checked In',
-            \`You (\${profile.id}) have already been verified for this attendance session.\`
+            'You (' + profile.id + ') have already been verified for this attendance session.'
           );
+        } else if (data.device_mismatch) {
+          showError('Device Mismatch', data.error);
         } else if (data.device_already_used) {
           showError('Proxy Blocked: Device Already Registered', data.error);
         } else {
@@ -936,6 +1132,10 @@ export function getStudentHtml() {
       if (scannerCard) scannerCard.style.display = 'block';
 
       const saved = loadSavedProfile();
+      if (saved && securityLockCard) {
+        securityLockCard.style.display = 'block';
+      }
+
       // Check if URL or pending storage has token
       const params = new URLSearchParams(window.location.search);
       let token = params.get('token');
@@ -954,8 +1154,6 @@ export function getStudentHtml() {
 
       if (token && saved) {
         submitAttendance(sess, token, saved);
-      } else if (saved) {
-        startCamera();
       }
     }
 

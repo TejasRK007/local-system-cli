@@ -111,11 +111,86 @@ function escapeCsv(val) {
 }
 
 // ---------------------------------------------------------------------------
+// WebAuthn Cryptographic Helpers
+// ---------------------------------------------------------------------------
+
+function bufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+function base64ToBuffer(b64url) {
+  let b64 = String(b64url).replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4 !== 0) {
+    b64 += '=';
+  }
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+function derToRawSignature(der) {
+  if (der.byteLength === 64) return der;
+  const bytes = new Uint8Array(der);
+  let offset = 2;
+  if (bytes[offset] !== 0x02) return der;
+  offset++;
+  const rLen = bytes[offset++];
+  let r = bytes.subarray(offset, offset + rLen);
+  offset += rLen;
+  if (bytes[offset] !== 0x02) return der;
+  offset++;
+  const sLen = bytes[offset++];
+  let s = bytes.subarray(offset, offset + sLen);
+
+  while (r.length > 32 && r[0] === 0) r = r.subarray(1);
+  while (s.length > 32 && s[0] === 0) s = s.subarray(1);
+
+  const raw = new Uint8Array(64);
+  raw.set(r, 32 - r.length);
+  raw.set(s, 64 - s.length);
+  return raw.buffer;
+}
+
+let tablesInitialized = false;
+async function ensureTables(env) {
+  if (tablesInitialized || !env || !env.DB) return;
+  try {
+    await env.DB.exec(`
+      CREATE TABLE IF NOT EXISTS student_credentials (
+        student_id TEXT PRIMARY KEY,
+        credential_id TEXT NOT NULL,
+        public_key TEXT NOT NULL,
+        algorithm INTEGER NOT NULL DEFAULT -7,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_student_credentials_cred ON student_credentials(credential_id);
+    `);
+    tablesInitialized = true;
+  } catch (err) {
+    // If already exists or error, continue
+    tablesInitialized = true;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Main Worker Fetch Handler
 // ---------------------------------------------------------------------------
 
 export default {
   async fetch(request, env, ctx) {
+    await ensureTables(env);
     const url = new URL(request.url);
     const pathname = url.pathname;
     const method = request.method;
@@ -632,7 +707,62 @@ export default {
     }
 
     // -------------------------------------------------------------------------
-    // Student Check-in Endpoint
+    // Student WebAuthn Challenge & Registration Status
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/api/attendance/student/webauthn-challenge' && method === 'GET') {
+      const studentId = (url.searchParams.get('student_id') || '').trim().toUpperCase();
+      if (!studentId) {
+        return jsonResponse({ success: false, error: 'Student ID (USN) is required.' }, 400);
+      }
+
+      const credRow = await env.DB.prepare(
+        'SELECT credential_id, public_key, algorithm FROM student_credentials WHERE student_id = ?'
+      ).bind(studentId).first();
+
+      const challengeBytes = new Uint8Array(32);
+      crypto.getRandomValues(challengeBytes);
+      const challengeB64 = bufferToBase64(challengeBytes);
+
+      return jsonResponse({
+        success: true,
+        student_id: studentId,
+        registered: !!credRow,
+        credential_id: credRow ? credRow.credential_id : null,
+        challenge: challengeB64
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // Lecturer Reset Student Device Binding (Biometric / Passkey hardware lock)
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/api/attendance/student/reset-device' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const studentId = (body.student_id || '').trim().toUpperCase();
+      if (!studentId) {
+        return jsonResponse({ success: false, error: 'Student ID (USN) is required.' }, 400);
+      }
+
+      await env.DB.prepare(
+        'DELETE FROM student_credentials WHERE student_id = ?'
+      ).bind(studentId).run();
+
+      return jsonResponse({
+        success: true,
+        message: `Hardware device binding reset for student ${studentId}. They may now bind a new device.`
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // Student Check-in Endpoint (WebAuthn Hardware Biometric Verification)
     // -------------------------------------------------------------------------
 
     if (pathname === '/api/attendance/checkin' && method === 'POST') {
@@ -648,7 +778,7 @@ export default {
       const sId = (body.student_id || '').trim().toUpperCase();
       let sName = (body.student_name || '').trim();
       const devInfo = (body.device_info || 'Mobile Client').trim();
-      const devId = (body.device_id || '').trim();
+      const webauthn = body.webauthn || null;
 
       if (!sId || !sName) {
         return jsonResponse({ success: false, error: 'Both Student ID (USN) and Full Name are required.' }, 400);
@@ -689,22 +819,7 @@ export default {
       const courseName = sess.course_name;
       const section = sess.section || 'Section A';
 
-      // 1. Master Roster Check (Self-Registration)
-      const rosterEntry = await env.DB.prepare(
-        'SELECT student_name FROM course_students WHERE course_name = ? AND section = ? AND student_id = ?'
-      ).bind(courseName, section, sId).first();
-
-      if (rosterEntry && rosterEntry.student_name) {
-        sName = rosterEntry.student_name;
-      } else {
-        await env.DB.prepare(
-          `INSERT INTO course_students (course_name, section, student_id, student_name)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT(course_name, section, student_id) DO NOTHING`
-        ).bind(courseName, section, sId, sName).run();
-      }
-
-      // 2. Token Validity Check
+      // 1. Token Validity Check
       const now = Date.now() / 1000;
       const tokenRow = await env.DB.prepare(
         'SELECT expires_at FROM attendance_tokens WHERE session_id = ? AND token = ? ORDER BY id DESC LIMIT 1'
@@ -725,7 +840,7 @@ export default {
         }, 400);
       }
 
-      // 3. Duplicate Student Check
+      // 2. Duplicate Student Check
       const existingStudent = await env.DB.prepare(
         'SELECT id FROM attendance_records WHERE session_id = ? AND student_id = ?'
       ).bind(activeSessionId, sId).first();
@@ -738,26 +853,151 @@ export default {
         }, 400);
       }
 
-      // 4. Anti-Proxy Device Check
-      if (devId) {
-        const existingDevice = await env.DB.prepare(
-          'SELECT student_id, student_name FROM attendance_records WHERE session_id = ? AND device_id = ?'
-        ).bind(activeSessionId, devId).first();
+      // 3. Hardware WebAuthn Verification & Anti-Proxy Binding
+      if (!webauthn || !webauthn.credential_id) {
+        return jsonResponse({
+          success: false,
+          error: 'Hardware screen lock / biometric verification is required.'
+        }, 400);
+      }
 
-        if (existingDevice) {
+      const credRow = await env.DB.prepare(
+        'SELECT credential_id, public_key, algorithm FROM student_credentials WHERE student_id = ?'
+      ).bind(sId).first();
+
+      const hardwareDeviceId = webauthn.credential_id;
+
+      if (!credRow) {
+        // First-time device registration for this student
+        if (!webauthn.public_key) {
           return jsonResponse({
             success: false,
-            device_already_used: true,
-            error: `Proxy attendance blocked: This device has already checked in for '${existingDevice.student_name}' (${existingDevice.student_id}). Only one submission per device is permitted.`
+            error: 'Public key missing for initial device registration.'
           }, 400);
+        }
+
+        try {
+          await crypto.subtle.importKey(
+            'spki',
+            base64ToBuffer(webauthn.public_key),
+            { name: 'ECDSA', namedCurve: 'P-256' },
+            false,
+            ['verify']
+          );
+        } catch (err) {
+          return jsonResponse({
+            success: false,
+            error: 'Invalid hardware device public key format.'
+          }, 400);
+        }
+
+        await env.DB.prepare(
+          `INSERT INTO student_credentials (student_id, credential_id, public_key, algorithm)
+           VALUES (?, ?, ?, -7)
+           ON CONFLICT(student_id) DO UPDATE SET
+             credential_id = excluded.credential_id,
+             public_key = excluded.public_key,
+             updated_at = CURRENT_TIMESTAMP`
+        ).bind(sId, hardwareDeviceId, webauthn.public_key).run();
+      } else {
+        // Existing registered student: enforce hardware device binding
+        if (credRow.credential_id !== hardwareDeviceId) {
+          return jsonResponse({
+            success: false,
+            device_mismatch: true,
+            error: `Device mismatch: This student account (${sId}) is cryptographically bound to another phone. If you switched phones, request your lecturer to reset your device lock.`
+          }, 403);
+        }
+
+        // Verify cryptographic assertion
+        if (!webauthn.authData || !webauthn.clientData || !webauthn.signature) {
+          return jsonResponse({
+            success: false,
+            error: 'Missing cryptographic screen lock signature.'
+          }, 400);
+        }
+
+        try {
+          const pubKey = await crypto.subtle.importKey(
+            'spki',
+            base64ToBuffer(credRow.public_key),
+            { name: 'ECDSA', namedCurve: 'P-256' },
+            false,
+            ['verify']
+          );
+
+          const authDataBytes = new Uint8Array(base64ToBuffer(webauthn.authData));
+          const clientDataBuf = base64ToBuffer(webauthn.clientData);
+          const clientDataHash = new Uint8Array(await crypto.subtle.digest('SHA-256', clientDataBuf));
+
+          // User presence flag (bit 0 = 0x01)
+          const flags = authDataBytes[32];
+          if ((flags & 0x01) === 0) {
+            return jsonResponse({
+              success: false,
+              error: 'User presence flag not confirmed by hardware authenticator.'
+            }, 403);
+          }
+
+          const signedData = new Uint8Array(authDataBytes.length + clientDataHash.length);
+          signedData.set(authDataBytes, 0);
+          signedData.set(clientDataHash, authDataBytes.length);
+
+          const rawSig = derToRawSignature(base64ToBuffer(webauthn.signature));
+          const isValid = await crypto.subtle.verify(
+            { name: 'ECDSA', hash: { name: 'SHA-256' } },
+            pubKey,
+            rawSig,
+            signedData
+          );
+
+          if (!isValid) {
+            return jsonResponse({
+              success: false,
+              error: 'Biometric / Screen Lock cryptographic signature verification failed.'
+            }, 403);
+          }
+        } catch (err) {
+          return jsonResponse({
+            success: false,
+            error: 'Signature validation error: ' + (err.message || 'Verification rejected')
+          }, 403);
         }
       }
 
-      // 5. Record check-in
+      // 4. Anti-Proxy Single Submission Check per Physical Device in this Session
+      const existingDevice = await env.DB.prepare(
+        'SELECT student_id, student_name FROM attendance_records WHERE session_id = ? AND device_id = ?'
+      ).bind(activeSessionId, hardwareDeviceId).first();
+
+      if (existingDevice && existingDevice.student_id !== sId) {
+        return jsonResponse({
+          success: false,
+          device_already_used: true,
+          error: `Proxy attendance blocked: This physical device has already submitted attendance for '${existingDevice.student_name}' (${existingDevice.student_id}). Only one submission per device is permitted.`
+        }, 400);
+      }
+
+      // 5. Master Roster Check & Check-in Insertion (Only after ALL checks pass!)
+      const rosterEntry = await env.DB.prepare(
+        'SELECT student_name FROM course_students WHERE course_name = ? AND section = ? AND student_id = ?'
+      ).bind(courseName, section, sId).first();
+
+      if (rosterEntry && rosterEntry.student_name) {
+        sName = rosterEntry.student_name;
+      } else {
+        await env.DB.prepare(
+          `INSERT INTO course_students (course_name, section, student_id, student_name)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(course_name, section, student_id) DO NOTHING`
+        ).bind(courseName, section, sId, sName).run();
+      }
+
+      // Record check-in
       await env.DB.prepare(
         `INSERT INTO attendance_records (session_id, student_id, student_name, device_info, device_id)
          VALUES (?, ?, ?, ?, ?)`
-      ).bind(activeSessionId, sId, sName, devInfo, devId || null).run();
+      ).bind(activeSessionId, sId, sName, devInfo, hardwareDeviceId).run();
 
       const istFormattedTime = formatIST(new Date());
 
