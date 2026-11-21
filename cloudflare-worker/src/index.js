@@ -817,15 +817,16 @@ export default {
         )
         SELECT d.student_id, d.student_name, COALESCE(d.course_name, 'General') as course_name, COALESCE(d.section, '') as section,
                CASE WHEN c.student_id IS NOT NULL THEN 1 ELSE 0 END as has_device_lock,
-               c.created_at as locked_at
+               c.created_at as locked_at,
+               c.credential_id
         FROM deduped d
         LEFT JOIN student_credentials c ON d.student_id = c.student_id
       `;
 
       let params = [];
       if (q) {
-        query += ` WHERE d.student_id LIKE ? OR d.student_name LIKE ? OR d.course_name LIKE ? OR d.section LIKE ?`;
-        params.push('%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%');
+        query += ` WHERE d.student_id LIKE ? OR d.student_name LIKE ? OR c.credential_id LIKE ? OR d.course_name LIKE ? OR d.section LIKE ?`;
+        params.push('%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%');
       }
       query += ` ORDER BY d.student_id ASC`;
 

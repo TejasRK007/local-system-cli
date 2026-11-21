@@ -1676,7 +1676,7 @@ export function getLecturerHtml() {
     <!-- Search & Filter Toolbar -->
     <div class="records-toolbar" style="gap: 12px; flex-wrap: wrap;">
       <div style="flex: 1; min-width: 280px; position: relative;">
-        <input type="text" class="form-input matrix-search-input" id="input-devices-search" placeholder="Search by USN, Student Name, Class, or Section..." style="height: 42px; background: #ffffff; padding-left: 38px;">
+        <input type="text" class="form-input matrix-search-input" id="input-devices-search" placeholder="Search by USN, Student Name, or Device Key..." style="height: 42px; background: #ffffff; padding-left: 38px;">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" style="position: absolute; left: 14px; top: 13px; pointer-events: none;">
           <circle cx="11" cy="11" r="8"></circle>
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -1701,7 +1701,7 @@ export function getLecturerHtml() {
             <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; position: sticky; top: 0; z-index: 5;">
               <th style="padding: 12px 18px; font-weight: 700; color: #475569; width: 170px;">USN / STUDENT ID</th>
               <th style="padding: 12px 18px; font-weight: 700; color: #475569;">STUDENT NAME</th>
-              <th style="padding: 12px 18px; font-weight: 700; color: #475569;">ENROLLED CLASS</th>
+              <th style="padding: 12px 18px; font-weight: 700; color: #475569;">DEVICE KEY</th>
               <th style="padding: 12px 18px; font-weight: 700; color: #475569; width: 220px;">DEVICE LOCK STATUS</th>
               <th style="padding: 12px 18px; font-weight: 700; color: #475569; width: 180px; text-align: right;">ACTION</th>
             </tr>
@@ -2387,9 +2387,10 @@ export function getLecturerHtml() {
         if (q) {
           const matchUsn = (s.student_id || '').toLowerCase().includes(q);
           const matchName = (s.student_name || '').toLowerCase().includes(q);
+          const matchKey = (s.credential_id || '').toLowerCase().includes(q);
           const matchCourse = (s.course_name || '').toLowerCase().includes(q);
           const matchSection = (s.section || '').toLowerCase().includes(q);
-          return matchUsn || matchName || matchCourse || matchSection;
+          return matchUsn || matchName || matchKey || matchCourse || matchSection;
         }
         return true;
       });
@@ -2412,6 +2413,16 @@ export function getLecturerHtml() {
           ? '<span style="display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 6px; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca;">🔒 Phone Bound</span>'
           : '<span style="display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 6px; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0;">🔓 Unbound</span>';
 
+        let keyHtml = '<span style="color: #94a3b8; font-size: 12px; font-style: italic;">No key bound</span>';
+        if (s.has_device_lock && s.credential_id) {
+          const fullKey = s.credential_id;
+          const shortKey = fullKey.length > 20 ? fullKey.substring(0, 8) + '...' + fullKey.substring(fullKey.length - 6) : fullKey;
+          keyHtml = '<span style="display: inline-flex; align-items: center; gap: 6px; font-family: monospace; font-size: 11px; background: #f8fafc; border: 1px solid #e2e8f0; color: #334155; padding: 3px 8px; border-radius: 6px; max-width: 190px;" title="Full Credential Key ID: ' + escapeHtml(fullKey) + '">' +
+            '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2"><path d="M21 2l-2 2m-1.5 1.5L16 7l-2 2-2-2-4 4a6.5 6.5 0 1 0 8.5 8.5l4-4 2 2 1.5-1.5L21 2z"></path></svg>' +
+            '<span>' + escapeHtml(shortKey) + '</span>' +
+            '</span>';
+        }
+
         const actionHtml = s.has_device_lock
           ? '<button type="button" class="pill-btn pill-btn-danger btn-device-reset" data-usn="' + escapeHtml(s.student_id) + '" data-name="' + escapeHtml(s.student_name) + '" style="padding: 6px 12px; font-size: 12px; height: auto;">Reset Device</button>'
           : '<button type="button" class="pill-btn pill-btn-outline" disabled style="padding: 6px 12px; font-size: 12px; height: auto; opacity: 0.45; cursor: default;">No Lock</button>';
@@ -2419,7 +2430,7 @@ export function getLecturerHtml() {
         tr.innerHTML =
           '<td style="padding: 12px 18px; font-family: monospace; font-weight: 800; color: #0f172a; font-size: 13.5px;">' + escapeHtml(s.student_id) + '</td>' +
           '<td style="padding: 12px 18px; font-weight: 700; color: #1e293b;">' + escapeHtml(s.student_name) + '</td>' +
-          '<td style="padding: 12px 18px; color: #64748b; font-size: 12.5px;">' + escapeHtml(s.course_name) + (s.section ? ' (' + escapeHtml(s.section) + ')' : '') + '</td>' +
+          '<td style="padding: 12px 18px;">' + keyHtml + '</td>' +
           '<td style="padding: 12px 18px;">' + lockedHtml + '</td>' +
           '<td style="padding: 12px 18px; text-align: right;">' + actionHtml + '</td>';
 
