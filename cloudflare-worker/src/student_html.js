@@ -778,6 +778,33 @@ export function getStudentHtml() {
       }
     }
 
+    function getHardwareChipHash() {
+      let glStr = '';
+      try {
+        const c = document.createElement('canvas');
+        const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+        if (gl) {
+          const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+          if (dbg) glStr = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '';
+        }
+      } catch (e) {}
+
+      const raw = [
+        navigator.userAgent || '',
+        screen.width + 'x' + screen.height + '@' + (window.devicePixelRatio || 1),
+        navigator.hardwareConcurrency || '',
+        navigator.maxTouchPoints || '',
+        glStr
+      ].join('|');
+
+      let h = 0x811c9dc5;
+      for (let i = 0; i < raw.length; i++) {
+        h ^= raw.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+      }
+      return 'hw_' + (h >>> 0).toString(16);
+    }
+
     function getPersistentDeviceId() {
       let devId = null;
       try {
@@ -931,6 +958,12 @@ export function getStudentHtml() {
 
         if (!challengeData.registered) {
           // First-time registration on phone
+          const excludeList = (challengeData.exclude_credentials || []).map(cId => ({
+            type: 'public-key',
+            id: base64ToBuffer(cId),
+            transports: ['internal']
+          }));
+
           const cred = await navigator.credentials.create({
             publicKey: {
               challenge: challengeBuf,
@@ -947,6 +980,7 @@ export function getStudentHtml() {
                 authenticatorAttachment: 'platform',
                 userVerification: 'required'
               },
+              excludeCredentials: excludeList,
               timeout: 60000
             }
           });
@@ -1003,7 +1037,9 @@ export function getStudentHtml() {
         return currentAssertion;
       } catch (err) {
         resetProceedButton();
-        if (err.name !== 'NotAllowedError') {
+        if (err.name === 'InvalidStateError') {
+          showModal('error', 'Proxy Blocked: Device Bound', 'This physical phone is already registered to another student. To prevent proxy attendance, each phone may only be bound to one student.');
+        } else if (err.name !== 'NotAllowedError') {
           showModal('error', 'Device Verification Failed', err.message || 'Screen lock verification failed.');
         }
         return null;
@@ -1398,6 +1434,7 @@ export function getStudentHtml() {
             student_id: profile.id,
             student_name: profile.name,
             device_id: getPersistentDeviceId(),
+            hardware_hash: getHardwareChipHash(),
             device_info: navigator.userAgent.substring(0, 100),
             webauthn: currentAssertion,
             is_standalone: true

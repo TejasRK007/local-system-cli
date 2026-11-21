@@ -729,12 +729,27 @@ export default {
       crypto.getRandomValues(challengeBytes);
       const challengeB64 = bufferToBase64(challengeBytes);
 
+      // Hardware silicon lock: return registered credentials so the phone's TPM/KeyStore
+      // refuses to create a second passkey for another student on the same physical chip
+      let excludeCredentials = [];
+      if (!credRow) {
+        try {
+          const allCreds = await env.DB.prepare(
+            'SELECT credential_id FROM student_credentials LIMIT 200'
+          ).all();
+          if (allCreds && allCreds.results) {
+            excludeCredentials = allCreds.results.map(r => r.credential_id);
+          }
+        } catch (e) {}
+      }
+
       return jsonResponse({
         success: true,
         student_id: studentId,
         registered: !!credRow,
         credential_id: credRow ? credRow.credential_id : null,
-        challenge: challengeB64
+        challenge: challengeB64,
+        exclude_credentials: excludeCredentials
       });
     }
 
@@ -787,6 +802,7 @@ export default {
       const sId = (body.student_id || '').trim().toUpperCase();
       let sName = (body.student_name || '').trim();
       const clientDeviceId = (body.device_id || '').trim();
+      const hardwareHash = (body.hardware_hash || '').trim();
       const devInfo = (body.device_info || 'Mobile Client').trim();
       const webauthn = body.webauthn || null;
 
@@ -979,23 +995,23 @@ export default {
       // 4. Anti-Proxy Single Submission Check per Physical Device in this Session
       const existingDevice = await env.DB.prepare(
         `SELECT student_id, student_name FROM attendance_records 
-         WHERE session_id = ? AND (device_id = ? OR device_id = ?)`
-      ).bind(activeSessionId, primaryDeviceId, hardwareDeviceId).first();
+         WHERE session_id = ? AND (device_id = ? OR device_id = ? OR (device_info LIKE ? AND ? != ''))`
+      ).bind(activeSessionId, primaryDeviceId, hardwareDeviceId, '%' + hardwareHash + '%', hardwareHash).first();
 
       if (existingDevice && existingDevice.student_id !== sId) {
         return jsonResponse({
           success: false,
           device_already_used: true,
-          error: `Proxy attendance blocked: This physical device has already submitted attendance for '${existingDevice.student_name}' (${existingDevice.student_id}) in this class. Only one submission per device is permitted.`
+          error: `Proxy attendance blocked: This physical device has already submitted attendance for '${existingDevice.student_name}' (${existingDevice.student_id}) in this class. Clearing app data does not allow multi-student proxy submission.`
         }, 400);
       }
 
       // 4b. Permanent 1-Phone-1-Student Hardware Binding Check across all sessions
       const existingOwner = await env.DB.prepare(
         `SELECT student_id, student_name FROM attendance_records 
-         WHERE (device_id = ? OR device_id = ?) AND student_id != ? 
+         WHERE (device_id = ? OR device_id = ? OR (device_info LIKE ? AND ? != '')) AND student_id != ? 
          ORDER BY id DESC LIMIT 1`
-      ).bind(primaryDeviceId, hardwareDeviceId, sId).first();
+      ).bind(primaryDeviceId, hardwareDeviceId, '%' + hardwareHash + '%', hardwareHash, sId).first();
 
       if (existingOwner) {
         return jsonResponse({
@@ -1020,11 +1036,13 @@ export default {
         ).bind(courseName, section, sId, sName).run();
       }
 
+      const fullDevInfo = hardwareHash ? `${devInfo} [${hardwareHash}]` : devInfo;
+
       // Record check-in
       await env.DB.prepare(
         `INSERT INTO attendance_records (session_id, student_id, student_name, device_info, device_id)
          VALUES (?, ?, ?, ?, ?)`
-      ).bind(activeSessionId, sId, sName, devInfo, primaryDeviceId).run();
+      ).bind(activeSessionId, sId, sName, fullDevInfo, primaryDeviceId).run();
 
       const istFormattedTime = formatIST(new Date());
 
