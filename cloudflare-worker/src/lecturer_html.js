@@ -2708,7 +2708,7 @@ export function getLecturerHtml() {
           if (data.export_url) {
             window.location.href = data.export_url;
           } else if (data.session_id) {
-            window.location.href = `/api/attendance/export?session_id=${data.session_id}`;
+            window.location.href = '/api/attendance/export?session_id=' + data.session_id;
           }
         };
       }
