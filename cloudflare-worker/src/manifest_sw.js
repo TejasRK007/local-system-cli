@@ -32,7 +32,7 @@ export function getManifestJson() {
 
 export function getServiceWorkerJs() {
   return `
-const CACHE_NAME = 'attendance-sw-v7';
+const CACHE_NAME = 'attendance-sw-v8';
 const PRECACHE_ASSETS = [
   '/student',
   '/manifest.json'
@@ -57,8 +57,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Network-only for API requests to ensure real-time dynamic token validation
-  if (url.pathname.startsWith('/api/')) {
+  // Network-only for API requests and Lecturer portal pages
+  if (url.pathname.startsWith('/api/') || url.pathname === '/' || url.pathname.startsWith('/lecturer') || url.pathname.startsWith('/ledger')) {
     return event.respondWith(fetch(event.request));
   }
 

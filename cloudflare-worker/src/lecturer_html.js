@@ -2394,7 +2394,7 @@ export function getLecturerHtml() {
           btnReset.addEventListener('click', async () => {
             const usn = s.student_id;
             const name = s.student_name;
-            if (!confirm('Are you sure you want to release the device hardware binding for ' + name + ' (' + usn + ')?\n\nOnly this student will be able to bind a new phone on their next attendance scan.')) {
+            if (!confirm('Are you sure you want to release the device hardware binding for ' + name + ' (' + usn + ')?\\n\\nOnly this student will be able to bind a new phone on their next attendance scan.')) {
               return;
             }
 
