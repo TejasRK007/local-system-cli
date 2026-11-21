@@ -786,10 +786,10 @@ export default {
     }
 
     // -------------------------------------------------------------------------
-    // Lecturer Search Students (with device lock status)
+    // Lecturer Full Student Device List & Search (with hardware lock status)
     // -------------------------------------------------------------------------
 
-    if (pathname === '/api/attendance/students/search' && method === 'GET') {
+    if ((pathname === '/api/attendance/students' || pathname === '/api/attendance/students/search') && method === 'GET') {
       const isAuth = await isLecturerAuthenticated(request, env);
       if (!isAuth) {
         return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
@@ -797,19 +797,44 @@ export default {
 
       const q = (url.searchParams.get('q') || '').trim();
       let query = `
-        SELECT DISTINCT s.student_id, s.student_name, s.course_name, s.section,
-               CASE WHEN c.student_id IS NOT NULL THEN 1 ELSE 0 END as has_device_lock
-        FROM course_students s
-        LEFT JOIN student_credentials c ON s.student_id = c.student_id
+        WITH all_known AS (
+          SELECT student_id, student_name, course_name, section FROM course_students
+          UNION
+          SELECT r.student_id, r.student_name, s.course_name, s.section 
+          FROM attendance_records r
+          LEFT JOIN attendance_sessions s ON r.session_id = s.id
+          UNION
+          SELECT student_id, student_id as student_name, '' as course_name, '' as section FROM student_credentials
+        ),
+        deduped AS (
+          SELECT student_id, 
+                 MAX(CASE WHEN student_name != student_id AND student_name != '' THEN student_name ELSE student_id END) as student_name,
+                 MAX(course_name) as course_name,
+                 MAX(section) as section
+          FROM all_known
+          WHERE student_id IS NOT NULL AND student_id != ''
+          GROUP BY student_id
+        )
+        SELECT d.student_id, d.student_name, COALESCE(d.course_name, 'General') as course_name, COALESCE(d.section, '') as section,
+               CASE WHEN c.student_id IS NOT NULL THEN 1 ELSE 0 END as has_device_lock,
+               c.created_at as locked_at
+        FROM deduped d
+        LEFT JOIN student_credentials c ON d.student_id = c.student_id
       `;
+
       let params = [];
       if (q) {
-        query += ` WHERE s.student_id LIKE ? OR s.student_name LIKE ?`;
-        params.push('%' + q + '%', '%' + q + '%');
+        query += ` WHERE d.student_id LIKE ? OR d.student_name LIKE ? OR d.course_name LIKE ? OR d.section LIKE ?`;
+        params.push('%' + q + '%', '%' + q + '%', '%' + q + '%', '%' + q + '%');
       }
-      query += ` ORDER BY s.student_id ASC LIMIT 60`;
+      query += ` ORDER BY d.student_id ASC`;
 
-      const { results } = await env.DB.prepare(query).bind(...params).all();
+      let stmt = env.DB.prepare(query);
+      if (params.length > 0) {
+        stmt = stmt.bind(...params);
+      }
+      const { results } = await stmt.all();
+
       return jsonResponse({
         success: true,
         students: results || []

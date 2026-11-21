@@ -1124,6 +1124,15 @@ export function getLecturerHtml() {
         <span>View Attendance</span>
       </button>
 
+      <button class="pill-btn pill-btn-outline" id="btn-top-student-devices" title="Manage and reset student device hardware locks">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+          <line x1="12" y1="18" x2="12.01" y2="18"></line>
+          <line x1="2" y1="2" x2="22" y2="22"></line>
+        </svg>
+        <span>Reset Devices</span>
+      </button>
+
       <div class="profile-menu-container" id="profile-menu-container">
         <button class="profile-avatar-btn" id="btn-profile-avatar" title="Account profile and settings" aria-label="Lecturer profile menu">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1483,32 +1492,6 @@ export function getLecturerHtml() {
     </div>
   </div>
 
-  <!-- Search & Reset Student Device Modal (Profile Menu Shortcut) -->
-  <div class="modal-backdrop" id="modal-search-reset-device" style="display: none;">
-    <div class="modal-box" style="max-width: 520px;">
-      <div class="modal-header">
-        <h3 class="modal-title">Reset Student Device Binding</h3>
-        <button type="button" class="modal-close-icon" id="btn-close-device-search-modal">&times;</button>
-      </div>
-      <p style="font-size: 13px; color: #64748b; margin-bottom: 14px; line-height: 1.5;">
-        Search for a student by USN or Name to release their hardware lock. This allows that student to register a new phone on their next attendance scan.
-      </p>
-
-      <div class="form-group" style="margin-bottom: 12px;">
-        <label class="form-label" for="input-search-student-device">Search by USN or Student Name</label>
-        <input type="text" class="form-input" id="input-search-student-device" placeholder="Type USN or Name (e.g. 1TD24 or Karthik)" autocomplete="off">
-      </div>
-
-      <div id="device-search-status" style="font-size: 12px; color: #64748b; margin-bottom: 8px;">Type to search students...</div>
-      <div id="device-search-results-list" style="max-height: 260px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 16px; background: #f8fafc;">
-        <!-- Live search results inserted here -->
-      </div>
-
-      <div class="modal-actions">
-        <button type="button" class="pill-btn pill-btn-outline" id="btn-cancel-device-search">Close</button>
-      </div>
-    </div>
-  </div>
 
   <!-- Manual Student Check-in Modal (Live Session) -->
   <div class="modal-backdrop" id="modal-manual-entry" style="display: none;">
@@ -1657,6 +1640,85 @@ export function getLecturerHtml() {
     </div>
   </div>
 
+  <!-- Full Screen Student Device Bindings Directory Page (Not a popup) -->
+  <div class="attendance-records-page" id="student-devices-page" style="display: none;">
+    <!-- Top Action / Header Bar -->
+    <div class="records-header-bar">
+      <div style="display: flex; align-items: center; gap: 14px;">
+        <button class="pill-btn pill-btn-outline" id="btn-back-from-devices" title="Return to Live Attendance Console">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+          <span>Back to Live Console</span>
+        </button>
+        <div>
+          <h2 class="att-title">Student Device Bindings Directory</h2>
+          <p class="att-desc">Full directory of enrolled students and their hardware phone locks. Reset device lock to allow student to register a replacement phone.</p>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 10px; align-items: center;">
+        <span id="devices-summary-badge" style="font-size: 13px; font-weight: 700; color: #475569; background: #f8fafc; padding: 6px 14px; border-radius: 9999px; border: 1px solid #cbd5e1;">
+          Loading directory...
+        </span>
+        <button class="pill-btn pill-btn-outline" id="btn-refresh-devices" title="Reload student list">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Search & Filter Toolbar -->
+    <div class="records-toolbar" style="gap: 12px; flex-wrap: wrap;">
+      <div style="flex: 1; min-width: 280px; position: relative;">
+        <input type="text" class="form-input matrix-search-input" id="input-devices-search" placeholder="Search by USN, Student Name, Class, or Section..." style="height: 42px; background: #ffffff; padding-left: 38px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" style="position: absolute; left: 14px; top: 13px; pointer-events: none;">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <label for="select-devices-filter" style="font-size: 13px; font-weight: 700; color: #475569;">Status Filter:</label>
+        <select class="form-input" id="select-devices-filter" style="width: 175px; height: 42px; background: #ffffff; font-weight: 600;">
+          <option value="all">All Students</option>
+          <option value="locked">🔒 Locked Only</option>
+          <option value="unbound">🔓 Unbound Only</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Full Directory Table Container -->
+    <div class="matrix-sheet-card" style="padding: 0; overflow: hidden; margin-top: 14px; border: 1px solid #e2e8f0; border-radius: 14px; background: #ffffff; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
+      <div style="overflow-x: auto; max-height: calc(100vh - 280px);">
+        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13.5px;" id="table-student-devices">
+          <thead>
+            <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; position: sticky; top: 0; z-index: 5;">
+              <th style="padding: 12px 18px; font-weight: 700; color: #475569; width: 170px;">USN / STUDENT ID</th>
+              <th style="padding: 12px 18px; font-weight: 700; color: #475569;">STUDENT NAME</th>
+              <th style="padding: 12px 18px; font-weight: 700; color: #475569;">ENROLLED CLASS</th>
+              <th style="padding: 12px 18px; font-weight: 700; color: #475569; width: 220px;">DEVICE LOCK STATUS</th>
+              <th style="padding: 12px 18px; font-weight: 700; color: #475569; width: 180px; text-align: right;">ACTION</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-student-devices">
+            <!-- Populated via JS -->
+          </tbody>
+        </table>
+      </div>
+      <div id="devices-empty-state" style="display: none; padding: 48px 20px; text-align: center; color: #64748b;">
+        <div style="font-size: 32px; margin-bottom: 8px;">📱</div>
+        <div style="font-weight: 700; font-size: 15px; color: #334155;">No matching students found</div>
+        <div style="font-size: 13px; color: #94a3b8; margin-top: 4px;">Try refining your search term or status filter.</div>
+      </div>
+    </div>
+  </div>
+
   <!-- Fullscreen Projector Modal -->
   <div class="projector-modal" id="projector-modal">
     <button class="projector-close-btn" id="btn-close-projector">Close Projector &times;</button>
@@ -1756,6 +1818,17 @@ export function getLecturerHtml() {
     const matrixSearchInput = document.getElementById('matrix-search-input');
     const matrixSheetContainer = document.getElementById('matrix-sheet-container');
     const btnMatrixDownloadCsv = document.getElementById('btn-matrix-download-csv');
+
+    // Fullscreen Student Devices Directory Page Elements
+    const studentDevicesPage = document.getElementById('student-devices-page');
+    const btnTopStudentDevices = document.getElementById('btn-top-student-devices');
+    const btnBackFromDevices = document.getElementById('btn-back-from-devices');
+    const btnRefreshDevices = document.getElementById('btn-refresh-devices');
+    const inputDevicesSearch = document.getElementById('input-devices-search');
+    const selectDevicesFilter = document.getElementById('select-devices-filter');
+    const tbodyStudentDevices = document.getElementById('tbody-student-devices');
+    const devicesSummaryBadge = document.getElementById('devices-summary-badge');
+    const devicesEmptyState = document.getElementById('devices-empty-state');
     const btnEditAttendance = document.getElementById('btn-edit-attendance');
     const matrixEditActions = document.getElementById('matrix-edit-actions');
     const btnSaveAttendance = document.getElementById('btn-save-attendance');
@@ -2080,6 +2153,7 @@ export function getLecturerHtml() {
       loginContainer.style.display = 'flex';
       dashboardContainer.style.display = 'none';
       attendanceRecordsPage.style.display = 'none';
+      if (studentDevicesPage) studentDevicesPage.style.display = 'none';
       topNavActions.style.display = 'none';
       if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
       stopTimer();
@@ -2088,6 +2162,7 @@ export function getLecturerHtml() {
     function showDashboard() {
       loginContainer.style.display = 'none';
       attendanceRecordsPage.style.display = 'none';
+      if (studentDevicesPage) studentDevicesPage.style.display = 'none';
       dashboardContainer.style.display = 'block';
       topNavActions.style.display = 'flex';
       if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
@@ -2096,10 +2171,21 @@ export function getLecturerHtml() {
     function showAttendancePage() {
       loginContainer.style.display = 'none';
       dashboardContainer.style.display = 'none';
+      if (studentDevicesPage) studentDevicesPage.style.display = 'none';
       attendanceRecordsPage.style.display = 'flex';
       topNavActions.style.display = 'flex';
       if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
       loadAttendancePageData();
+    }
+
+    function showStudentDevicesPage() {
+      loginContainer.style.display = 'none';
+      dashboardContainer.style.display = 'none';
+      attendanceRecordsPage.style.display = 'none';
+      if (studentDevicesPage) studentDevicesPage.style.display = 'flex';
+      topNavActions.style.display = 'flex';
+      if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
+      loadStudentDevicesData();
     }
 
     // Registered Classes Management
@@ -2172,122 +2258,174 @@ export function getLecturerHtml() {
     }
     if (btnCloseClassesModal) btnCloseClassesModal.addEventListener('click', () => { modalClasses.style.display = 'none'; });
 
-    // Reset Student Device Binding (Profile Menu Modal)
-    const btnMenuResetStudentDevice = document.getElementById('btn-menu-reset-student-device');
-    const modalSearchResetDevice = document.getElementById('modal-search-reset-device');
-    const btnCloseDeviceSearchModal = document.getElementById('btn-close-device-search-modal');
-    const btnCancelDeviceSearch = document.getElementById('btn-cancel-device-search');
-    const inputSearchStudentDevice = document.getElementById('input-search-student-device');
-    const deviceSearchResultsList = document.getElementById('device-search-results-list');
-    const deviceSearchStatus = document.getElementById('device-search-status');
+    // -------------------------------------------------------------------------
+    // Student Device Bindings Directory (Full Page View Controller)
+    // -------------------------------------------------------------------------
 
+    let allDevicesStudentList = [];
+
+    if (btnTopStudentDevices) {
+      btnTopStudentDevices.addEventListener('click', () => {
+        showStudentDevicesPage();
+      });
+    }
+
+    const btnMenuResetStudentDevice = document.getElementById('btn-menu-reset-student-device');
     if (btnMenuResetStudentDevice) {
       btnMenuResetStudentDevice.addEventListener('click', () => {
-        profileDropdownMenu.classList.remove('show');
-        modalSearchResetDevice.style.display = 'flex';
-        inputSearchStudentDevice.value = '';
-        loadDeviceSearchResults('');
-        inputSearchStudentDevice.focus();
+        showStudentDevicesPage();
       });
     }
 
-    if (btnCloseDeviceSearchModal) btnCloseDeviceSearchModal.addEventListener('click', () => { modalSearchResetDevice.style.display = 'none'; });
-    if (btnCancelDeviceSearch) btnCancelDeviceSearch.addEventListener('click', () => { modalSearchResetDevice.style.display = 'none'; });
-
-    let deviceSearchDebounce = null;
-    if (inputSearchStudentDevice) {
-      inputSearchStudentDevice.addEventListener('input', () => {
-        if (deviceSearchDebounce) clearTimeout(deviceSearchDebounce);
-        deviceSearchDebounce = setTimeout(() => {
-          loadDeviceSearchResults(inputSearchStudentDevice.value.trim());
-        }, 200);
+    if (btnBackFromDevices) {
+      btnBackFromDevices.addEventListener('click', () => {
+        showDashboard();
       });
     }
 
-    async function loadDeviceSearchResults(q) {
-      if (!deviceSearchStatus) return;
-      deviceSearchStatus.textContent = 'Searching students...';
+    if (btnRefreshDevices) {
+      btnRefreshDevices.addEventListener('click', () => {
+        loadStudentDevicesData();
+      });
+    }
+
+    if (inputDevicesSearch) {
+      inputDevicesSearch.addEventListener('input', () => {
+        renderStudentDevicesTable();
+      });
+    }
+
+    if (selectDevicesFilter) {
+      selectDevicesFilter.addEventListener('change', () => {
+        renderStudentDevicesTable();
+      });
+    }
+
+    async function loadStudentDevicesData() {
+      if (tbodyStudentDevices) {
+        tbodyStudentDevices.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 36px; color: #64748b;">Loading student devices directory...</td></tr>';
+      }
+      if (devicesSummaryBadge) devicesSummaryBadge.textContent = 'Loading...';
+      if (devicesEmptyState) devicesEmptyState.style.display = 'none';
+
       try {
-        const res = await fetch('/api/attendance/students/search?q=' + encodeURIComponent(q));
+        const res = await fetch('/api/attendance/students');
         const data = await res.json();
         if (data.success) {
-          renderDeviceSearchResults(data.students || []);
+          allDevicesStudentList = data.students || [];
+          renderStudentDevicesTable();
         } else {
-          deviceSearchStatus.textContent = data.error || 'Failed to search students.';
+          if (tbodyStudentDevices) {
+            tbodyStudentDevices.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 36px; color: #dc2626;">Error: ' + escapeHtml(data.error || 'Failed to load directory.') + '</td></tr>';
+          }
+          if (devicesSummaryBadge) devicesSummaryBadge.textContent = 'Failed to load';
         }
-      } catch (e) {
-        deviceSearchStatus.textContent = 'Network error searching students.';
+      } catch (err) {
+        if (tbodyStudentDevices) {
+          tbodyStudentDevices.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 36px; color: #dc2626;">Network error loading student devices.</td></tr>';
+        }
+        if (devicesSummaryBadge) devicesSummaryBadge.textContent = 'Network Error';
       }
     }
 
-    function renderDeviceSearchResults(students) {
-      if (!deviceSearchResultsList) return;
-      deviceSearchResultsList.innerHTML = '';
-      if (!students || students.length === 0) {
-        deviceSearchStatus.textContent = 'No matching students found.';
-        deviceSearchResultsList.innerHTML = '<div style="padding: 16px; text-align: center; color: #94a3b8; font-size: 13px;">No students found matching your search.</div>';
-        return;
+    function renderStudentDevicesTable() {
+      if (!tbodyStudentDevices) return;
+
+      const q = (inputDevicesSearch && inputDevicesSearch.value) ? inputDevicesSearch.value.trim().toLowerCase() : '';
+      const filter = (selectDevicesFilter && selectDevicesFilter.value) ? selectDevicesFilter.value : 'all';
+
+      let lockedCount = 0;
+      let unboundCount = 0;
+      allDevicesStudentList.forEach(s => {
+        if (s.has_device_lock) lockedCount++;
+        else unboundCount++;
+      });
+
+      if (devicesSummaryBadge) {
+        devicesSummaryBadge.innerHTML = 'Total: <strong>' + allDevicesStudentList.length + '</strong> &bull; ' +
+          '<span style="color: #dc2626; font-weight: 700;">🔒 Locked: ' + lockedCount + '</span> &bull; ' +
+          '<span style="color: #059669; font-weight: 700;">🔓 Unbound: ' + unboundCount + '</span>';
       }
 
-      deviceSearchStatus.textContent = 'Showing ' + students.length + ' student(s):';
+      const filtered = allDevicesStudentList.filter(s => {
+        if (filter === 'locked' && !s.has_device_lock) return false;
+        if (filter === 'unbound' && s.has_device_lock) return false;
+        if (q) {
+          const matchUsn = (s.student_id || '').toLowerCase().includes(q);
+          const matchName = (s.student_name || '').toLowerCase().includes(q);
+          const matchCourse = (s.course_name || '').toLowerCase().includes(q);
+          const matchSection = (s.section || '').toLowerCase().includes(q);
+          return matchUsn || matchName || matchCourse || matchSection;
+        }
+        return true;
+      });
 
-      students.forEach(s => {
-        const row = document.createElement('div');
-        row.style.padding = '12px 14px';
-        row.style.borderBottom = '1px solid #e2e8f0';
-        row.style.display = 'flex';
-        row.style.alignItems = 'center';
-        row.style.justifyContent = 'space-between';
-        row.style.gap = '10px';
+      tbodyStudentDevices.innerHTML = '';
+      if (filtered.length === 0) {
+        if (devicesEmptyState) devicesEmptyState.style.display = 'block';
+        return;
+      }
+      if (devicesEmptyState) devicesEmptyState.style.display = 'none';
 
-        const lockedBadge = s.has_device_lock
-          ? '<span style="font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca;">🔒 Locked</span>'
-          : '<span style="font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0;">🔓 Unbound</span>';
+      filtered.forEach(s => {
+        const tr = document.createElement('tr');
+        tr.style.borderBottom = '1px solid #f1f5f9';
+        tr.style.transition = 'background 0.15s ease';
+        tr.onmouseenter = () => tr.style.background = '#f8fafc';
+        tr.onmouseleave = () => tr.style.background = 'transparent';
 
-        row.innerHTML = '<div>' +
-          '<div style="font-weight: 700; font-size: 14px; color: #0f172a;">' + escapeHtml(s.student_name) + '</div>' +
-          '<div style="font-size: 12px; font-family: monospace; color: #64748b; font-weight: 600; margin-top: 2px;">' + escapeHtml(s.student_id) + ' &bull; ' + escapeHtml(s.course_name) + ' (' + escapeHtml(s.section) + ')</div>' +
-          '</div>' +
-          '<div style="display: flex; align-items: center; gap: 8px;">' +
-            lockedBadge +
-            '<button type="button" class="pill-btn pill-btn-danger btn-unbind-student" data-usn="' + escapeHtml(s.student_id) + '" data-name="' + escapeHtml(s.student_name) + '" style="padding: 5px 10px; font-size: 11.5px; height: auto;">' +
-              'Reset Device' +
-            '</button>' +
-          '</div>';
+        const lockedHtml = s.has_device_lock
+          ? '<span style="display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 6px; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca;">🔒 Phone Bound</span>'
+          : '<span style="display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 6px; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0;">🔓 Unbound</span>';
 
-        const btnUnbind = row.querySelector('.btn-unbind-student');
-        btnUnbind.addEventListener('click', async () => {
-          const usn = s.student_id;
-          const name = s.student_name;
-          if (!confirm('Are you sure you want to release the device hardware binding for ' + name + ' (' + usn + ')? Only this student will be able to register a new phone.')) {
-            return;
-          }
-          btnUnbind.disabled = true;
-          btnUnbind.textContent = 'Resetting...';
+        const actionHtml = s.has_device_lock
+          ? '<button type="button" class="pill-btn pill-btn-danger btn-device-reset" data-usn="' + escapeHtml(s.student_id) + '" data-name="' + escapeHtml(s.student_name) + '" style="padding: 6px 12px; font-size: 12px; height: auto;">Reset Device</button>'
+          : '<button type="button" class="pill-btn pill-btn-outline" disabled style="padding: 6px 12px; font-size: 12px; height: auto; opacity: 0.45; cursor: default;">No Lock</button>';
 
-          try {
-            const res = await fetch('/api/attendance/student/reset-device', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ student_id: usn })
-            });
-            const d = await res.json();
-            if (d.success) {
-              alert('Device binding reset successfully for ' + name + ' (' + usn + '). They can now bind their new phone on their next scan.');
-              loadDeviceSearchResults(inputSearchStudentDevice.value.trim());
-            } else {
-              alert(d.error || 'Failed to reset device binding.');
-              btnUnbind.disabled = false;
-              btnUnbind.textContent = 'Reset Device';
+        tr.innerHTML =
+          '<td style="padding: 12px 18px; font-family: monospace; font-weight: 800; color: #0f172a; font-size: 13.5px;">' + escapeHtml(s.student_id) + '</td>' +
+          '<td style="padding: 12px 18px; font-weight: 700; color: #1e293b;">' + escapeHtml(s.student_name) + '</td>' +
+          '<td style="padding: 12px 18px; color: #64748b; font-size: 12.5px;">' + escapeHtml(s.course_name) + (s.section ? ' (' + escapeHtml(s.section) + ')' : '') + '</td>' +
+          '<td style="padding: 12px 18px;">' + lockedHtml + '</td>' +
+          '<td style="padding: 12px 18px; text-align: right;">' + actionHtml + '</td>';
+
+        const btnReset = tr.querySelector('.btn-device-reset');
+        if (btnReset) {
+          btnReset.addEventListener('click', async () => {
+            const usn = s.student_id;
+            const name = s.student_name;
+            if (!confirm('Are you sure you want to release the device hardware binding for ' + name + ' (' + usn + ')?\n\nOnly this student will be able to bind a new phone on their next attendance scan.')) {
+              return;
             }
-          } catch (e) {
-            alert('Network error resetting device binding.');
-            btnUnbind.disabled = false;
-            btnUnbind.textContent = 'Reset Device';
-          }
-        });
 
-        deviceSearchResultsList.appendChild(row);
+            btnReset.disabled = true;
+            btnReset.textContent = 'Resetting...';
+
+            try {
+              const res = await fetch('/api/attendance/student/reset-device', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ student_id: usn })
+              });
+              const d = await res.json();
+              if (d.success) {
+                s.has_device_lock = 0;
+                renderStudentDevicesTable();
+                alert('Device binding successfully reset for ' + name + ' (' + usn + '). They can now bind their new device on their next check-in.');
+              } else {
+                alert(d.error || 'Failed to reset device binding.');
+                btnReset.disabled = false;
+                btnReset.textContent = 'Reset Device';
+              }
+            } catch (err) {
+              alert('Network error resetting device binding.');
+              btnReset.disabled = false;
+              btnReset.textContent = 'Reset Device';
+            }
+          });
+        }
+
+        tbodyStudentDevices.appendChild(tr);
       });
     }
 
