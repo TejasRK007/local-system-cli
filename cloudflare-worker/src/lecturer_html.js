@@ -3346,7 +3346,9 @@ function getLecturerDashboardHtml() {
           activeSession.qr_svg = data.qr_svg;
           updateQr(data.qr_svg);
           startCountdown(data.expires_at, activeSession.rotation_interval);
-          fetchActiveSession();
+          if (data.roster) {
+            updateRoster(data.roster);
+          }
         }
       } catch (e) {
         console.error('Error auto-rotating:', e);

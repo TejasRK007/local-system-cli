@@ -670,6 +670,21 @@ export default {
       const checkinUrl = `${origin}/student?t=${newToken}`;
       const qrSvg = await generateQrSvg(checkinUrl);
 
+      // Fetch current checked in records directly (1-in-1 rotate + roster update)
+      const { results: records } = await env.DB.prepare(
+        `SELECT student_id, student_name, device_info, checked_in_at
+         FROM attendance_records
+         WHERE session_id = ?
+         ORDER BY checked_in_at DESC`
+      ).bind(sess.id).all();
+
+      const formattedRoster = (records || []).map((r) => ({
+        student_id: r.student_id,
+        student_name: r.student_name,
+        device_info: r.device_info || 'Mobile Web Client',
+        checked_in_at: formatIST(r.checked_in_at)
+      }));
+
       return jsonResponse({
         success: true,
         session_id: sess.id,
@@ -677,7 +692,9 @@ export default {
         expires_at: expiresAt,
         seconds_remaining: interval,
         checkin_url: checkinUrl,
-        qr_svg: qrSvg
+        qr_svg: qrSvg,
+        present_count: formattedRoster.length,
+        roster: formattedRoster
       });
     }
 
