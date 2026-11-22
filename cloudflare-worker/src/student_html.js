@@ -415,6 +415,7 @@ export function getStudentHtml() {
     /* Big Scanner Reticle */
     .scanner-reticle {
       position: relative;
+      top: -0.5mm;
       width: min(315px, 80vw);
       height: min(315px, 80vw);
       border-radius: 28px;
@@ -787,12 +788,7 @@ export function getStudentHtml() {
 <body>
   <div class="container">
     <header class="header-bar">
-      <div class="header-badge">
-        <span class="live-dot"></span>
-        <span>Secure Live Attendance</span>
-      </div>
       <h1 class="page-title">Student Check-in</h1>
-      <p class="page-subtitle">Hardware screen lock verification &bull; In-person live scan</p>
     </header>
 
     <!-- App Installation Required Gate (Shown when visiting from normal web browser) -->
@@ -886,9 +882,6 @@ export function getStudentHtml() {
       <input type="file" id="file-camera-input" accept="image/*" capture="environment" style="display: none;">
     </div>
 
-    <footer class="footer-note">
-      Anti-Proxy Security &bull; Requires In-Person Classroom Presence
-    </footer>
   </div>
 
   <!-- --------------------------------------------------------------------- -->
@@ -963,10 +956,6 @@ export function getStudentHtml() {
         </div>
       </div>
 
-      <div class="bottom-footer-badge">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
-        <span>Hardware Screen Lock Verified</span>
-      </div>
     </div>
   </div>
 
