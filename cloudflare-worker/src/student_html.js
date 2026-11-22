@@ -166,6 +166,20 @@ export function getStudentHtml() {
       box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
     }
 
+    .form-input.is-invalid {
+      border: 1.5px solid #ef4444 !important;
+      background: #fff5f5 !important;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15) !important;
+    }
+
+    .form-error-text {
+      font-size: 11.5px;
+      color: #dc2626;
+      font-weight: 600;
+      margin-top: 5px;
+      display: none;
+    }
+
     .form-hint {
       font-size: 11.5px;
       color: var(--text-muted);
@@ -845,21 +859,17 @@ export function getStudentHtml() {
       <!-- Input Form (Shown for first-time or editing) -->
       <form id="profile-form" onsubmit="return false;">
         <div class="form-group">
-          <label class="form-label" for="input-student-id" style="display: flex; justify-content: space-between; align-items: center;">
-            <span>Student USN (University ID)</span>
-            <span style="font-size: 11px; font-weight: 700; color: #2563eb; background: #eff6ff; border: 1px solid #bfdbfe; padding: 2px 7px; border-radius: 6px;">Box 1: e.g. 1TD24CS191</span>
-          </label>
-          <input type="text" class="form-input" id="input-student-id" placeholder="e.g. 1TD24CS191" maxlength="10" minlength="10" required autocomplete="off" autocapitalize="characters" style="text-transform: uppercase;">
-          <div class="form-hint">Must be your exact 10-character university USN (e.g. 1TD24CS191).</div>
+          <label class="form-label" for="input-student-id">Student USN (University ID)</label>
+          <input type="text" class="form-input" id="input-student-id" placeholder="e.g. 1TD24CS001" maxlength="10" required autocomplete="off" autocapitalize="characters" style="text-transform: uppercase;">
+          <div class="form-hint" id="hint-student-id">e.g. 1TD24CS001 (college code can be TD, BY, or TE - 10 characters)</div>
+          <div class="form-error-text" id="error-student-id"></div>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="input-student-name" style="display: flex; justify-content: space-between; align-items: center;">
-            <span>Full Student Name</span>
-            <span style="font-size: 11px; font-weight: 700; color: #475569; background: #f1f5f9; border: 1px solid #e2e8f0; padding: 2px 7px; border-radius: 6px;">Box 2: Official Name</span>
-          </label>
+          <label class="form-label" for="input-student-name">Full Student Name</label>
           <input type="text" class="form-input" id="input-student-name" placeholder="Enter Full Student Name" required autocomplete="name">
-          <div class="form-hint">Your official full name as listed in the course roster.</div>
+          <div class="form-hint" id="hint-student-name">Your official full name as listed in the course roster.</div>
+          <div class="form-error-text" id="error-student-name"></div>
         </div>
       </form>
 
@@ -1069,6 +1079,8 @@ export function getStudentHtml() {
     const avatarInitials = document.getElementById('avatar-initials');
     const inputName = document.getElementById('input-student-name');
     const inputId = document.getElementById('input-student-id');
+    const errorStudentId = document.getElementById('error-student-id');
+    const errorStudentName = document.getElementById('error-student-name');
     const btnEditProfile = document.getElementById('btn-edit-profile');
     const btnProceedScan = document.getElementById('btn-proceed-scan');
     const btnProceedScanText = document.getElementById('btn-proceed-scan-text');
@@ -1107,6 +1119,21 @@ export function getStudentHtml() {
     const installGateCard = document.getElementById('install-gate-card');
     const profileCard = document.getElementById('profile-card');
     const btnPwaInstall = document.getElementById('btn-pwa-install');
+
+    function setFieldError(inputEl, errorEl, msg) {
+      if (inputEl) inputEl.classList.add('is-invalid');
+      if (errorEl) {
+        errorEl.textContent = msg;
+        errorEl.style.display = 'block';
+      }
+    }
+
+    function clearFieldErrors() {
+      if (inputId) inputId.classList.remove('is-invalid');
+      if (inputName) inputName.classList.remove('is-invalid');
+      if (errorStudentId) errorStudentId.style.display = 'none';
+      if (errorStudentName) errorStudentName.style.display = 'none';
+    }
 
     // Initialize BarcodeDetector if available
     if ('BarcodeDetector' in window) {
@@ -1160,12 +1187,15 @@ export function getStudentHtml() {
 
     // Force uppercase input & live auto-save (auto-strip spaces)
     inputId.addEventListener('input', () => {
-      inputId.value = inputId.value.toUpperCase().replace(/\s+/g, '');
+      clearFieldErrors();
+      inputId.value = inputId.value.toUpperCase().split(' ').join('');
       currentAssertion = null; // Clear cached biometric assertion on USN edit
       try { localStorage.removeItem('attendance_student_profile_confirmed'); } catch (e) {}
       persistDraft();
     });
     inputName.addEventListener('input', () => {
+      if (inputName) inputName.classList.remove('is-invalid');
+      if (errorStudentName) errorStudentName.style.display = 'none';
       persistDraft();
     });
 
@@ -1188,7 +1218,7 @@ export function getStudentHtml() {
           if (profile && profile.id && profile.name) {
             const cleanId = (profile.id || '').trim().toUpperCase();
             // Automatically reset locally saved profile if it does not meet the 10-char USN rule
-            if (cleanId.length !== 10 || !/^[0-9A-Z]{10}$/.test(cleanId) || !/\d/.test(cleanId) || !/[A-Z]/.test(cleanId)) {
+            if (cleanId.length !== 10 || !/^[0-9A-Z]{10}$/.test(cleanId) || !/[0-9]/.test(cleanId) || !/[A-Z]/.test(cleanId)) {
               localStorage.removeItem(STORAGE_KEY);
               localStorage.removeItem('attendance_student_profile_confirmed');
               return null;
@@ -1405,20 +1435,29 @@ export function getStudentHtml() {
     // -------------------------------------------------------------------------
 
     btnProceedScan.addEventListener('click', async () => {
-      let id = inputId.value.trim().toUpperCase().replace(/\s+/g, '');
+      clearFieldErrors();
+      let id = inputId.value.trim().toUpperCase().split(' ').join('');
       let name = inputName.value.trim();
 
-      if (!id || !name) {
-        showModal('error', 'Missing Information', 'Please provide both your Student USN (Box 1) and Full Name (Box 2).');
+      let hasError = false;
+      if (!id) {
+        setFieldError(inputId, errorStudentId, 'Please enter your 10-character USN (e.g. 1TD24CS001).');
+        hasError = true;
+      }
+      if (!name) {
+        setFieldError(inputName, errorStudentName, 'Please enter your full student name.');
+        hasError = true;
+      }
+      if (hasError) {
         if (!id) inputId.focus();
         else inputName.focus();
         return;
       }
 
-      // Smart Auto-Swap: If student entered their Name in Box 1 and their USN in Box 2
-      const cleanNameAsUsn = name.toUpperCase().replace(/\s+/g, '');
-      const nameLooksLikeUsn = cleanNameAsUsn.length === 10 && /^[0-9A-Z]{10}$/.test(cleanNameAsUsn) && /\d/.test(cleanNameAsUsn) && /[A-Z]/.test(cleanNameAsUsn);
-      const idLooksLikeName = !/\d/.test(id);
+      // Smart Auto-Swap: If student entered their Name in USN field and USN in Name field
+      const cleanNameAsUsn = name.toUpperCase().split(' ').join('');
+      const nameLooksLikeUsn = cleanNameAsUsn.length === 10 && /^[0-9A-Z]{10}$/.test(cleanNameAsUsn) && /[0-9]/.test(cleanNameAsUsn) && /[A-Z]/.test(cleanNameAsUsn);
+      const idLooksLikeName = !/[0-9]/.test(id);
 
       if (idLooksLikeName && nameLooksLikeUsn) {
         // Auto-correct the fields seamlessly
@@ -1432,35 +1471,35 @@ export function getStudentHtml() {
 
       // 10-Character USN Validation & Smart Heuristics
       if (id.length !== 10) {
-        showModal('error', 'Invalid USN Length', 'Student USN must be exactly 10 characters (e.g. 1TD24CS191). You entered ' + id.length + ' characters in Box 1.');
+        setFieldError(inputId, errorStudentId, 'USN must be exactly 10 characters (e.g. 1TD24CS001). You entered ' + id.length + ' characters.');
         inputId.focus();
         return;
       }
 
       if (!/^[0-9A-Z]{10}$/.test(id)) {
-        showModal('error', 'Invalid USN Format', 'Student USN must contain only letters and numbers without spaces or symbols (e.g. 1TD24CS191).');
+        setFieldError(inputId, errorStudentId, 'USN must contain only letters and numbers without spaces or symbols (e.g. 1TD24CS001).');
         inputId.focus();
         return;
       }
 
       // Check if student entered pure letters in USN (e.g. RAMITH, TEJAS)
-      if (!/\d/.test(id)) {
-        showModal('error', 'Name Detected in USN Field', 'Box 1 contains "' + id + '" which has no numbers. Please enter your 10-character college USN (e.g. 1TD24CS191) in Box 1.');
+      if (!/[0-9]/.test(id)) {
+        setFieldError(inputId, errorStudentId, 'USN must include numbers (e.g. 1TD24CS001).');
         inputId.focus();
         return;
       }
 
       // Check if student entered only numbers in USN
       if (!/[A-Z]/.test(id)) {
-        showModal('error', 'Incomplete USN', 'Please enter your complete 10-character college USN including college and branch letters (e.g. 1TD24CS191).');
+        setFieldError(inputId, errorStudentId, 'USN must include college and branch letters (e.g. 1TD24CS001).');
         inputId.focus();
         return;
       }
 
       // Check if student entered their USN in the Name box by mistake
-      const upperName = name.toUpperCase().replace(/\s+/g, '');
-      if (upperName.length === 10 && /^[0-9A-Z]{10}$/.test(upperName) && /\d/.test(upperName) && /[A-Z]/.test(upperName)) {
-        showModal('error', 'Swapped Fields Detected', 'It looks like you entered your USN in Box 2 (Full Student Name). Please enter your Full Name (e.g. Jane Doe) in Box 2.');
+      const upperName = name.toUpperCase().split(' ').join('');
+      if (upperName.length === 10 && /^[0-9A-Z]{10}$/.test(upperName) && /[0-9]/.test(upperName) && /[A-Z]/.test(upperName)) {
+        setFieldError(inputName, errorStudentName, 'Please enter your actual full name here (not your USN).');
         inputName.focus();
         return;
       }
