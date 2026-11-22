@@ -1226,12 +1226,40 @@ export function getStudentHtml() {
             inputName.value = profile.name;
             savedProfileView.style.display = 'flex';
             profileForm.style.display = 'none';
-            btnEditProfile.style.display = 'inline-block';
+            if (btnEditProfile) btnEditProfile.style.display = 'none';
+            checkServerBindingStatus(profile);
             return profile;
           }
         }
       } catch (e) {}
       return null;
+    }
+
+    async function checkServerBindingStatus(profile) {
+      if (!profile || !profile.id) return;
+      try {
+        const res = await fetch('/api/attendance/student/webauthn-challenge?student_id=' + encodeURIComponent(profile.id));
+        const data = await res.json();
+        if (data && data.success) {
+          if (data.registered) {
+            // Device is permanently bound on server: lock profile completely, hide any change/edit button
+            if (btnEditProfile) btnEditProfile.style.display = 'none';
+          } else {
+            // Instructor has reset / unbound this student's device on server!
+            // Automatically unlock the phone so the student can re-register
+            try {
+              localStorage.removeItem(STORAGE_KEY);
+              localStorage.removeItem('attendance_student_profile_confirmed');
+            } catch (e) {}
+            currentAssertion = null;
+            savedProfileView.style.display = 'none';
+            profileForm.style.display = 'block';
+            if (btnEditProfile) btnEditProfile.style.display = 'none';
+            showModal('info', 'Device Unbound', 'Your device binding was reset by the instructor. You may now enter your Student ID and name to bind this device.');
+            inputId.focus();
+          }
+        }
+      } catch (e) {}
     }
 
     function saveAndDisplayProfile(id, name) {
@@ -1244,7 +1272,7 @@ export function getStudentHtml() {
       avatarInitials.textContent = profile.name.charAt(0).toUpperCase() || 'S';
       savedProfileView.style.display = 'flex';
       profileForm.style.display = 'none';
-      btnEditProfile.style.display = 'inline-block';
+      if (btnEditProfile) btnEditProfile.style.display = 'none';
       return profile;
     }
 
