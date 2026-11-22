@@ -883,7 +883,7 @@ export function getStudentHtml() {
       </button>
 
       <!-- Hidden camera file input for in-scanner camera option -->
-      <input type="file" id="file-camera-input" accept="image/*" capture="environment" style="display: none;">
+      <input type="file" id="file-camera-input" accept="image/*" style="display: none;">
     </div>
 
     <footer class="footer-note">
@@ -1669,6 +1669,12 @@ export function getStudentHtml() {
         activeStream.getTracks().forEach(t => t.stop());
         activeStream = null;
       }
+      if (scannerVideo) {
+        try {
+          scannerVideo.pause();
+          scannerVideo.srcObject = null;
+        } catch (e) {}
+      }
       torchActive = false;
       if (torchCircleIcon) torchCircleIcon.classList.remove('active');
     }
@@ -1939,11 +1945,11 @@ export function getStudentHtml() {
               startCamera();
             }
           }
-        }, 500);
+        }, 1200);
       }
     });
 
-    // Native Camera App photo capture handler (High-res downscaler & GPU BarcodeDetector + jsQR)
+    // Native Camera / Photo capture handler (Ultra-low memory GPU downscaler + BarcodeDetector + jsQR)
     fileCameraInput.addEventListener('change', async (e) => {
       waitingForCameraApp = false;
       const file = e.target.files && e.target.files[0];
@@ -1957,38 +1963,59 @@ export function getStudentHtml() {
       showModal('info', 'Scanning QR Photo...', 'Reading image and detecting classroom attendance code...');
 
       try {
-        const img = new Image();
-        const objectUrl = URL.createObjectURL(file);
-        await new Promise((resolve, reject) => {
-          img.onload = resolve;
-          img.onerror = reject;
-          img.src = objectUrl;
-        });
-        URL.revokeObjectURL(objectUrl);
+        let detectedText = null;
+        let c = null;
 
-        // Downscale large camera photos to optimal ~1200px dimension
-        const MAX_DIM = 1200;
-        let w = img.naturalWidth || img.width;
-        let h = img.naturalHeight || img.height;
-        if (w > MAX_DIM || h > MAX_DIM) {
-          if (w > h) {
-            h = Math.round((h * MAX_DIM) / w);
-            w = MAX_DIM;
-          } else {
-            w = Math.round((w * MAX_DIM) / h);
-            h = MAX_DIM;
+        // 1. Ultra-low RAM native downscaling via createImageBitmap (uses < 4MB instead of 250MB)
+        if ('createImageBitmap' in window) {
+          try {
+            const bitmap = await createImageBitmap(file, {
+              resizeWidth: 1000,
+              resizeQuality: 'medium'
+            });
+            c = document.createElement('canvas');
+            c.width = bitmap.width;
+            c.height = bitmap.height;
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(bitmap, 0, 0);
+            bitmap.close();
+          } catch (bmErr) {
+            c = null;
           }
         }
 
-        const c = document.createElement('canvas');
-        c.width = w;
-        c.height = h;
-        const ctx = c.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(img, 0, 0, w, h);
+        // 2. Standard Image fallback if createImageBitmap is unavailable
+        if (!c) {
+          const img = new Image();
+          const objectUrl = URL.createObjectURL(file);
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = reject;
+            img.src = objectUrl;
+          });
+          URL.revokeObjectURL(objectUrl);
 
-        let detectedText = null;
+          const MAX_DIM = 1000;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w > MAX_DIM || h > MAX_DIM) {
+            if (w > h) {
+              h = Math.round((h * MAX_DIM) / w);
+              w = MAX_DIM;
+            } else {
+              w = Math.round((w * MAX_DIM) / h);
+              h = MAX_DIM;
+            }
+          }
 
-        // 1. Native GPU BarcodeDetector (instant & resilient to angles)
+          c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, w, h);
+        }
+
+        // 3. Native GPU BarcodeDetector (instant & resilient to angles)
         if ('BarcodeDetector' in window) {
           try {
             const detector = new BarcodeDetector({ formats: ['qr_code'] });
@@ -1999,10 +2026,11 @@ export function getStudentHtml() {
           } catch (e) {}
         }
 
-        // 2. jsQR engine fallback on optimized 1200px buffer
+        // 4. jsQR engine fallback on downscaled canvas
         if (!detectedText && typeof jsQR !== 'undefined') {
-          const imgData = ctx.getImageData(0, 0, w, h);
-          const qr = jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          const imgData = ctx.getImageData(0, 0, c.width, c.height);
+          const qr = jsQR(imgData.data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
           if (qr && qr.data) {
             detectedText = qr.data;
           }
@@ -2018,7 +2046,7 @@ export function getStudentHtml() {
           }
         }
       } catch (err) {
-        showModal('error', 'Image Read Error', 'Could not process the captured photo. Please capture directly using the camera.');
+        showModal('error', 'Image Read Error', 'Could not process the photo. Please use the live camera scanner.');
         if (fullscreenScanner && fullscreenScanner.style.display === 'flex' && !isScanning) {
           startCamera();
         }
