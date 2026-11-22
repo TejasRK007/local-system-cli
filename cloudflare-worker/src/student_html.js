@@ -883,7 +883,7 @@ export function getStudentHtml() {
       </button>
 
       <!-- Hidden camera file input for in-scanner camera option -->
-      <input type="file" id="file-camera-input" accept="image/*" style="display: none;">
+      <input type="file" id="file-camera-input" accept="image/*" capture="environment" style="display: none;">
     </div>
 
     <footer class="footer-note">
