@@ -381,11 +381,14 @@ export function getStudentHtml() {
       pointer-events: none;
     }
 
-    /* Dynamic Hint Pill directly above the Big Scanner */
+    /* Dynamic Hint Pill anchored above the Big Scanner Reticle */
     .scanner-dynamic-hint {
-      position: relative;
-      top: -3mm;
-      margin-bottom: 14px;
+      position: absolute;
+      bottom: calc(100% + 14px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: 90vw;
       background: rgba(15, 23, 42, 0.82);
       border: 1px solid rgba(59, 130, 246, 0.4);
       color: #ffffff;
@@ -400,8 +403,8 @@ export function getStudentHtml() {
       -webkit-backdrop-filter: blur(10px);
       box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
       transition: all 0.35s ease;
-      max-width: 90vw;
       text-align: center;
+      pointer-events: none;
     }
 
     .scanner-dynamic-hint.highlight {
@@ -412,8 +415,8 @@ export function getStudentHtml() {
     }
 
     @keyframes hintPulse {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.04); }
+      0%, 100% { transform: translateX(-50%) scale(1); }
+      50% { transform: translateX(-50%) scale(1.04); }
     }
 
     /* Big Scanner Reticle */
@@ -919,13 +922,13 @@ export function getStudentHtml() {
 
     <!-- Center Viewfinder Target Reticle with Dynamic 3s Hint on Top -->
     <div class="scanner-viewport" id="scanner-viewport">
-      <!-- Dynamic Hint Pill (animates after 3s to 'Pinch screen to zoom in') -->
-      <div class="scanner-dynamic-hint" id="scanner-dynamic-hint">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-        <span id="scanner-hint-text">Align QR code inside frame</span>
-      </div>
-
       <div class="scanner-reticle" id="scanner-reticle">
+        <!-- Dynamic Hint Pill (anchored above reticle, does not affect reticle position) -->
+        <div class="scanner-dynamic-hint" id="scanner-dynamic-hint">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+          <span id="scanner-hint-text">Align QR code inside frame</span>
+        </div>
+
         <div class="reticle-corner tl"></div>
         <div class="reticle-corner tr"></div>
         <div class="reticle-corner bl"></div>
