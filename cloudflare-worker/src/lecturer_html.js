@@ -773,6 +773,38 @@ function getLecturerDashboardHtml() {
       box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35);
     }
 
+    .btn-session-abort {
+      height: 48px;
+      padding: 0 16px;
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1.5px solid #fca5a5;
+      border-radius: 12px;
+      font-family: var(--font-heading);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+      outline: none;
+    }
+
+    .btn-session-abort:hover {
+      background: #fee2e2;
+      border-color: #f87171;
+      color: #991b1b;
+      transform: translateY(-1px);
+      box-shadow: 0 3px 10px rgba(239, 68, 68, 0.18);
+    }
+
+    .btn-session-abort:active {
+      transform: translateY(0);
+    }
+
     /* Two-column layout */
     .attendance-layout-grid {
       display: grid;
@@ -1603,14 +1635,24 @@ function getLecturerDashboardHtml() {
           </div>
         </div>
 
-        <!-- Stop Session Button (shown when active) -->
+        <!-- Stop & Abort Session Buttons (shown when active) -->
         <div id="active-session-actions" style="display: none; margin-bottom: 14px;">
-          <button type="button" class="btn-session-main btn-stop-session" id="btn-session-end">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M6 6h12v12H6z"/>
-            </svg>
-            <span>Stop Attendance Session</span>
-          </button>
+          <div style="display: flex; gap: 10px; align-items: stretch;">
+            <button type="button" class="btn-session-main btn-stop-session" id="btn-session-end" style="flex: 1;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M6 6h12v12H6z"/>
+              </svg>
+              <span>Stop Attendance Session</span>
+            </button>
+            <button type="button" class="btn-session-abort" id="btn-session-abort" title="Discard accidental session without saving records">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="15" y1="9" x2="9" y2="15"></line>
+                <line x1="9" y1="9" x2="15" y2="15"></line>
+              </svg>
+              <span>Abort Session</span>
+            </button>
+          </div>
         </div>
 
         <!-- Main QR Display -->
@@ -1937,6 +1979,51 @@ function getLecturerDashboardHtml() {
           <button type="submit" class="pill-btn pill-btn-dark" id="btn-submit-matrix-student">Add to Roster</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Abort Session Confirmation Modal -->
+  <div class="modal-backdrop" id="modal-abort-session" style="display: none;">
+    <div class="modal-box" style="max-width: 460px; text-align: center;">
+      <div style="width: 56px; height: 56px; border-radius: 50%; background: #fef2f2; color: #dc2626; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px;">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+      </div>
+
+      <h3 style="font-family: var(--font-heading); font-size: 19px; font-weight: 800; color: #0f172a; margin-bottom: 8px;">
+        Abort Attendance Session?
+      </h3>
+
+      <p style="font-size: 13.5px; color: #64748b; line-height: 1.5; margin-bottom: 18px;">
+        This session was started by mistake. Aborting will <strong style="color: #b91c1c;">permanently discard</strong> this session without recording attendance or affecting student statistics.
+      </p>
+
+      <!-- Confirmation Tick Mark Checkbox -->
+      <div style="background: #fff1f2; border: 1.5px dashed #fca5a5; border-radius: 12px; padding: 14px 16px; margin-bottom: 22px; text-align: left;">
+        <label for="chk-confirm-abort" style="display: flex; align-items: flex-start; gap: 12px; cursor: pointer; user-select: none;">
+          <input type="checkbox" id="chk-confirm-abort" style="width: 20px; height: 20px; min-width: 20px; margin-top: 1px; accent-color: #dc2626; cursor: pointer;" />
+          <span style="font-size: 13.5px; font-weight: 600; color: #991b1b; line-height: 1.4;">
+            I confirm this session was started by mistake and should be discarded.
+          </span>
+        </label>
+      </div>
+
+      <!-- Action Buttons -->
+      <div style="display: flex; gap: 10px;">
+        <button type="button" class="pill-btn pill-btn-outline" id="btn-cancel-abort" style="flex: 1; height: 44px; justify-content: center; font-size: 14px; font-weight: 600;">
+          Keep Session
+        </button>
+        <button type="button" class="pill-btn" id="btn-confirm-abort" disabled style="flex: 1; height: 44px; justify-content: center; font-size: 14px; font-weight: 700; background: #dc2626; color: #ffffff; border: 1px solid #dc2626; opacity: 0.45; cursor: not-allowed; transition: all 0.2s;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+          </svg>
+          <span>Abort &amp; Discard</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -2362,6 +2449,11 @@ function getLecturerDashboardHtml() {
     const editModeIndicator = document.getElementById('edit-mode-indicator');
     const btnMenuManageClasses = document.getElementById('btn-menu-manage-classes');
     const btnSessionEnd = document.getElementById('btn-session-end');
+    const btnSessionAbort = document.getElementById('btn-session-abort');
+    const modalAbortSession = document.getElementById('modal-abort-session');
+    const chkConfirmAbort = document.getElementById('chk-confirm-abort');
+    const btnCancelAbort = document.getElementById('btn-cancel-abort');
+    const btnConfirmAbort = document.getElementById('btn-confirm-abort');
     const activeSessionActions = document.getElementById('active-session-actions');
 
     // Manual Entry during Live Session Elements
@@ -3258,6 +3350,89 @@ function getLecturerDashboardHtml() {
 
     if (btnSessionEnd) {
       btnSessionEnd.addEventListener('click', endCurrentSession);
+    }
+
+    function openAbortModal() {
+      if (!activeSession) return;
+      if (chkConfirmAbort) chkConfirmAbort.checked = false;
+      if (btnConfirmAbort) {
+        btnConfirmAbort.disabled = true;
+        btnConfirmAbort.style.opacity = '0.45';
+        btnConfirmAbort.style.cursor = 'not-allowed';
+        btnConfirmAbort.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg><span>Abort &amp; Discard</span>';
+      }
+      if (modalAbortSession) modalAbortSession.style.display = 'flex';
+    }
+
+    function closeAbortModal() {
+      if (modalAbortSession) modalAbortSession.style.display = 'none';
+      if (chkConfirmAbort) chkConfirmAbort.checked = false;
+    }
+
+    if (btnSessionAbort) {
+      btnSessionAbort.addEventListener('click', openAbortModal);
+    }
+
+    if (chkConfirmAbort && btnConfirmAbort) {
+      chkConfirmAbort.addEventListener('change', () => {
+        const isChecked = chkConfirmAbort.checked;
+        btnConfirmAbort.disabled = !isChecked;
+        btnConfirmAbort.style.opacity = isChecked ? '1' : '0.45';
+        btnConfirmAbort.style.cursor = isChecked ? 'pointer' : 'not-allowed';
+      });
+    }
+
+    if (btnCancelAbort) {
+      btnCancelAbort.addEventListener('click', closeAbortModal);
+    }
+
+    if (modalAbortSession) {
+      modalAbortSession.addEventListener('click', (e) => {
+        if (e.target === modalAbortSession) {
+          closeAbortModal();
+        }
+      });
+    }
+
+    if (btnConfirmAbort) {
+      btnConfirmAbort.addEventListener('click', async () => {
+        if (btnConfirmAbort.disabled || !chkConfirmAbort.checked) return;
+        const abortingSessionId = activeSession ? activeSession.session_id : null;
+
+        btnConfirmAbort.disabled = true;
+        btnConfirmAbort.style.opacity = '0.7';
+        btnConfirmAbort.innerHTML = '<span>Aborting...</span>';
+
+        try {
+          const res = await fetch('/api/attendance/session/abort', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ session_id: abortingSessionId })
+          });
+          const data = await res.json();
+          if (data && data.success) {
+            closeAbortModal();
+            activeSession = null;
+            if (lastCompletedSessionId === abortingSessionId) {
+              lastCompletedSessionId = null;
+              try { localStorage.removeItem('last_attendance_session_id'); } catch (e) {}
+            }
+            renderIdleSession();
+            showToast('Attendance session aborted and discarded.', 'info');
+          } else {
+            showToast((data && data.error) || 'Failed to abort session.', 'danger');
+            btnConfirmAbort.disabled = false;
+            btnConfirmAbort.style.opacity = '1';
+            btnConfirmAbort.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg><span>Abort &amp; Discard</span>';
+          }
+        } catch (err) {
+          console.error('Error aborting session:', err);
+          showToast('Network error while aborting session.', 'danger');
+          btnConfirmAbort.disabled = false;
+          btnConfirmAbort.style.opacity = '1';
+          btnConfirmAbort.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg><span>Abort &amp; Discard</span>';
+        }
+      });
     }
 
     btnSessionToggle.addEventListener('click', async () => {

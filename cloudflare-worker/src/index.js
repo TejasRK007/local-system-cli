@@ -932,6 +932,38 @@ export default {
       });
     }
 
+    // Abort Session (discard accidental session without saving records)
+    if (pathname === '/api/attendance/session/abort' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      let targetId = body.session_id;
+      if (!targetId) {
+        const row = await env.DB.prepare(
+          'SELECT id FROM attendance_sessions WHERE is_active = 1 ORDER BY created_at DESC LIMIT 1'
+        ).first();
+        if (row) targetId = row.id;
+      }
+
+      if (targetId) {
+        await env.DB.prepare('DELETE FROM attendance_records WHERE session_id = ?').bind(targetId).run();
+        await env.DB.prepare('DELETE FROM attendance_tokens WHERE session_id = ?').bind(targetId).run();
+        await env.DB.prepare('DELETE FROM attendance_sessions WHERE id = ?').bind(targetId).run();
+      } else {
+        await env.DB.prepare('DELETE FROM attendance_sessions WHERE is_active = 1').run();
+      }
+
+      return jsonResponse({
+        success: true,
+        message: 'Attendance session aborted and discarded.'
+      });
+    }
+
     // -------------------------------------------------------------------------
     // Student WebAuthn Challenge & Registration Status
     // -------------------------------------------------------------------------
