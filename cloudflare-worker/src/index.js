@@ -1007,6 +1007,19 @@ export default {
       let courseName = sess ? sess.course_name : '';
       let section = sess ? sess.section : '';
 
+      // Only when session is stopped properly, write attendees to permanent course_students roster
+      if (targetId && courseName && section) {
+        await env.DB.prepare(`
+          INSERT INTO course_students (course_name, section, student_id, student_name)
+          SELECT DISTINCT ?, ?, student_id, student_name
+          FROM attendance_records
+          WHERE session_id = ?
+          ON CONFLICT(course_name, section, student_id) DO UPDATE SET
+            student_name = excluded.student_name,
+            updated_at = CURRENT_TIMESTAMP
+        `).bind(courseName, section, targetId).run();
+      }
+
       if (targetId) {
         const cntRow = await env.DB.prepare(
           'SELECT COUNT(*) as cnt FROM attendance_records WHERE session_id = ?'
@@ -1692,12 +1705,6 @@ export default {
 
       if (rosterEntry && rosterEntry.student_name) {
         sName = rosterEntry.student_name;
-      } else {
-        await env.DB.prepare(
-          `INSERT INTO course_students (course_name, section, student_id, student_name)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT(course_name, section, student_id) DO NOTHING`
-        ).bind(courseName, section, sId, sName).run();
       }
 
       const fullDevInfo = hardwareHash ? `${devInfo} [${hardwareHash}]` : devInfo;
@@ -1862,15 +1869,7 @@ export default {
         return jsonResponse({ success: false, error: 'Session not found.' }, 404);
       }
 
-      // Add to course_students master roster
-      await env.DB.prepare(
-        `INSERT INTO course_students (course_name, section, student_id, student_name)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(course_name, section, student_id)
-         DO UPDATE SET student_name = excluded.student_name, updated_at = CURRENT_TIMESTAMP`
-      ).bind(sess.course_name, sess.section, sId, sName).run();
-
-      // Record attendance for this session
+      // Record attendance for this session (will be committed to course_students upon session completion)
       await env.DB.prepare(
         `INSERT INTO attendance_records (session_id, student_id, student_name, device_info)
          VALUES (?, ?, ?, 'Manual Lecturer Entry')
