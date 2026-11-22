@@ -1019,6 +1019,117 @@ export default {
     }
 
     // -------------------------------------------------------------------------
+    // Student Direct Hardware Device Binding (outside or inside class hours)
+    // -------------------------------------------------------------------------
+
+    if (pathname === '/api/attendance/student/bind-device' && method === 'POST') {
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const studentId = (body.student_id || '').trim().toUpperCase();
+      const studentName = (body.student_name || '').trim();
+      const webauthn = body.webauthn || {};
+      const hardwareHash = (body.hardware_hash || '').trim();
+      const devInfo = (body.device_info || '').trim();
+
+      if (!studentId || !studentName) {
+        return jsonResponse({ success: false, error: 'Student ID (USN) and Full Name are required.' }, 400);
+      }
+      if (!isValidUsn(studentId)) {
+        return jsonResponse({ success: false, error: 'Student ID must be a valid 10-character college USN (e.g. 1TD24CS001).' }, 400);
+      }
+      if (!webauthn || !webauthn.credential_id || !webauthn.public_key) {
+        return jsonResponse({ success: false, error: 'Biometric screen lock verification is required to bind this phone.' }, 400);
+      }
+
+      // Validate public key format (P-256 SPKI)
+      try {
+        await crypto.subtle.importKey(
+          'spki',
+          base64ToBuffer(webauthn.public_key),
+          { name: 'ECDSA', namedCurve: 'P-256' },
+          false,
+          ['verify']
+        );
+      } catch (err) {
+        return jsonResponse({
+          success: false,
+          error: 'Invalid hardware device public key format.'
+        }, 400);
+      }
+
+      // Verify challenge freshness if clientData is present on registration
+      if (webauthn.clientData) {
+        try {
+          const clientDataStr = new TextDecoder().decode(base64ToBuffer(webauthn.clientData));
+          const clientDataObj = JSON.parse(clientDataStr);
+          let b64 = String(clientDataObj.challenge).replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4 !== 0) b64 += '=';
+          const decodedChallengeStr = atob(b64);
+          const isChallengeValid = await verifySignedChallenge(decodedChallengeStr, studentId, env);
+          if (!isChallengeValid) {
+            return jsonResponse({
+              success: false,
+              error: 'Biometric registration challenge expired or invalid. Please try again.'
+            }, 403);
+          }
+        } catch (err) {}
+      }
+
+      // Check if student already has a registered device in student_credentials
+      const existing = await env.DB.prepare(
+        'SELECT credential_id FROM student_credentials WHERE student_id = ?'
+      ).bind(studentId).first();
+
+      if (existing) {
+        return jsonResponse({
+          success: false,
+          already_bound: true,
+          error: `Student ${studentId} is already bound to a registered device. To bind a new phone, ask your course instructor to reset your device lock.`
+        }, 403);
+      }
+
+      // Anti-Proxy: Check if this physical passkey is already bound to another student
+      const hardwareDeviceId = webauthn.credential_id;
+      const existingOwner = await env.DB.prepare(
+        'SELECT student_id FROM student_credentials WHERE credential_id = ? AND student_id != ?'
+      ).bind(hardwareDeviceId, studentId).first();
+
+      if (existingOwner) {
+        return jsonResponse({
+          success: false,
+          device_already_used: true,
+          error: `Proxy Blocked: This physical phone is already registered to student ${existingOwner.student_id}. Each phone may only be bound to one student.`
+        }, 403);
+      }
+
+      // Register passkey in student_credentials
+      await env.DB.prepare(
+        `INSERT INTO student_credentials (student_id, credential_id, public_key, algorithm)
+         VALUES (?, ?, ?, -7)
+         ON CONFLICT(student_id) DO UPDATE SET
+           credential_id = excluded.credential_id,
+           public_key = excluded.public_key,
+           updated_at = CURRENT_TIMESTAMP`
+      ).bind(studentId, hardwareDeviceId, webauthn.public_key).run();
+
+      // Ensure student name is populated in course_students
+      await env.DB.prepare(
+        `INSERT INTO course_students (course_name, section, student_id, student_name)
+         VALUES ('General', '', ?, ?)
+         ON CONFLICT(course_name, section, student_id) DO UPDATE SET
+           student_name = excluded.student_name`
+      ).bind(studentId, studentName).run();
+
+      return jsonResponse({
+        success: true,
+        student_id: studentId,
+        student_name: studentName,
+        message: `Device successfully bound to Student ID ${studentId}.`
+      });
+    }
+
+    // -------------------------------------------------------------------------
     // Lecturer Reset Student Device Binding (Biometric / Passkey hardware lock)
     // -------------------------------------------------------------------------
 

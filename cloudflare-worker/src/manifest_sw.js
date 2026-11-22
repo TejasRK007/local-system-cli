@@ -32,7 +32,7 @@ export function getManifestJson() {
 
 export function getServiceWorkerJs() {
   return `
-const CACHE_NAME = 'attendance-sw-v33';
+const CACHE_NAME = 'attendance-sw-v34';
 const PRECACHE_ASSETS = [
   '/student',
   '/manifest.json'

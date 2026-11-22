@@ -876,13 +876,12 @@ export function getStudentHtml() {
         </div>
       </form>
 
-      <!-- Primary Action: Proceed to Scan -->
+      <!-- Primary Action: Proceed to Scan / Bind Device -->
       <button type="button" class="btn-primary" id="btn-proceed-scan">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-          <circle cx="12" cy="13" r="4"></circle>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="btn-proceed-scan-icon">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
         </svg>
-        <span id="btn-proceed-scan-text">Proceed to Scan</span>
+        <span id="btn-proceed-scan-text">Bind This Device</span>
       </button>
 
       <!-- Hidden camera file input for in-scanner camera option -->
@@ -1039,7 +1038,7 @@ export function getStudentHtml() {
 
       <div style="display: flex; gap: 10px;">
         <button type="button" class="btn-secondary" id="btn-cancel-confirm" style="flex: 1; height: 46px; border: 1px solid #cbd5e1; border-radius: 10px; font-weight: 700; font-size: 13.5px; background: #ffffff;">Edit Details</button>
-        <button type="button" class="btn-primary" id="btn-proceed-confirm" disabled style="flex: 2; height: 46px; font-size: 14px; opacity: 0.45; cursor: not-allowed;">Confirm &amp; Proceed</button>
+        <button type="button" class="btn-primary" id="btn-proceed-confirm" disabled style="flex: 2; height: 46px; font-size: 14px; opacity: 0.45; cursor: not-allowed;">Confirm &amp; Bind Device</button>
       </div>
     </div>
   </div>
@@ -1066,6 +1065,7 @@ export function getStudentHtml() {
 
     // WebAuthn state
     let currentAssertion = null;
+    let isDeviceBound = false;
 
     // DOM Elements
     const profileForm = document.getElementById('profile-form');
@@ -1080,6 +1080,7 @@ export function getStudentHtml() {
     const btnEditProfile = document.getElementById('btn-edit-profile');
     const btnProceedScan = document.getElementById('btn-proceed-scan');
     const btnProceedScanText = document.getElementById('btn-proceed-scan-text');
+    const btnProceedScanIcon = document.getElementById('btn-proceed-scan-icon');
     const fileCameraInput = document.getElementById('file-camera-input');
     const btnOpenCameraApp = document.getElementById('btn-open-camera-app');
     const btnFallbackCameraApp = document.getElementById('btn-fallback-camera-app');
@@ -1217,6 +1218,7 @@ export function getStudentHtml() {
             if (cleanId.length !== 10 || !/^[0-9A-Z]{10}$/.test(cleanId) || !/[0-9]/.test(cleanId) || !/[A-Z]/.test(cleanId)) {
               localStorage.removeItem(STORAGE_KEY);
               localStorage.removeItem('attendance_student_profile_confirmed');
+              updateActionButtonMode(false);
               return null;
             }
             displayProfileName.textContent = profile.name;
@@ -1227,11 +1229,20 @@ export function getStudentHtml() {
             savedProfileView.style.display = 'flex';
             profileForm.style.display = 'none';
             if (btnEditProfile) btnEditProfile.style.display = 'none';
+
+            const confirmedUsn = localStorage.getItem('attendance_student_profile_confirmed');
+            if (confirmedUsn === cleanId) {
+              updateActionButtonMode(true);
+            } else {
+              updateActionButtonMode(false);
+            }
+
             checkServerBindingStatus(profile);
             return profile;
           }
         }
       } catch (e) {}
+      updateActionButtonMode(false);
       return null;
     }
 
@@ -1244,6 +1255,7 @@ export function getStudentHtml() {
           if (data.registered) {
             // Device is permanently bound on server: lock profile completely, hide any change/edit button
             if (btnEditProfile) btnEditProfile.style.display = 'none';
+            updateActionButtonMode(true);
           } else {
             // Instructor has reset / unbound this student's device on server!
             // Automatically unlock the phone so the student can re-register
@@ -1255,6 +1267,7 @@ export function getStudentHtml() {
             savedProfileView.style.display = 'none';
             profileForm.style.display = 'block';
             if (btnEditProfile) btnEditProfile.style.display = 'none';
+            updateActionButtonMode(false);
             showModal('info', 'Device Unbound', 'Your device binding was reset by the instructor. You may now enter your Student ID and name to bind this device.');
             inputId.focus();
           }
@@ -1449,16 +1462,39 @@ export function getStudentHtml() {
       }
     }
 
+    function updateActionButtonMode(isBound) {
+      isDeviceBound = !!isBound;
+      if (!btnProceedScanText || !btnProceedScanIcon) return;
+      if (isDeviceBound) {
+        btnProceedScanText.textContent = 'Proceed to Scan';
+        btnProceedScanIcon.innerHTML = '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle>';
+      } else {
+        btnProceedScanText.textContent = 'Bind This Device';
+        btnProceedScanIcon.innerHTML = '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>';
+      }
+    }
+
     function resetProceedButton() {
-      btnProceedScan.disabled = false;
-      btnProceedScanText.textContent = 'Proceed to Scan';
+      if (btnProceedScan) btnProceedScan.disabled = false;
+      if (btnProceedScanText) {
+        btnProceedScanText.textContent = isDeviceBound ? 'Proceed to Scan' : 'Bind This Device';
+      }
     }
 
     // -------------------------------------------------------------------------
-    // Primary Action: Tap Proceed to Scan -> Registration Review -> Verify Lock -> Open Full Screen
+    // Primary Action: Tap Proceed to Scan / Bind Device
     // -------------------------------------------------------------------------
 
     btnProceedScan.addEventListener('click', async () => {
+      // If already bound and profile is showing, proceed directly to scanner
+      if (isDeviceBound && savedProfileView && savedProfileView.style.display !== 'none') {
+        const profile = getActiveProfile();
+        if (profile) {
+          await proceedToScanFlow(profile);
+          return;
+        }
+      }
+
       clearFieldErrors();
       let id = inputId.value.trim().toUpperCase().split(' ').join('');
       let name = inputName.value.trim();
@@ -1528,29 +1564,22 @@ export function getStudentHtml() {
         return;
       }
 
-      // First-time or modified student identity: show confirmation review modal
-      const confirmedUsn = localStorage.getItem('attendance_student_profile_confirmed');
-      if (confirmedUsn !== id) {
-        if (confirmModalUsn) confirmModalUsn.textContent = id;
-        if (confirmModalName) confirmModalName.textContent = name;
-        if (chkConfirmDetails) {
-          chkConfirmDetails.checked = false;
-          if (btnProceedConfirm) {
-            btnProceedConfirm.disabled = true;
-            btnProceedConfirm.style.opacity = '0.45';
-            btnProceedConfirm.style.cursor = 'not-allowed';
-          }
-          if (confirmCheckboxLabel) {
-            confirmCheckboxLabel.style.borderColor = '#cbd5e1';
-            confirmCheckboxLabel.style.background = '#ffffff';
-          }
+      // Show confirmation review modal before binding
+      if (confirmModalUsn) confirmModalUsn.textContent = id;
+      if (confirmModalName) confirmModalName.textContent = name;
+      if (chkConfirmDetails) {
+        chkConfirmDetails.checked = false;
+        if (btnProceedConfirm) {
+          btnProceedConfirm.disabled = true;
+          btnProceedConfirm.style.opacity = '0.45';
+          btnProceedConfirm.style.cursor = 'not-allowed';
         }
-        if (modalConfirmRegistration) modalConfirmRegistration.style.display = 'flex';
-        return;
+        if (confirmCheckboxLabel) {
+          confirmCheckboxLabel.style.borderColor = '#cbd5e1';
+          confirmCheckboxLabel.style.background = '#ffffff';
+        }
       }
-
-      const profile = saveAndDisplayProfile(id, name);
-      await proceedToScanFlow(profile);
+      if (modalConfirmRegistration) modalConfirmRegistration.style.display = 'flex';
     });
 
     if (chkConfirmDetails && btnProceedConfirm) {
@@ -1588,11 +1617,55 @@ export function getStudentHtml() {
         if (modalConfirmRegistration) modalConfirmRegistration.style.display = 'none';
         const id = inputId.value.trim().toUpperCase();
         const name = inputName.value.trim();
+
+        btnProceedScan.disabled = true;
+        btnProceedScanText.textContent = 'Binding Device...';
+
         try {
-          localStorage.setItem('attendance_student_profile_confirmed', id);
-        } catch (e) {}
-        const profile = saveAndDisplayProfile(id, name);
-        await proceedToScanFlow(profile);
+          const profile = { id, name };
+          const assertion = await verifyDeviceLock(profile);
+          if (!assertion) {
+            resetProceedButton();
+            return;
+          }
+
+          // Register device binding directly on server (works outside class hours!)
+          const bindRes = await fetch('/api/attendance/student/bind-device', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              student_id: id,
+              student_name: name,
+              webauthn: assertion,
+              hardware_hash: getHardwareChipHash(),
+              device_info: navigator.userAgent
+            })
+          });
+
+          const bindData = await bindRes.json();
+          if (!bindData.success) {
+            resetProceedButton();
+            if (bindData.device_already_used) {
+              showModal('error', 'Proxy Blocked: Device Bound', bindData.error || 'This physical phone is already registered to another student.');
+            } else {
+              showModal('error', 'Device Binding Failed', bindData.error || 'Could not bind device.');
+            }
+            return;
+          }
+
+          try {
+            localStorage.setItem('attendance_student_profile_confirmed', id);
+          } catch (e) {}
+
+          saveAndDisplayProfile(id, name);
+          updateActionButtonMode(true);
+          resetProceedButton();
+
+          showModal('success', 'Device Bound Successfully', 'Your physical phone has been securely registered to Student ID ' + id + '. When in class, tap "Proceed to Scan" to record attendance.');
+        } catch (err) {
+          resetProceedButton();
+          showModal('error', 'Binding Error', err.message || 'An unexpected error occurred during device binding.');
+        }
       });
     }
 
