@@ -1445,7 +1445,7 @@ export function getStudentHtml() {
 
       // Check if student entered pure letters in USN (e.g. RAMITH, TEJAS)
       if (!/\d/.test(id)) {
-        showModal('error', 'Name Detected in USN Field', 'You entered a name in Box 1 (USN). Please enter your 10-character college USN (e.g. 1TD24CS191) in Box 1.');
+        showModal('error', 'Name Detected in USN Field', 'Box 1 contains "' + id + '" which has no numbers. Please enter your 10-character college USN (e.g. 1TD24CS191) in Box 1.');
         inputId.focus();
         return;
       }
@@ -2280,6 +2280,11 @@ export function getStudentHtml() {
 
     // Initialize
     window.addEventListener('DOMContentLoaded', () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then((regs) => {
+          for (const reg of regs) reg.update();
+        });
+      }
       loadSavedProfile();
 
       const params = new URLSearchParams(window.location.search);

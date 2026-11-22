@@ -287,7 +287,10 @@ export default {
 
     if (pathname === '/sw.js') {
       return new Response(getServiceWorkerJs(), {
-        headers: { 'Content-Type': 'application/javascript; charset=utf-8' }
+        headers: {
+          'Content-Type': 'application/javascript; charset=utf-8',
+          'Cache-Control': 'no-cache, no-store, must-revalidate, max-age=0'
+        }
       });
     }
 
