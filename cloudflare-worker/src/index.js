@@ -62,6 +62,13 @@ async function generateQrSvg(url) {
   }
 }
 
+function isValidUsn(usn) {
+  if (typeof usn !== 'string') return false;
+  const clean = usn.trim().toUpperCase();
+  // USN must be exactly 10 alphanumeric characters and contain both letters and digits (e.g. 1BY24CS001)
+  return clean.length === 10 && /^[0-9A-Z]{10}$/.test(clean) && /\d/.test(clean) && /[A-Z]/.test(clean);
+}
+
 function parseCookies(request) {
   const cookieHeader = request.headers.get('Cookie') || '';
   const cookies = {};
@@ -973,6 +980,9 @@ export default {
       if (!studentId) {
         return jsonResponse({ success: false, error: 'Student ID (USN) is required.' }, 400);
       }
+      if (!isValidUsn(studentId)) {
+        return jsonResponse({ success: false, error: 'Student ID (USN) must be exactly 10 alphanumeric characters (e.g. 1BY24CS001).' }, 400);
+      }
 
       const credRow = await env.DB.prepare(
         'SELECT credential_id, public_key, algorithm FROM student_credentials WHERE student_id = ?'
@@ -1117,6 +1127,9 @@ export default {
 
       if (!sId || !sName) {
         return jsonResponse({ success: false, error: 'Both Student ID (USN) and Full Name are required.' }, 400);
+      }
+      if (!isValidUsn(sId)) {
+        return jsonResponse({ success: false, error: 'Student ID (USN) must be exactly 10 alphanumeric characters (e.g. 1BY24CS001).' }, 400);
       }
 
       if (!body.is_standalone) {
@@ -1466,6 +1479,9 @@ export default {
       if (!oldId || !newId) {
         return jsonResponse({ success: false, error: 'Student ID (USN) is required.' }, 400);
       }
+      if (!isValidUsn(newId)) {
+        return jsonResponse({ success: false, error: 'Student ID (USN) must be exactly 10 alphanumeric characters (e.g. 1BY24CS001).' }, 400);
+      }
       if (!newName) {
         return jsonResponse({ success: false, error: 'Student name cannot be empty.' }, 400);
       }
@@ -1560,6 +1576,9 @@ export default {
       if (!sessionId || !sId || !sName) {
         return jsonResponse({ success: false, error: 'Session ID, Student USN, and Name are required.' }, 400);
       }
+      if (!isValidUsn(sId)) {
+        return jsonResponse({ success: false, error: 'Student ID (USN) must be exactly 10 alphanumeric characters (e.g. 1BY24CS001).' }, 400);
+      }
 
       const sess = await env.DB.prepare(
         'SELECT course_name, section, is_active FROM attendance_sessions WHERE id = ?'
@@ -1610,6 +1629,9 @@ export default {
 
       if (!courseName || !section || !sId || !sName) {
         return jsonResponse({ success: false, error: 'Course name, section, student USN, and name are required.' }, 400);
+      }
+      if (!isValidUsn(sId)) {
+        return jsonResponse({ success: false, error: 'Student USN must be exactly 10 alphanumeric characters (e.g. 1BY24CS001).' }, 400);
       }
 
       await env.DB.prepare(

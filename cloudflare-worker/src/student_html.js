@@ -846,8 +846,8 @@ export function getStudentHtml() {
       <form id="profile-form" onsubmit="return false;">
         <div class="form-group">
           <label class="form-label" for="input-student-id">Student ID / USN</label>
-          <input type="text" class="form-input" id="input-student-id" placeholder="Enter Student ID / USN" required autocomplete="off" autocapitalize="characters" style="text-transform: uppercase;">
-          <div class="form-hint">Stored securely on your phone. Bound to your screen lock.</div>
+          <input type="text" class="form-input" id="input-student-id" placeholder="e.g. 1BY24CS001" maxlength="10" minlength="10" required autocomplete="off" autocapitalize="characters" style="text-transform: uppercase;">
+          <div class="form-hint">Must be your exact 10-character university USN (e.g. 1BY24CS001).</div>
         </div>
 
         <div class="form-group">
@@ -1180,10 +1180,17 @@ export function getStudentHtml() {
         if (raw) {
           const profile = JSON.parse(raw);
           if (profile && profile.id && profile.name) {
+            const cleanId = (profile.id || '').trim().toUpperCase();
+            // Automatically reset locally saved profile if it does not meet the 10-char USN rule
+            if (cleanId.length !== 10 || !/^[0-9A-Z]{10}$/.test(cleanId) || !/\d/.test(cleanId) || !/[A-Z]/.test(cleanId)) {
+              localStorage.removeItem(STORAGE_KEY);
+              localStorage.removeItem('attendance_student_profile_confirmed');
+              return null;
+            }
             displayProfileName.textContent = profile.name;
-            displayProfileId.textContent = profile.id.toUpperCase();
+            displayProfileId.textContent = cleanId;
             avatarInitials.textContent = profile.name.charAt(0).toUpperCase() || 'S';
-            inputId.value = profile.id.toUpperCase();
+            inputId.value = cleanId;
             inputName.value = profile.name;
             savedProfileView.style.display = 'flex';
             profileForm.style.display = 'none';
@@ -1399,6 +1406,41 @@ export function getStudentHtml() {
         showModal('error', 'Missing Information', 'Please provide both your Student ID (USN) and Full Name.');
         if (!id) inputId.focus();
         else inputName.focus();
+        return;
+      }
+
+      // 10-Character USN Validation & Smart Heuristics
+      if (id.length !== 10) {
+        showModal('error', 'Invalid USN Length', 'Student USN must be exactly 10 characters (e.g. 1BY24CS001). You entered ' + id.length + ' characters.');
+        inputId.focus();
+        return;
+      }
+
+      if (!/^[0-9A-Z]{10}$/.test(id)) {
+        showModal('error', 'Invalid USN Format', 'Student USN must contain only letters and numbers without spaces or symbols (e.g. 1BY24CS001).');
+        inputId.focus();
+        return;
+      }
+
+      // Check if student entered pure letters in USN (e.g. RAMITH, TEJAS)
+      if (!/\d/.test(id)) {
+        showModal('error', 'Name Detected in USN Field', 'It appears you entered a name in the USN field. Please enter your 10-character college USN (e.g. 1BY24CS001).');
+        inputId.focus();
+        return;
+      }
+
+      // Check if student entered only numbers in USN
+      if (!/[A-Z]/.test(id)) {
+        showModal('error', 'Incomplete USN', 'Please enter your complete 10-character college USN including college and branch letters (e.g. 1BY24CS001).');
+        inputId.focus();
+        return;
+      }
+
+      // Check if student entered their USN in the Name box by mistake
+      const upperName = name.toUpperCase();
+      if (upperName.length === 10 && /^[0-9A-Z]{10}$/.test(upperName) && /\d/.test(upperName) && /[A-Z]/.test(upperName)) {
+        showModal('error', 'Swapped Fields Detected', 'It looks like you entered your USN in the "Full Student Name" field. Please enter your Full Name (e.g. Jane Doe) in the second box.');
+        inputName.focus();
         return;
       }
 

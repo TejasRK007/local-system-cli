@@ -1896,8 +1896,8 @@ function getLecturerDashboardHtml() {
 
       <div class="form-group">
         <label class="form-label" for="edit-student-usn">Student ID / USN</label>
-        <input type="text" class="form-input" id="edit-student-usn" required style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
-        <span style="font-size: 11px; color: #64748b;">Auto-converted to uppercase</span>
+        <input type="text" class="form-input" id="edit-student-usn" required maxlength="10" placeholder="e.g. 1BY24CS001" style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
+        <span style="font-size: 11px; color: #64748b;">Must be exact 10 characters (letters &amp; numbers)</span>
       </div>
 
       <div class="form-group">
@@ -1939,7 +1939,7 @@ function getLecturerDashboardHtml() {
       <form id="form-manual-entry">
         <div class="form-group">
           <label class="form-label" for="manual-student-usn">Student ID / USN</label>
-          <input type="text" class="form-input" id="manual-student-usn" required placeholder="Enter Student USN" style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
+          <input type="text" class="form-input" id="manual-student-usn" required placeholder="e.g. 1BY24CS001 (10 chars)" maxlength="10" style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
         </div>
         <div class="form-group">
           <label class="form-label" for="manual-student-name">Full Student Name</label>
@@ -1967,7 +1967,7 @@ function getLecturerDashboardHtml() {
       <form id="form-matrix-add-student">
         <div class="form-group">
           <label class="form-label" for="matrix-new-student-usn">Student ID / USN</label>
-          <input type="text" class="form-input" id="matrix-new-student-usn" required placeholder="Enter Student USN" style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
+          <input type="text" class="form-input" id="matrix-new-student-usn" required placeholder="e.g. 1BY24CS001 (10 chars)" maxlength="10" style="font-family: monospace; font-weight: 700; text-transform: uppercase;">
         </div>
         <div class="form-group">
           <label class="form-label" for="matrix-new-student-name">Full Student Name</label>
@@ -2537,6 +2537,12 @@ function getLecturerDashboardHtml() {
           return;
         }
 
+        if (usn.length !== 10 || !/^[0-9A-Z]{10}$/.test(usn) || !/\d/.test(usn) || !/[A-Z]/.test(usn)) {
+          manualEntryError.textContent = 'Student USN must be exactly 10 alphanumeric characters (e.g. 1BY24CS001).';
+          manualEntryError.style.display = 'block';
+          return;
+        }
+
         const origBtnText = btnSubmitManualEntry.innerHTML;
         btnSubmitManualEntry.disabled = true;
         btnSubmitManualEntry.innerHTML = '<span>Marking...</span>';
@@ -2614,6 +2620,12 @@ function getLecturerDashboardHtml() {
         const name = matrixNewStudentName.value.trim();
         if (!usn || !name) {
           matrixStudentError.textContent = 'Both USN and Student Name are required.';
+          matrixStudentError.style.display = 'block';
+          return;
+        }
+
+        if (usn.length !== 10 || !/^[0-9A-Z]{10}$/.test(usn) || !/\d/.test(usn) || !/[A-Z]/.test(usn)) {
+          matrixStudentError.textContent = 'Student USN must be exactly 10 alphanumeric characters (e.g. 1BY24CS001).';
           matrixStudentError.style.display = 'block';
           return;
         }
@@ -3603,6 +3615,11 @@ function getLecturerDashboardHtml() {
 
       if (!newUsn || !newName) {
         showToast('Both USN and Student Name are required.', 'warning');
+        return;
+      }
+
+      if (newUsn.length !== 10 || !/^[0-9A-Z]{10}$/.test(newUsn) || !/\d/.test(newUsn) || !/[A-Z]/.test(newUsn)) {
+        showToast('Student USN must be exactly 10 alphanumeric characters (e.g. 1BY24CS001).', 'warning');
         return;
       }
 
