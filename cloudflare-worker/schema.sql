@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS lecturer_sessions (
 
 CREATE INDEX IF NOT EXISTS idx_tokens_session ON attendance_tokens(session_id, token);
 CREATE INDEX IF NOT EXISTS idx_records_session ON attendance_records(session_id);
-CREATE INDEX IF NOT EXISTS idx_records_device ON attendance_records(session_id, device_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_records_session_device ON attendance_records(session_id, device_id);
 CREATE INDEX IF NOT EXISTS idx_course_students ON course_students(course_name, section, student_id);
 CREATE INDEX IF NOT EXISTS idx_registered_classes ON registered_classes(course_name, section_name);
 

@@ -38,12 +38,73 @@ function formatIST(isoOrEpoch) {
   }).format(d) + ' IST';
 }
 
-async function hashPassword(plainText) {
+async function hashPasswordPbkdf2(plainText, salt = null) {
+  const saltBytes = salt || crypto.getRandomValues(new Uint8Array(16));
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(plainText),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits']
+  );
+  const derivedBits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: saltBytes,
+      iterations: 100000,
+      hash: 'SHA-256'
+    },
+    keyMaterial,
+    256
+  );
+  const hashHex = Array.from(new Uint8Array(derivedBits)).map(b => b.toString(16).padStart(2, '0')).join('');
+  const saltHex = Array.from(saltBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+  return `pbkdf2:100000:${saltHex}:${hashHex}`;
+}
+
+async function hashPasswordLegacy(plainText) {
   const encoder = new TextEncoder();
   const data = encoder.encode(plainText + ':salt_attendance_2026');
   const hashBuffer = await crypto.subtle.digest('SHA-256', data);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function verifyPassword(plainText, storedHash) {
+  if (!storedHash) return false;
+  if (storedHash.startsWith('pbkdf2:')) {
+    const parts = storedHash.split(':');
+    if (parts.length !== 4) return false;
+    const iterations = parseInt(parts[1], 10);
+    const saltHex = parts[2];
+    const expectedHashHex = parts[3];
+    if (!/^[0-9a-f]{32}$/i.test(saltHex)) return false;
+    const saltBytes = new Uint8Array(saltHex.match(/.{1,2}/g).map(b => parseInt(b, 16)));
+
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      enc.encode(plainText),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveBits']
+    );
+    const derivedBits = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: saltBytes,
+        iterations: iterations,
+        hash: 'SHA-256'
+      },
+      keyMaterial,
+      256
+    );
+    const hashHex = Array.from(new Uint8Array(derivedBits)).map(b => b.toString(16).padStart(2, '0')).join('');
+    return hashHex === expectedHashHex;
+  }
+  const legacyHash = await hashPasswordLegacy(plainText);
+  return storedHash === legacyHash;
 }
 
 async function generateQrSvg(url) {
@@ -264,6 +325,7 @@ async function ensureTables(env) {
         value TEXT NOT NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_records_session_device ON attendance_records(session_id, device_id);
     `);
     tablesInitialized = true;
   } catch (err) {
@@ -441,19 +503,28 @@ export default {
 
       if (!authRow) {
         // Initialize default credentials
-        const defaultHash = await hashPassword('123456');
+        const defaultHash = await hashPasswordPbkdf2('123456');
         await env.DB.prepare(
           'INSERT INTO lecturer_auth (id, username, password_hash) VALUES (?, ?, ?)'
         ).bind('primary', 'lecturer', defaultHash).run();
         authRow = { id: 'primary', username: 'lecturer', password_hash: defaultHash };
       }
 
-      const inputHash = await hashPassword(inputPass);
       const isUsernameMatch = authRow.username.toLowerCase() === inputUser.toLowerCase();
-      const isPasswordMatch = authRow.password_hash === inputHash;
+      const isPasswordMatch = await verifyPassword(inputPass, authRow.password_hash);
 
       if (!isUsernameMatch || !isPasswordMatch) {
         return jsonResponse({ success: false, error: 'Incorrect User ID or Password.' }, 401);
+      }
+
+      // Automatically upgrade legacy SHA-256 hash to PBKDF2 in D1 on successful login
+      if (!authRow.password_hash.startsWith('pbkdf2:')) {
+        try {
+          const upgradedHash = await hashPasswordPbkdf2(inputPass);
+          await env.DB.prepare(
+            'UPDATE lecturer_auth SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+          ).bind(upgradedHash, authRow.id).run();
+        } catch (e) {}
       }
 
       const sessionToken = crypto.randomUUID();
@@ -491,12 +562,12 @@ export default {
         'SELECT id, username, password_hash FROM lecturer_auth LIMIT 1'
       ).first();
 
-      const curHash = await hashPassword(curPass);
-      if (authRow && authRow.password_hash !== curHash) {
+      const isCurValid = await verifyPassword(curPass, authRow ? authRow.password_hash : '');
+      if (authRow && !isCurValid) {
         return jsonResponse({ success: false, error: 'Current password is incorrect.' }, 401);
       }
 
-      const newHash = await hashPassword(newPass);
+      const newHash = await hashPasswordPbkdf2(newPass);
       if (authRow) {
         await env.DB.prepare(
           'UPDATE lecturer_auth SET username = ?, password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
@@ -1020,19 +1091,8 @@ export default {
       const challengeBytes = await createSignedChallenge(studentId, env);
       const challengeB64 = bufferToBase64(challengeBytes);
 
-      // Hardware silicon lock: return registered credentials so the phone's TPM/KeyStore
-      // refuses to create a second passkey for another student on the same physical chip
-      let excludeCredentials = [];
-      if (!credRow) {
-        try {
-          const allCreds = await env.DB.prepare(
-            'SELECT credential_id FROM student_credentials LIMIT 200'
-          ).all();
-          if (allCreds && allCreds.results) {
-            excludeCredentials = allCreds.results.map(r => r.credential_id);
-          }
-        } catch (e) {}
-      }
+      // Only exclude credentials belonging to this specific student (no global enumeration)
+      const excludeCredentials = credRow ? [credRow.credential_id] : [];
 
       return jsonResponse({
         success: true,
@@ -1084,22 +1144,51 @@ export default {
         }, 400);
       }
 
-      // Verify challenge freshness if clientData is present on registration
-      if (webauthn.clientData) {
+      // WebAuthn clientData is strictly mandatory to prevent software emulation
+      if (!webauthn.clientData) {
+        return jsonResponse({ success: false, error: 'Hardware WebAuthn clientData is required.' }, 400);
+      }
+
+      let clientDataObj;
+      try {
+        const clientDataStr = new TextDecoder().decode(base64ToBuffer(webauthn.clientData));
+        clientDataObj = JSON.parse(clientDataStr);
+      } catch (err) {
+        return jsonResponse({ success: false, error: 'Invalid WebAuthn clientDataJSON format.' }, 400);
+      }
+
+      if (clientDataObj.type !== 'webauthn.create') {
+        return jsonResponse({ success: false, error: 'WebAuthn registration type mismatch.' }, 403);
+      }
+
+      // Verify origin matches the service host
+      if (clientDataObj.origin) {
         try {
-          const clientDataStr = new TextDecoder().decode(base64ToBuffer(webauthn.clientData));
-          const clientDataObj = JSON.parse(clientDataStr);
-          let b64 = String(clientDataObj.challenge).replace(/-/g, '+').replace(/_/g, '/');
-          while (b64.length % 4 !== 0) b64 += '=';
-          const decodedChallengeStr = atob(b64);
-          const isChallengeValid = await verifySignedChallenge(decodedChallengeStr, studentId, env);
-          if (!isChallengeValid) {
-            return jsonResponse({
-              success: false,
-              error: 'Biometric registration challenge expired or invalid. Please try again.'
-            }, 403);
+          const originHost = new URL(clientDataObj.origin).hostname.toLowerCase();
+          const serverHost = url.hostname.toLowerCase();
+          if (originHost !== serverHost && originHost !== 'localhost') {
+            return jsonResponse({ success: false, error: 'WebAuthn origin verification failed.' }, 403);
           }
-        } catch (err) {}
+        } catch (e) {
+          return jsonResponse({ success: false, error: 'Malformed clientData origin.' }, 400);
+        }
+      }
+
+      let decodedChallengeStr = '';
+      try {
+        let b64 = String(clientDataObj.challenge).replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4 !== 0) b64 += '=';
+        decodedChallengeStr = atob(b64);
+      } catch (e) {
+        return jsonResponse({ success: false, error: 'Malformed biometric challenge encoding.' }, 400);
+      }
+
+      const isChallengeValid = await verifySignedChallenge(decodedChallengeStr, studentId, env);
+      if (!isChallengeValid) {
+        return jsonResponse({
+          success: false,
+          error: 'Biometric registration challenge expired or invalid. Please try again.'
+        }, 403);
       }
 
       // Check if student already has a registered device in student_credentials
@@ -1395,27 +1484,45 @@ export default {
           }, 403);
         }
 
-        // Verify challenge freshness if clientData is present on registration
-        if (webauthn.clientData) {
-          try {
-            const clientDataStr = new TextDecoder().decode(base64ToBuffer(webauthn.clientData));
-            const clientDataObj = JSON.parse(clientDataStr);
-            let b64 = String(clientDataObj.challenge).replace(/-/g, '+').replace(/_/g, '/');
-            while (b64.length % 4 !== 0) b64 += '=';
-            const decodedChallengeStr = atob(b64);
-            const isChallengeValid = await verifySignedChallenge(decodedChallengeStr, sId, env);
-            if (!isChallengeValid) {
-              return jsonResponse({
-                success: false,
-                error: 'Biometric registration challenge expired or invalid. Please scan again.'
-              }, 403);
-            }
-          } catch (err) {
+        // Verify challenge freshness on registration
+        if (!webauthn.clientData) {
+          return jsonResponse({
+            success: false,
+            error: 'Hardware WebAuthn clientData is required.'
+          }, 400);
+        }
+
+        try {
+          const clientDataStr = new TextDecoder().decode(base64ToBuffer(webauthn.clientData));
+          const clientDataObj = JSON.parse(clientDataStr);
+          if (clientDataObj.type !== 'webauthn.create') {
             return jsonResponse({
               success: false,
-              error: 'Invalid WebAuthn registration clientData.'
-            }, 400);
+              error: 'WebAuthn registration type mismatch.'
+            }, 403);
           }
+          if (clientDataObj.origin) {
+            const originHost = new URL(clientDataObj.origin).hostname.toLowerCase();
+            const serverHost = url.hostname.toLowerCase();
+            if (originHost !== serverHost && originHost !== 'localhost') {
+              return jsonResponse({ success: false, error: 'WebAuthn origin mismatch.' }, 403);
+            }
+          }
+          let b64 = String(clientDataObj.challenge).replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4 !== 0) b64 += '=';
+          const decodedChallengeStr = atob(b64);
+          const isChallengeValid = await verifySignedChallenge(decodedChallengeStr, sId, env);
+          if (!isChallengeValid) {
+            return jsonResponse({
+              success: false,
+              error: 'Biometric registration challenge expired or invalid. Please scan again.'
+            }, 403);
+          }
+        } catch (err) {
+          return jsonResponse({
+            success: false,
+            error: 'Invalid WebAuthn registration clientData.'
+          }, 400);
         }
       } else {
         // Existing registered student: enforce hardware device binding
@@ -1454,6 +1561,16 @@ export default {
           }, 403);
         }
 
+        if (clientDataObj.origin) {
+          try {
+            const originHost = new URL(clientDataObj.origin).hostname.toLowerCase();
+            const serverHost = url.hostname.toLowerCase();
+            if (originHost !== serverHost && originHost !== 'localhost') {
+              return jsonResponse({ success: false, error: 'WebAuthn check-in origin mismatch.' }, 403);
+            }
+          } catch (e) {}
+        }
+
         let decodedChallengeStr = '';
         try {
           let b64 = String(clientDataObj.challenge).replace(/-/g, '+').replace(/_/g, '/');
@@ -1487,12 +1604,18 @@ export default {
           const clientDataBuf = base64ToBuffer(webauthn.clientData);
           const clientDataHash = new Uint8Array(await crypto.subtle.digest('SHA-256', clientDataBuf));
 
-          // User presence flag (bit 0 = 0x01)
+          // Verify User Presence (bit 0 = 0x01) and User Verification (bit 2 = 0x04)
           const flags = authDataBytes[32];
           if ((flags & 0x01) === 0) {
             return jsonResponse({
               success: false,
               error: 'User presence flag not confirmed by hardware authenticator.'
+            }, 403);
+          }
+          if ((flags & 0x04) === 0) {
+            return jsonResponse({
+              success: false,
+              error: 'Screen lock / biometric verification was not confirmed by device.'
             }, 403);
           }
 
@@ -1579,11 +1702,22 @@ export default {
 
       const fullDevInfo = hardwareHash ? `${devInfo} [${hardwareHash}]` : devInfo;
 
-      // Record check-in
-      await env.DB.prepare(
-        `INSERT INTO attendance_records (session_id, student_id, student_name, device_info, device_id)
-         VALUES (?, ?, ?, ?, ?)`
-      ).bind(activeSessionId, sId, sName, fullDevInfo, primaryDeviceId).run();
+      // Record check-in with atomic race-condition constraint protection
+      try {
+        await env.DB.prepare(
+          `INSERT INTO attendance_records (session_id, student_id, student_name, device_info, device_id)
+           VALUES (?, ?, ?, ?, ?)`
+        ).bind(activeSessionId, sId, sName, fullDevInfo, primaryDeviceId).run();
+      } catch (err) {
+        if (err.message && (err.message.includes('UNIQUE') || err.message.includes('idx_records_session_device'))) {
+          return jsonResponse({
+            success: false,
+            device_already_used: true,
+            error: 'Proxy attendance blocked: This physical device has already submitted attendance in this class.'
+          }, 400);
+        }
+        throw err;
+      }
 
       const istFormattedTime = formatIST(new Date());
 

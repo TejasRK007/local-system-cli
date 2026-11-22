@@ -1419,6 +1419,7 @@ export function getStudentHtml() {
             credential_id: bufferToBase64(cred.rawId),
             public_key: spkiB64,
             clientData: cred.response && cred.response.clientDataJSON ? bufferToBase64(cred.response.clientDataJSON) : null,
+            attestation: cred.response && cred.response.attestationObject ? bufferToBase64(cred.response.attestationObject) : null,
             timestamp: Date.now()
           };
         } else {
