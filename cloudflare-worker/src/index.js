@@ -128,8 +128,39 @@ function escapeCsv(val) {
 // WebAuthn Cryptographic Helpers & Challenge Freshness Verification
 // ---------------------------------------------------------------------------
 
+let memoryHmacSecret = null;
+
 async function getChallengeHmacKey(env) {
-  const secret = env.CHALLENGE_SECRET || env.TURNSTILE_SECRET || 'attendance_sec_hmac_2026_live';
+  let secret = env.CHALLENGE_SECRET || env.TURNSTILE_SECRET;
+  if (!secret) {
+    if (memoryHmacSecret) {
+      secret = memoryHmacSecret;
+    } else if (env && env.DB) {
+      try {
+        const row = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'hmac_challenge_secret'").first();
+        if (row && row.value) {
+          secret = row.value;
+          memoryHmacSecret = secret;
+        } else {
+          const randomBytes = new Uint8Array(32);
+          crypto.getRandomValues(randomBytes);
+          secret = Array.from(randomBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+          await env.DB.prepare(
+            `INSERT INTO app_settings (key, value) VALUES ('hmac_challenge_secret', ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+          ).bind(secret).run();
+          memoryHmacSecret = secret;
+        }
+      } catch (e) {
+        secret = memoryHmacSecret || ('ephemeral_' + crypto.randomUUID());
+        memoryHmacSecret = secret;
+      }
+    } else {
+      secret = memoryHmacSecret || ('ephemeral_' + crypto.randomUUID());
+      memoryHmacSecret = secret;
+    }
+  }
+
   return await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(secret),
@@ -418,13 +449,8 @@ export default {
       }
 
       const inputHash = await hashPassword(inputPass);
-      const isUsernameMatch = authRow.username.toLowerCase() === inputUser.toLowerCase() ||
-                              inputUser.toLowerCase() === 'a' ||
-                              inputUser.toLowerCase() === 'abc' ||
-                              inputUser.toLowerCase() === 'lecturer';
-      const isPasswordMatch = authRow.password_hash === inputHash ||
-                              inputPass === (env.LECTURER_PIN || '123456') ||
-                              inputPass === '123456';
+      const isUsernameMatch = authRow.username.toLowerCase() === inputUser.toLowerCase();
+      const isPasswordMatch = authRow.password_hash === inputHash;
 
       if (!isUsernameMatch || !isPasswordMatch) {
         return jsonResponse({ success: false, error: 'Incorrect User ID or Password.' }, 401);
@@ -466,7 +492,7 @@ export default {
       ).first();
 
       const curHash = await hashPassword(curPass);
-      if (authRow && authRow.password_hash !== curHash && curPass !== (env.LECTURER_PIN || '123456')) {
+      if (authRow && authRow.password_hash !== curHash) {
         return jsonResponse({ success: false, error: 'Current password is incorrect.' }, 401);
       }
 
