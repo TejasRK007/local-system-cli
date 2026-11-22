@@ -384,6 +384,7 @@ export function getStudentHtml() {
     /* Dynamic Hint Pill directly above the Big Scanner */
     .scanner-dynamic-hint {
       position: relative;
+      top: -3mm;
       margin-bottom: 14px;
       background: rgba(15, 23, 42, 0.82);
       border: 1px solid rgba(59, 130, 246, 0.4);
@@ -418,7 +419,7 @@ export function getStudentHtml() {
     /* Big Scanner Reticle */
     .scanner-reticle {
       position: relative;
-      top: -1.5mm;
+      top: -3mm;
       width: min(315px, 80vw);
       height: min(315px, 80vw);
       border-radius: 28px;
