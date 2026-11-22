@@ -23,6 +23,9 @@ export function getStudentHtml() {
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js', { scope: '/' })
+          .then((reg) => {
+            if (reg) reg.update();
+          })
           .catch(() => {});
       });
     }
@@ -415,7 +418,7 @@ export function getStudentHtml() {
     /* Big Scanner Reticle */
     .scanner-reticle {
       position: relative;
-      top: -0.5mm;
+      top: -1.5mm;
       width: min(315px, 80vw);
       height: min(315px, 80vw);
       border-radius: 28px;
