@@ -5100,8 +5100,20 @@ function getLecturerDashboardHtml() {
       }
 
       let html = '';
+      let shownQrDivider = false;
       filtered.forEach((r, idx) => {
         const isAbsent = r.status === 'absent';
+        const isQrScan = !isAbsent && !r.is_manual;
+
+        if (isQrScan && !shownQrDivider && !q) {
+          shownQrDivider = true;
+          html += '<tr style="background: #f1f5f9; border-top: 2px solid #cbd5e1; border-bottom: 2px solid #cbd5e1;">' +
+            '<td colspan="5" style="padding: 7px 12px; font-size: 11.5px; font-weight: 700; color: #1e40af; letter-spacing: 0.3px;">' +
+              '📱 Students Who Scanned for Attendance (Bottom)' +
+            '</td>' +
+          '</tr>';
+        }
+
         html += '<tr style="' + (isAbsent ? 'background: #fffdfd;' : '') + '">' +
           '<td style="color: ' + (isAbsent ? '#dc2626; font-weight: 700;' : '#64748b;') + '">' + (idx + 1) + '</td>' +
           '<td class="usn-cell" style="font-family: monospace; font-weight: 700; color: #0f172a;">' + escapeHtml(r.student_id) + '</td>' +
@@ -5109,7 +5121,10 @@ function getLecturerDashboardHtml() {
           '<td>' +
             (isAbsent
               ? '<span style="background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px;">⏳ Absent</span>'
-              : '<div style="display: flex; align-items: center; gap: 6px;"><span style="background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11.5px;">✅ Present</span><span style="color: #64748b; font-size: 12px;">' + escapeHtml(r.checked_in_at || '') + '</span></div>'
+              : (r.is_manual
+                  ? '<div style="display: flex; align-items: center; gap: 6px;"><span style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11.5px;" title="Manually marked by lecturer">✅ Present (Manual)</span><span style="color: #64748b; font-size: 12px;">' + escapeHtml(r.checked_in_at || '') + '</span></div>'
+                  : '<div style="display: flex; align-items: center; gap: 6px;"><span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11.5px;" title="Scanned via mobile QR">📱 Scanned QR</span><span style="color: #64748b; font-size: 12px;">' + escapeHtml(r.checked_in_at || '') + '</span></div>'
+                )
             ) +
           '</td>' +
           '<td>' +
@@ -5213,6 +5228,7 @@ function getLecturerDashboardHtml() {
               const item = currentRoster.find(x => x.student_id === usn);
               if (item) {
                 item.status = 'absent';
+                item.is_manual = false;
                 item.checked_in_at = null;
               }
               updateRoster(currentRoster);

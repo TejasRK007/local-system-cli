@@ -172,6 +172,12 @@ function jsonResponse(data, status = 200, headers = {}) {
   });
 }
 
+function isManualCheckin(deviceInfo) {
+  if (!deviceInfo) return false;
+  const d = String(deviceInfo).toLowerCase();
+  return d.includes('manual lecturer') || d.includes('manual entry') || d.includes('manual toggle') || d.includes('manual edit') || d.includes('manual');
+}
+
 async function getSessionLiveRoster(env, sessionId, courseName, section) {
   // 1. Fetch checked-in records for this session
   const { results: records } = await env.DB.prepare(
@@ -198,26 +204,38 @@ async function getSessionLiveRoster(env, sessionId, courseName, section) {
     enrolledStudents = enrolled || [];
   }
 
-  const absentees = [];
-  const attendees = [];
+  const topRoster = []; // Enrolled students: absentees + manual lecturer entries in original enrolled order
+  const qrAttendees = []; // Students who physically scanned the QR code go to the bottom
   const handledIds = new Set();
 
   for (const st of enrolledStudents) {
     handledIds.add(st.student_id);
     if (recordMap.has(st.student_id)) {
       const rec = recordMap.get(st.student_id);
-      attendees.push({
+      const isManual = isManualCheckin(rec.device_info);
+
+      const entry = {
         student_id: st.student_id,
         student_name: rec.student_name || st.student_name,
         status: 'present',
-        device_info: rec.device_info || 'Mobile Web Client',
+        is_manual: isManual,
+        device_info: rec.device_info || (isManual ? 'Manual Lecturer Entry' : 'Mobile Web Client'),
         checked_in_at: formatIST(rec.checked_in_at)
-      });
+      };
+
+      if (isManual) {
+        // Lecturer manually marked: keep in place in original enrolled order
+        topRoster.push(entry);
+      } else {
+        // Scanned QR code: move to bottom
+        qrAttendees.push(entry);
+      }
     } else {
-      absentees.push({
+      topRoster.push({
         student_id: st.student_id,
         student_name: st.student_name,
         status: 'absent',
+        is_manual: false,
         device_info: null,
         checked_in_at: null
       });
@@ -227,24 +245,31 @@ async function getSessionLiveRoster(env, sessionId, courseName, section) {
   // Any students who checked in but were not pre-enrolled
   for (const [sId, rec] of recordMap.entries()) {
     if (!handledIds.has(sId)) {
-      attendees.push({
+      const isManual = isManualCheckin(rec.device_info);
+      const entry = {
         student_id: sId,
         student_name: rec.student_name,
         status: 'present',
-        device_info: rec.device_info || 'Mobile Web Client',
+        is_manual: isManual,
+        device_info: rec.device_info || (isManual ? 'Manual Lecturer Entry' : 'Mobile Web Client'),
         checked_in_at: formatIST(rec.checked_in_at)
-      });
+      };
+      if (isManual) {
+        topRoster.push(entry);
+      } else {
+        qrAttendees.push(entry);
+      }
     }
   }
 
-  // Absentees first at top, then present students below
-  const unifiedRoster = [...absentees, ...attendees];
+  // Enrolled list (absentees + manual marks) stays in-place at top; only QR scans go to the bottom
+  const unifiedRoster = [...topRoster, ...qrAttendees];
 
   return {
     roster: unifiedRoster,
-    present_count: attendees.length,
+    present_count: recordMap.size,
     enrolled_count: enrolledStudents.length,
-    absent_count: absentees.length
+    absent_count: topRoster.filter(r => r.status === 'absent').length
   };
 }
 
