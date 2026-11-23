@@ -1343,6 +1343,75 @@ function getLecturerDashboardHtml() {
       font-size: 11px;
     }
 
+    /* Floating Context Menu for Matrix Sheet */
+    .matrix-context-menu {
+      position: fixed;
+      z-index: 100000;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.14), 0 8px 10px -6px rgba(0, 0, 0, 0.08);
+      min-width: 220px;
+      padding: 6px 0;
+      font-size: 13px;
+      user-select: none;
+      animation: ctxFadeIn 0.12s ease-out;
+    }
+    @keyframes ctxFadeIn {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .matrix-menu-header {
+      padding: 6px 14px 4px 14px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #64748b;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 260px;
+    }
+    .matrix-menu-divider {
+      height: 1px;
+      background: #f1f5f9;
+      margin: 4px 0;
+    }
+    .matrix-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      color: #1e293b;
+      cursor: pointer;
+      font-weight: 500;
+      transition: background 0.1s ease, color 0.1s ease;
+    }
+    .matrix-menu-item:hover {
+      background: #f8fafc;
+    }
+    .matrix-menu-item.danger {
+      color: #dc2626;
+    }
+    .matrix-menu-item.danger:hover {
+      background: #fef2f2;
+      color: #b91c1c;
+    }
+    .matrix-session-th {
+      user-select: none;
+      transition: background 0.15s ease;
+    }
+    .matrix-session-th:hover {
+      background: #f1f5f9;
+    }
+    .matrix-student-row {
+      transition: background 0.15s ease;
+    }
+    .matrix-student-row:hover td.matrix-student-cell {
+      background: #f8fafc;
+    }
+
     /* Projector Fullscreen Overlay */
     .projector-modal {
       display: none;
@@ -2158,10 +2227,14 @@ function getLecturerDashboardHtml() {
       </div>
     </div>
 
-    <!-- Search Bar -->
+    <!-- Search Bar & Context Menu Tip -->
     <div class="records-controls-row">
       <div style="display: flex; align-items: center; gap: 10px; flex: 1; max-width: 380px;">
         <input type="text" class="form-input" id="matrix-search-input" placeholder="Filter USN or Student Name..." style="height: 38px; font-size: 13px;">
+      </div>
+      <div style="font-size: 12px; color: #64748b; display: flex; align-items: center; gap: 6px;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+        <span>Right-click or tap &amp; hold student USN to delete/edit; right-click Class header to delete session.</span>
       </div>
       <div id="edit-mode-indicator" style="display: none; font-size: 12.5px; font-weight: 600; color: #2563eb; background: #eff6ff; padding: 6px 12px; border-radius: 8px; border: 1px solid #bfdbfe;">
         ✏️ Edit Mode Active: Click any P or A cell to toggle status, then click "Save Changes".
@@ -2172,6 +2245,13 @@ function getLecturerDashboardHtml() {
     <div class="matrix-sheet-wrap" id="matrix-sheet-container">
       <!-- Populated via JS -->
     </div>
+  </div>
+
+  <!-- Floating Context Menu for Matrix Sheet -->
+  <div id="matrix-context-menu" class="matrix-context-menu" style="display: none;">
+    <div class="matrix-menu-header" id="matrix-menu-header">Quick Actions</div>
+    <div class="matrix-menu-divider"></div>
+    <div id="matrix-menu-items"></div>
   </div>
 
   <!-- Full Screen Student Device Bindings Directory Page (Not a popup) -->
@@ -3840,15 +3920,15 @@ function getLecturerDashboardHtml() {
 
       // Session Columns
       (data.sessions || []).forEach((s, idx) => {
-        tableHtml += '<th style="text-align: center; min-width: 90px;">Class ' + (idx + 1) + '<br><span style="font-size: 11px; font-weight: normal; color: #64748b;">' + (s.date_ist || '') + '</span></th>';
+        tableHtml += '<th class="matrix-session-th" style="text-align: center; min-width: 90px; cursor: context-menu;" title="Right-click or tap &amp; hold for options" data-session-id="' + escapeHtml(s.id) + '" data-class-num="' + (idx + 1) + '" data-class-date="' + escapeHtml(s.date_ist || '') + '">Class ' + (idx + 1) + '<br><span style="font-size: 11px; font-weight: normal; color: #64748b;">' + (s.date_ist || '') + '</span></th>';
       });
 
       tableHtml += '<th style="text-align: center; min-width: 80px;">Attended</th><th style="text-align: center; min-width: 80px;">Total</th><th style="text-align: center; min-width: 100px;">Attendance %</th></tr></thead><tbody>';
 
       filteredStudents.forEach(st => {
-        tableHtml += '<tr>';
-        tableHtml += '<td style="font-family: monospace; font-weight: 700; color: #0f172a;">' + escapeHtml(st.student_id) + '</td>';
-        tableHtml += '<td style="font-weight: 600; color: #1e293b;">' + escapeHtml(st.student_name) + '</td>';
+        tableHtml += '<tr class="matrix-student-row" data-student-id="' + escapeHtml(st.student_id) + '" data-student-name="' + escapeHtml(st.student_name) + '">';
+        tableHtml += '<td class="matrix-student-cell" style="font-family: monospace; font-weight: 700; color: #0f172a; cursor: context-menu;" title="Right-click or tap &amp; hold for options">' + escapeHtml(st.student_id) + '</td>';
+        tableHtml += '<td class="matrix-student-cell" style="font-weight: 600; color: #1e293b; cursor: context-menu;" title="Right-click or tap &amp; hold for options">' + escapeHtml(st.student_name) + '</td>';
 
         // Attendance marks per session
         (data.sessions || []).forEach(s => {
@@ -4003,6 +4083,218 @@ function getLecturerDashboardHtml() {
         const section = parts[1] || '';
         window.location.href = '/api/attendance/export/matrix?course_name=' + encodeURIComponent(course) + '&section=' + encodeURIComponent(section);
       });
+    }
+
+    // -------------------------------------------------------------------------
+    // Matrix Context Menu (Right-Click / Long-Press on Rows & Columns)
+    // -------------------------------------------------------------------------
+    const matrixContextMenu = document.getElementById('matrix-context-menu');
+    const matrixMenuHeader = document.getElementById('matrix-menu-header');
+    const matrixMenuItems = document.getElementById('matrix-menu-items');
+
+    function showContextMenu(x, y, items, headerText) {
+      if (!matrixContextMenu || !matrixMenuHeader || !matrixMenuItems) return;
+      matrixMenuHeader.textContent = headerText || 'Quick Actions';
+      matrixMenuItems.innerHTML = '';
+
+      items.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'matrix-menu-item' + (item.danger ? ' danger' : '');
+        div.innerHTML = (item.icon || '') + '<span>' + escapeHtml(item.label) + '</span>';
+        div.addEventListener('click', (e) => {
+          e.stopPropagation();
+          hideContextMenu();
+          if (item.onClick) item.onClick();
+        });
+        matrixMenuItems.appendChild(div);
+      });
+
+      matrixContextMenu.style.display = 'block';
+
+      const menuWidth = matrixContextMenu.offsetWidth || 220;
+      const menuHeight = matrixContextMenu.offsetHeight || 100;
+      const winWidth = window.innerWidth;
+      const winHeight = window.innerHeight;
+
+      let left = x;
+      let top = y;
+
+      if (left + menuWidth > winWidth - 12) {
+        left = Math.max(10, winWidth - menuWidth - 12);
+      }
+      if (top + menuHeight > winHeight - 12) {
+        top = Math.max(10, winHeight - menuHeight - 12);
+      }
+
+      matrixContextMenu.style.left = left + 'px';
+      matrixContextMenu.style.top = top + 'px';
+    }
+
+    function hideContextMenu() {
+      if (matrixContextMenu) {
+        matrixContextMenu.style.display = 'none';
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      if (matrixContextMenu && matrixContextMenu.style.display !== 'none' && !matrixContextMenu.contains(e.target)) {
+        hideContextMenu();
+      }
+    });
+
+    window.addEventListener('resize', hideContextMenu);
+    window.addEventListener('scroll', hideContextMenu, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hideContextMenu();
+    });
+
+    async function deleteStudentFromCourse(stId, stName) {
+      const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : '';
+      if (!selectedVal) return;
+      const parts = selectedVal.split(':::');
+      const course = parts[0] || '';
+      const section = parts[1] || '';
+
+      const confirmMsg = 'Are you sure you want to remove student ' + stName + ' (' + stId + ') from ' + course + ' ' + section + ' roster?\n\nThis will remove them from the class roster and delete their attendance marks for this class.';
+      if (!confirm(confirmMsg)) return;
+
+      try {
+        const res = await fetch('/api/attendance/course-student/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            course_name: course,
+            section: section,
+            student_id: stId
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast('Student ' + stId + ' removed from ' + course + ' roster.', 'success');
+          await loadMatrixForCurrentPicker();
+        } else {
+          showToast(data.error || 'Failed to remove student.', 'error');
+        }
+      } catch (err) {
+        showToast('Network error while removing student.', 'error');
+      }
+    }
+
+    async function deleteClassSession(sessId, classNum, classDate) {
+      const confirmMsg = 'Are you sure you want to permanently delete Class ' + classNum + (classDate ? ' (' + classDate + ')' : '') + '?\n\nThis will permanently delete this class session and all its student check-in records.';
+      if (!confirm(confirmMsg)) return;
+
+      try {
+        const res = await fetch('/api/attendance/session/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            session_id: sessId
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast('Class ' + classNum + ' session deleted.', 'success');
+          await loadAttendancePageData();
+        } else {
+          showToast(data.error || 'Failed to delete class session.', 'error');
+        }
+      } catch (err) {
+        showToast('Network error while deleting session.', 'error');
+      }
+    }
+
+    if (matrixSheetContainer) {
+      matrixSheetContainer.addEventListener('contextmenu', (e) => {
+        const sessionTh = e.target.closest('.matrix-session-th');
+        if (sessionTh) {
+          e.preventDefault();
+          const sessId = sessionTh.dataset.sessionId;
+          const classNum = sessionTh.dataset.classNum;
+          const classDate = sessionTh.dataset.classDate;
+
+          showContextMenu(e.clientX, e.clientY, [
+            {
+              label: 'Delete Class Session',
+              danger: true,
+              icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>',
+              onClick: () => deleteClassSession(sessId, classNum, classDate)
+            }
+          ], 'Class ' + classNum + (classDate ? ' (' + classDate + ')' : ''));
+          return;
+        }
+
+        const studentRow = e.target.closest('.matrix-student-row');
+        if (studentRow) {
+          e.preventDefault();
+          const stId = studentRow.dataset.studentId;
+          const stName = studentRow.dataset.studentName;
+
+          showContextMenu(e.clientX, e.clientY, [
+            {
+              label: 'Edit Student Details',
+              danger: false,
+              icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>',
+              onClick: () => {
+                if (window.openEditStudent) {
+                  window.openEditStudent(stId, encodeURIComponent(stName));
+                }
+              }
+            },
+            {
+              label: 'Delete Student from Roster',
+              danger: true,
+              icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>',
+              onClick: () => deleteStudentFromCourse(stId, stName)
+            }
+          ], stId + ' • ' + stName);
+          return;
+        }
+      });
+
+      // Mobile Touch / Long-Press Support (550ms hold)
+      let touchTimer = null;
+      let touchStartX = 0;
+      let touchStartY = 0;
+
+      matrixSheetContainer.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        const touch = e.touches[0];
+        touchStartX = touch.clientX;
+        touchStartY = touch.clientY;
+
+        const target = document.elementFromPoint(touchStartX, touchStartY);
+        const sessionTh = target ? target.closest('.matrix-session-th') : null;
+        const studentRow = target ? target.closest('.matrix-student-row') : null;
+
+        if (sessionTh || studentRow) {
+          touchTimer = setTimeout(() => {
+            const ev = new MouseEvent('contextmenu', {
+              clientX: touchStartX,
+              clientY: touchStartY,
+              bubbles: true,
+              cancelable: true
+            });
+            (sessionTh || studentRow).dispatchEvent(ev);
+          }, 550);
+        }
+      }, { passive: true });
+
+      matrixSheetContainer.addEventListener('touchmove', (e) => {
+        if (!touchTimer) return;
+        const touch = e.touches[0];
+        if (Math.abs(touch.clientX - touchStartX) > 10 || Math.abs(touch.clientY - touchStartY) > 10) {
+          clearTimeout(touchTimer);
+          touchTimer = null;
+        }
+      }, { passive: true });
+
+      matrixSheetContainer.addEventListener('touchend', () => {
+        if (touchTimer) {
+          clearTimeout(touchTimer);
+          touchTimer = null;
+        }
+      }, { passive: true });
     }
 
     // Projector Mode: click the rotating QR code to bring up fullscreen projector view

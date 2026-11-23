@@ -1084,6 +1084,31 @@ export default {
       });
     }
 
+    // Delete Past Attendance Session (Column deletion from Ledger)
+    if (pathname === '/api/attendance/session/delete' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const sessionId = (body.session_id || '').trim();
+      if (!sessionId) {
+        return jsonResponse({ success: false, error: 'Session ID is required.' }, 400);
+      }
+
+      await env.DB.prepare('DELETE FROM attendance_records WHERE session_id = ?').bind(sessionId).run();
+      await env.DB.prepare('DELETE FROM attendance_tokens WHERE session_id = ?').bind(sessionId).run();
+      await env.DB.prepare('DELETE FROM attendance_sessions WHERE id = ?').bind(sessionId).run();
+
+      return jsonResponse({
+        success: true,
+        message: 'Class session and all associated attendance records deleted successfully.'
+      });
+    }
+
     // -------------------------------------------------------------------------
     // Student WebAuthn Challenge & Registration Status
     // -------------------------------------------------------------------------
@@ -1705,6 +1730,12 @@ export default {
 
       if (rosterEntry && rosterEntry.student_name) {
         sName = rosterEntry.student_name;
+      } else {
+        await env.DB.prepare(
+          `INSERT INTO course_students (course_name, section, student_id, student_name)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(course_name, section, student_id) DO NOTHING`
+        ).bind(courseName, section, sId, sName).run();
       }
 
       const fullDevInfo = hardwareHash ? `${devInfo} [${hardwareHash}]` : devInfo;
@@ -1840,6 +1871,43 @@ export default {
       });
     }
 
+    // Delete Student from Course Roster & Remove Course Attendance Records (Row deletion from Ledger)
+    if (pathname === '/api/attendance/course-student/delete' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const courseName = (body.course_name || '').trim();
+      const section = (body.section || '').trim();
+      const studentId = (body.student_id || '').trim().toUpperCase();
+
+      if (!courseName || !studentId) {
+        return jsonResponse({ success: false, error: 'Course name and Student ID (USN) are required.' }, 400);
+      }
+
+      // 1. Delete from course_students
+      await env.DB.prepare(
+        'DELETE FROM course_students WHERE course_name = ? AND section = ? AND student_id = ?'
+      ).bind(courseName, section, studentId).run();
+
+      // 2. Delete any attendance records for this student in sessions belonging to this course & section
+      await env.DB.prepare(
+        `DELETE FROM attendance_records
+         WHERE student_id = ? AND session_id IN (
+           SELECT id FROM attendance_sessions WHERE course_name = ? AND section = ?
+         )`
+      ).bind(studentId, courseName, section).run();
+
+      return jsonResponse({
+        success: true,
+        message: `Student ${studentId} removed from ${courseName} ${section} roster.`
+      });
+    }
+
     // Lecturer Manual Entry during Live Attendance
     if (pathname === '/api/attendance/manual-checkin' && method === 'POST') {
       const isAuth = await isLecturerAuthenticated(request, env);
@@ -1869,7 +1937,16 @@ export default {
         return jsonResponse({ success: false, error: 'Session not found.' }, 404);
       }
 
+      // Add to course_students master roster
       // Record attendance for this session (will be committed to course_students upon session completion)
+      await env.DB.prepare(
+        `INSERT INTO course_students (course_name, section, student_id, student_name)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(course_name, section, student_id)
+         DO UPDATE SET student_name = excluded.student_name, updated_at = CURRENT_TIMESTAMP`
+      ).bind(sess.course_name, sess.section, sId, sName).run();
+
+      // Record attendance for this session
       await env.DB.prepare(
         `INSERT INTO attendance_records (session_id, student_id, student_name, device_info)
          VALUES (?, ?, ?, 'Manual Lecturer Entry')
