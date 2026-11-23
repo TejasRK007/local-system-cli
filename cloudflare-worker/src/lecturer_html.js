@@ -1241,6 +1241,24 @@ function getLecturerDashboardHtml() {
     }
 
     /* Full Screen Attendance Ledger Page - Optimized for Maximum Screen Usage */
+    .top-nav {
+      transition: max-height 0.28s cubic-bezier(0.4, 0, 0.2, 1),
+                  opacity 0.22s ease,
+                  padding 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+      overflow: hidden;
+      max-height: 70px;
+    }
+
+    body.ledger-compact-mode .top-nav {
+      max-height: 0 !important;
+      height: 0 !important;
+      padding-top: 0 !important;
+      padding-bottom: 0 !important;
+      border-bottom: none !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
     .attendance-records-page {
       flex: 1;
       display: flex;
@@ -1253,13 +1271,39 @@ function getLecturerDashboardHtml() {
       margin: 0;
       box-sizing: border-box;
       overflow: hidden;
+      transition: height 0.28s ease, max-height 0.28s ease, padding 0.28s ease;
+    }
+
+    body.ledger-compact-mode .attendance-records-page {
+      height: 100vh !important;
+      max-height: 100vh !important;
+      padding: 6px 14px 10px 14px !important;
     }
 
     .attendance-records-page:fullscreen {
-      padding: 12px 18px;
+      padding: 10px 16px;
       background: #f8fafc;
       height: 100vh;
       max-height: 100vh;
+    }
+
+    /* Collapsible Top Header Section (moves up and hides when user scrolls downwards) */
+    .matrix-collapsible-header {
+      transition: max-height 0.28s cubic-bezier(0.4, 0, 0.2, 1),
+                  opacity 0.2s ease,
+                  margin-bottom 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+      max-height: 320px;
+      opacity: 1;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .attendance-records-page.ledger-compact-mode .matrix-collapsible-header {
+      max-height: 0 !important;
+      opacity: 0 !important;
+      margin-bottom: 0 !important;
+      overflow: hidden !important;
+      pointer-events: none !important;
     }
 
     .records-header-bar {
@@ -1298,6 +1342,7 @@ function getLecturerDashboardHtml() {
     .stat-pill-green { background: #ecfdf5; color: #065f46; }
     .stat-pill-purple { background: #f5f3ff; color: #6d28d9; }
 
+    /* Sticky Search & Quick Filter Controls */
     .records-controls-row {
       display: flex;
       justify-content: space-between;
@@ -1306,6 +1351,14 @@ function getLecturerDashboardHtml() {
       margin-bottom: 8px;
       flex-wrap: wrap;
       flex-shrink: 0;
+    }
+
+    .attendance-records-page.ledger-compact-mode .compact-back-btn {
+      display: inline-flex !important;
+    }
+
+    .attendance-records-page.ledger-compact-mode #matrix-context-tip {
+      display: none !important;
     }
 
     /* In-Website Matrix Sheet Styling - Expands to 100% of available screen size */
@@ -2450,104 +2503,126 @@ function getLecturerDashboardHtml() {
 
   <!-- Full Screen Attendance Ledger Page (Not a popup) -->
   <div class="attendance-records-page" id="attendance-records-page" style="display: none;">
-    <!-- Top Action / Header Bar -->
-    <div class="records-header-bar">
-      <div style="display: flex; align-items: center; gap: 14px;">
-        <button class="pill-btn pill-btn-outline" id="btn-back-to-dashboard" title="Return to Live Attendance Console">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+    <!-- Collapsible Top Header Section (moves up and hides when scrolling downwards) -->
+    <div class="matrix-collapsible-header" id="matrix-collapsible-header">
+      <!-- Top Action / Header Bar -->
+      <div class="records-header-bar">
+        <div style="display: flex; align-items: center; gap: 14px;">
+          <button class="pill-btn pill-btn-outline" id="btn-back-to-dashboard" title="Return to Live Attendance Console">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <line x1="19" y1="12" x2="5" y2="12"></line>
+              <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+            <span>Back to Live Console</span>
+          </button>
+          <div>
+            <h2 class="att-title" id="matrix-page-title">Attendance Records Ledger</h2>
+            <p class="att-desc" id="matrix-page-subtitle">Historical records across all sessions for the selected class.</p>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button class="pill-btn pill-btn-outline" id="btn-matrix-fullscreen" title="Toggle Fullscreen Spreadsheet View">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+            </svg>
+            <span id="txt-matrix-fullscreen">Fullscreen View</span>
+          </button>
+          <button class="pill-btn pill-btn-outline" id="btn-matrix-download-csv" title="Download CSV for this class">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Download CSV</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Class Selector Bar & Actions -->
+      <div class="records-toolbar">
+        <div style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 280px;">
+          <label for="matrix-class-picker" style="font-weight: 700; font-size: 13.5px; color: #1e293b; white-space: nowrap;">
+            Select Class:
+          </label>
+          <select class="form-input" id="matrix-class-picker" style="max-width: 440px; height: 40px; font-weight: 600; background: #ffffff;">
+            <!-- Populated with all classes that have attendance or are registered -->
+          </select>
+        </div>
+
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button type="button" class="pill-btn pill-btn-outline" id="btn-matrix-add-student" title="Add single student to class roster">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="8.5" cy="7" r="4"></circle>
+              <line x1="20" y1="8" x2="20" y2="14"></line>
+              <line x1="23" y1="11" x2="17" y2="11"></line>
+            </svg>
+            <span>Add Student</span>
+          </button>
+          <button type="button" class="pill-btn pill-btn-outline" id="btn-matrix-bulk-import" title="Bulk import students from Excel, CSV, or sheet photo" style="font-weight: 600;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="12" y1="18" x2="12" y2="12"></line>
+              <line x1="9" y1="15" x2="15" y2="15"></line>
+            </svg>
+            <span>Bulk Import</span>
+          </button>
+          <button class="pill-btn pill-btn-primary" id="btn-edit-attendance" style="background: #2563eb; color: #ffffff; border: none; font-weight: 600;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+            </svg>
+            <span>Edit Attendance</span>
+          </button>
+
+          <div id="matrix-edit-actions" style="display: none; align-items: center; gap: 8px;">
+            <button class="pill-btn" id="btn-save-attendance" style="background: #059669; color: #ffffff; border: none; font-weight: 600;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                <line x1="7 3 7 8 15 8"></line>
+              </svg>
+              <span>Save Changes</span>
+            </button>
+            <button class="pill-btn pill-btn-outline" id="btn-cancel-edit-attendance">
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sticky Search Bar & Quick Controls (Stays pinned when scrolling downwards) -->
+    <div class="records-controls-row" id="matrix-sticky-controls">
+      <div style="display: flex; align-items: center; gap: 8px; flex: 1; max-width: 440px;">
+        <button type="button" class="pill-btn pill-btn-outline compact-back-btn" id="btn-compact-back" title="Back to Live Console" style="height: 36px; padding: 0 10px; display: none; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <line x1="19" y1="12" x2="5" y2="12"></line>
             <polyline points="12 19 5 12 12 5"></polyline>
           </svg>
-          <span>Back to Live Console</span>
+          <span>Back</span>
         </button>
-        <div>
-          <h2 class="att-title" id="matrix-page-title">Attendance Records Ledger</h2>
-          <p class="att-desc" id="matrix-page-subtitle">Historical records across all sessions for the selected class.</p>
+
+        <input type="text" class="form-input" id="matrix-search-input" placeholder="Filter USN or Student Name..." style="height: 36px; font-size: 13px; flex: 1;">
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <div id="matrix-context-tip" style="font-size: 12px; color: #64748b; display: flex; align-items: center; gap: 6px;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+          <span>Right-click or tap &amp; hold USN to edit</span>
         </div>
-      </div>
 
-      <div style="display: flex; gap: 8px; align-items: center;">
-        <button class="pill-btn pill-btn-outline" id="btn-matrix-fullscreen" title="Toggle Fullscreen Spreadsheet View">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+        <button type="button" class="pill-btn pill-btn-outline" id="btn-toggle-matrix-header" style="height: 34px; font-size: 12px; padding: 4px 10px; white-space: nowrap;" title="Toggle header &amp; actions toolbar">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="icon-toggle-matrix-header">
+            <polyline points="18 15 12 9 6 15"></polyline>
           </svg>
-          <span id="txt-matrix-fullscreen">Fullscreen View</span>
-        </button>
-        <button class="pill-btn pill-btn-outline" id="btn-matrix-download-csv" title="Download CSV for this class">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <span>Download CSV</span>
+          <span id="txt-toggle-matrix-header">Collapse</span>
         </button>
       </div>
-    </div>
 
-    <!-- Class Selector Bar & Actions -->
-    <div class="records-toolbar">
-      <div style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 280px;">
-        <label for="matrix-class-picker" style="font-weight: 700; font-size: 13.5px; color: #1e293b; white-space: nowrap;">
-          Select Class:
-        </label>
-        <select class="form-input" id="matrix-class-picker" style="max-width: 440px; height: 40px; font-weight: 600; background: #ffffff;">
-          <!-- Populated with all classes that have attendance or are registered -->
-        </select>
-      </div>
-
-      <div style="display: flex; gap: 8px; align-items: center;">
-        <button type="button" class="pill-btn pill-btn-outline" id="btn-matrix-add-student" title="Add single student to class roster">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-            <circle cx="8.5" cy="7" r="4"></circle>
-            <line x1="20" y1="8" x2="20" y2="14"></line>
-            <line x1="23" y1="11" x2="17" y2="11"></line>
-          </svg>
-          <span>Add Student</span>
-        </button>
-        <button type="button" class="pill-btn pill-btn-outline" id="btn-matrix-bulk-import" title="Bulk import students from Excel, CSV, or sheet photo" style="font-weight: 600;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-            <polyline points="14 2 14 8 20 8"></polyline>
-            <line x1="12" y1="18" x2="12" y2="12"></line>
-            <line x1="9" y1="15" x2="15" y2="15"></line>
-          </svg>
-          <span>Bulk Import</span>
-        </button>
-        <button class="pill-btn pill-btn-primary" id="btn-edit-attendance" style="background: #2563eb; color: #ffffff; border: none; font-weight: 600;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-          </svg>
-          <span>Edit Attendance</span>
-        </button>
-
-        <div id="matrix-edit-actions" style="display: none; align-items: center; gap: 8px;">
-          <button class="pill-btn" id="btn-save-attendance" style="background: #059669; color: #ffffff; border: none; font-weight: 600;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
-              <polyline points="17 21 17 13 7 13 7 21"></polyline>
-              <line x1="7 3 7 8 15 8"></line>
-            </svg>
-            <span>Save Changes</span>
-          </button>
-          <button class="pill-btn pill-btn-outline" id="btn-cancel-edit-attendance">
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Search Bar & Context Menu Tip -->
-    <div class="records-controls-row">
-      <div style="display: flex; align-items: center; gap: 10px; flex: 1; max-width: 380px;">
-        <input type="text" class="form-input" id="matrix-search-input" placeholder="Filter USN or Student Name..." style="height: 38px; font-size: 13px;">
-      </div>
-      <div style="font-size: 12px; color: #64748b; display: flex; align-items: center; gap: 6px;">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-        <span>Right-click or tap &amp; hold student USN to delete/edit; right-click Class header to delete session.</span>
-      </div>
-      <div id="edit-mode-indicator" style="display: none; font-size: 12.5px; font-weight: 600; color: #2563eb; background: #eff6ff; padding: 6px 12px; border-radius: 8px; border: 1px solid #bfdbfe;">
+      <div id="edit-mode-indicator" style="display: none; font-size: 12.5px; font-weight: 600; color: #2563eb; background: #eff6ff; padding: 6px 12px; border-radius: 8px; border: 1px solid #bfdbfe; width: 100%;">
         ✏️ Edit Mode Active: Click any P or A cell to toggle status, then click "Save Changes".
       </div>
     </div>
@@ -4300,6 +4375,8 @@ function getLecturerDashboardHtml() {
     }
 
     function showDashboard() {
+      document.body.classList.remove('ledger-compact-mode');
+      if (attendanceRecordsPage) attendanceRecordsPage.classList.remove('ledger-compact-mode');
       attendanceRecordsPage.style.display = 'none';
       if (studentDevicesPage) studentDevicesPage.style.display = 'none';
       dashboardContainer.style.display = 'block';
@@ -4311,6 +4388,8 @@ function getLecturerDashboardHtml() {
     }
 
     function showAttendancePage() {
+      document.body.classList.remove('ledger-compact-mode');
+      if (attendanceRecordsPage) attendanceRecordsPage.classList.remove('ledger-compact-mode');
       dashboardContainer.style.display = 'none';
       if (studentDevicesPage) studentDevicesPage.style.display = 'none';
       attendanceRecordsPage.style.display = 'flex';
@@ -5717,6 +5796,66 @@ function getLecturerDashboardHtml() {
         pendingMatrixChanges.set(key, nextMark);
         if (matrixDataCache) renderMatrixSheet(matrixDataCache);
       });
+    }
+
+    // Scroll-Driven Header Collapse for Maximum Excel View
+    let lastMatrixScrollTop = 0;
+    let isMatrixHeaderCollapsed = false;
+
+    function setMatrixHeaderCollapsed(collapsed) {
+      isMatrixHeaderCollapsed = collapsed;
+      const txt = document.getElementById('txt-toggle-matrix-header');
+      const icon = document.getElementById('icon-toggle-matrix-header');
+      if (collapsed) {
+        document.body.classList.add('ledger-compact-mode');
+        if (attendanceRecordsPage) attendanceRecordsPage.classList.add('ledger-compact-mode');
+        if (txt) txt.textContent = 'Expand';
+        if (icon) icon.innerHTML = '<polyline points="6 9 12 15 18 9"></polyline>';
+      } else {
+        document.body.classList.remove('ledger-compact-mode');
+        if (attendanceRecordsPage) attendanceRecordsPage.classList.remove('ledger-compact-mode');
+        if (txt) txt.textContent = 'Collapse';
+        if (icon) icon.innerHTML = '<polyline points="18 15 12 9 6 15"></polyline>';
+      }
+    }
+
+    const btnCompactBack = document.getElementById('btn-compact-back');
+    if (btnCompactBack) {
+      btnCompactBack.addEventListener('click', () => {
+        showDashboard();
+      });
+    }
+
+    const btnToggleMatrixHeader = document.getElementById('btn-toggle-matrix-header');
+    if (btnToggleMatrixHeader) {
+      btnToggleMatrixHeader.addEventListener('click', () => {
+        setMatrixHeaderCollapsed(!isMatrixHeaderCollapsed);
+      });
+    }
+
+    if (matrixSheetContainer) {
+      matrixSheetContainer.addEventListener('scroll', () => {
+        const st = matrixSheetContainer.scrollTop;
+        const delta = st - lastMatrixScrollTop;
+        // When user scrolls downwards past 25px:
+        if (st > 25 && delta > 6) {
+          setMatrixHeaderCollapsed(true);
+        } else if (st < 10 || delta < -12) {
+          // When user scrolls back up or reaches top:
+          setMatrixHeaderCollapsed(false);
+        }
+        lastMatrixScrollTop = Math.max(0, st);
+      }, { passive: true });
+    }
+
+    if (attendanceRecordsPage) {
+      attendanceRecordsPage.addEventListener('wheel', (e) => {
+        if (e.deltaY > 15 && !isMatrixHeaderCollapsed) {
+          setMatrixHeaderCollapsed(true);
+        } else if (e.deltaY < -15 && matrixSheetContainer && matrixSheetContainer.scrollTop <= 10 && isMatrixHeaderCollapsed) {
+          setMatrixHeaderCollapsed(false);
+        }
+      }, { passive: true });
     }
 
     const btnMatrixFullscreen = document.getElementById('btn-matrix-fullscreen');
