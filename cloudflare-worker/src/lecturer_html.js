@@ -2200,10 +2200,11 @@ function getLecturerDashboardHtml() {
             <span id="bulk-pdf-page-indicator" style="font-size: 12px; font-weight: 700; color: #334155;">Page 1 of 1</span>
             <span id="bulk-pdf-type-badge" style="background: #e0f2fe; color: #0369a1; font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px;">PDF Loaded</span>
           </div>
-          <div style="display: flex; align-items: center; gap: 6px;">
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
             <button type="button" class="pill-btn pill-btn-outline" id="btn-pdf-prev-page" style="padding: 4px 8px; font-size: 11.5px;" disabled>&larr; Prev Page</button>
             <button type="button" class="pill-btn pill-btn-outline" id="btn-pdf-next-page" style="padding: 4px 8px; font-size: 11.5px;" disabled>Next Page &rarr;</button>
-            <button type="button" class="pill-btn pill-btn-primary" id="btn-pdf-extract-all" style="padding: 4px 10px; font-size: 11.5px; background: #059669; border-color: #059669; color: #fff; font-weight: 600;" title="Instantly extract digital text from all pages in this PDF">⚡ Extract Digital Text (All Pages)</button>
+            <button type="button" class="pill-btn pill-btn-primary" id="btn-pdf-ai-scan-all" style="padding: 4px 10px; font-size: 11.5px; background: #2563eb; color: #fff; font-weight: 600;" title="Scan all pages with AI Vision">⚡ AI Scan All Pages</button>
+            <button type="button" class="pill-btn pill-btn-outline" id="btn-pdf-extract-all" style="padding: 4px 10px; font-size: 11.5px; background: #f0fdf4; border-color: #86efac; color: #166534; font-weight: 600;" title="Instantly extract digital text from all pages in this PDF">📝 Extract Digital Text</button>
           </div>
         </div>
 
@@ -3020,6 +3021,7 @@ function getLecturerDashboardHtml() {
     const btnPdfPrevPage = document.getElementById('btn-pdf-prev-page');
     const btnPdfNextPage = document.getElementById('btn-pdf-next-page');
     const btnPdfExtractAll = document.getElementById('btn-pdf-extract-all');
+    const btnPdfAiScanAll = document.getElementById('btn-pdf-ai-scan-all');
 
     let currentPdfDoc = null;
     let currentPdfPageNum = 1;
@@ -3636,6 +3638,117 @@ function getLecturerDashboardHtml() {
       }
     }
 
+    async function scanAllPdfPagesWithAi() {
+      if (!currentPdfDoc || isOcrRunning) return;
+      isOcrRunning = true;
+      if (btnRunAiVision) {
+        btnRunAiVision.disabled = true;
+        btnRunAiVision.innerHTML = '<span>⚡ Scanning All ' + totalPdfPages + ' Pages...</span>';
+      }
+      if (btnPdfAiScanAll) btnPdfAiScanAll.disabled = true;
+      if (btnRunOcr) btnRunOcr.disabled = true;
+      if (btnRunFullOcr) btnRunFullOcr.disabled = true;
+
+      const allFoundStudents = [];
+      const seenUsns = new Set();
+
+      try {
+        for (let p = 1; p <= totalPdfPages; p++) {
+          cropOcrStatus.textContent = 'Scanning PDF Page ' + p + ' of ' + totalPdfPages + ' with AI...';
+
+          const page = await currentPdfDoc.getPage(p);
+          const viewport = page.getViewport({ scale: 2.0 });
+          const renderCanvas = document.createElement('canvas');
+          renderCanvas.width = viewport.width;
+          renderCanvas.height = viewport.height;
+          const ctx = renderCanvas.getContext('2d');
+          await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+
+          let w = renderCanvas.width;
+          let h = renderCanvas.height;
+          const maxDim = 1600;
+          let scale = 1;
+          if (w > maxDim || h > maxDim) {
+            scale = Math.min(maxDim / w, maxDim / h);
+          }
+          const sendCanvas = document.createElement('canvas');
+          sendCanvas.width = Math.round(w * scale);
+          sendCanvas.height = Math.round(h * scale);
+          const sCtx = sendCanvas.getContext('2d');
+          sCtx.drawImage(renderCanvas, 0, 0, sendCanvas.width, sendCanvas.height);
+
+          const base64Data = sendCanvas.toDataURL('image/jpeg', 0.88);
+
+          cropOcrStatus.textContent = 'Analyzing Page ' + p + ' of ' + totalPdfPages + ' with Cloudflare AI Vision...';
+
+          let res = await fetch('/api/attendance/ai-scan-sheet', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image: base64Data })
+          });
+          let data = await res.json();
+
+          if (data.error && (data.error.includes('5016') || data.error.toLowerCase().includes('agree'))) {
+            try {
+              await fetch('/api/attendance/ai-agree');
+              res = await fetch('/api/attendance/ai-scan-sheet', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image: base64Data })
+              });
+              data = await res.json();
+            } catch (e) {}
+          }
+
+          if (data.success && Array.isArray(data.students)) {
+            for (let s = 0; s < data.students.length; s++) {
+              const item = data.students[s];
+              const u = (item.student_id || item.studentId || item.usn || item.USN || '').toString().trim();
+              const n = (item.student_name || item.studentName || item.name || item.Name || '').toString().trim();
+              if (u && seenUsns.has(u)) continue;
+              if (u) seenUsns.add(u);
+
+              const isValid = Boolean(u && u.length === 10 && u.charAt(0) === '1' && n && n.length >= 2);
+              allFoundStudents.push({
+                student_id: u,
+                student_name: n,
+                is_valid: isValid,
+                error_reason: !u ? 'Missing USN' : (!u.startsWith('1') ? 'USN must start with 1' : (!n ? 'Missing Name' : ''))
+              });
+            }
+          }
+          cropOcrStatus.textContent = 'Page ' + p + ' of ' + totalPdfPages + ' scanned: ' + allFoundStudents.length + ' student(s) found so far.';
+        }
+
+        if (allFoundStudents.length > 0) {
+          parsedBulkStudents = allFoundStudents;
+          if (bulkPasteTextarea) {
+            bulkPasteTextarea.value = allFoundStudents.map(s => s.student_id + String.fromCharCode(9) + s.student_name).join(String.fromCharCode(10));
+          }
+          renderBulkPreviewTable();
+          if (tabBtnBulkPaste) tabBtnBulkPaste.click();
+          showToast('AI Vision scanned all ' + totalPdfPages + ' pages! Found ' + allFoundStudents.length + ' students.', 'success');
+          cropOcrStatus.textContent = 'All ' + totalPdfPages + ' pages scanned: ' + allFoundStudents.length + ' students total.';
+        } else {
+          cropOcrStatus.textContent = 'No students detected across the PDF pages.';
+          showToast('Could not detect students across PDF pages. You can paste the text directly or crop columns.', 'warning');
+        }
+      } catch (err) {
+        console.error('Multi-page AI scan error:', err);
+        cropOcrStatus.textContent = 'Scan error: ' + (err.message || String(err));
+        showToast('Error during multi-page scan: ' + (err.message || String(err)), 'warning');
+      } finally {
+        isOcrRunning = false;
+        if (btnRunAiVision) {
+          btnRunAiVision.disabled = false;
+          btnRunAiVision.innerHTML = (currentPdfDoc && totalPdfPages > 1) ? '<span>⚡ AI Vision Scan (All ' + totalPdfPages + ' Pages)</span>' : '<span>⚡ AI Vision Scan (Private)</span>';
+        }
+        if (btnPdfAiScanAll) btnPdfAiScanAll.disabled = false;
+        if (btnRunOcr) btnRunOcr.disabled = false;
+        if (btnRunFullOcr) btnRunFullOcr.disabled = false;
+      }
+    }
+
     async function handlePdfFile(file) {
       cropOcrStatus.textContent = 'Loading PDF in local browser...';
       try {
@@ -3652,11 +3765,14 @@ function getLecturerDashboardHtml() {
           bulkPdfTypeBadge.style.background = '#e0f2fe';
           bulkPdfTypeBadge.style.color = '#0369a1';
         }
+        if (btnRunAiVision) {
+          btnRunAiVision.innerHTML = totalPdfPages > 1 ? '<span>⚡ AI Vision Scan (All ' + totalPdfPages + ' Pages)</span>' : '<span>⚡ AI Vision Scan (Private)</span>';
+        }
 
         // 1. Try instant digital text extraction first
         const foundDigital = await extractAllPdfText();
 
-        // 2. Render Page 1 onto canvas so user can also use AI vision or crop if needed
+        // 2. Render Page 1 onto canvas so user can also view or crop if needed
         await renderPdfPageToCanvas(1);
 
         if (!foundDigital) {
@@ -3665,7 +3781,8 @@ function getLecturerDashboardHtml() {
             bulkPdfTypeBadge.style.background = '#fef3c7';
             bulkPdfTypeBadge.style.color = '#92400e';
           }
-          showToast('Loaded scanned PDF. Click "⚡ AI Vision Scan" or crop columns to scan.', 'info');
+          showToast('Scanned PDF detected! Scanning all ' + totalPdfPages + ' page(s) with AI Vision...', 'info');
+          await scanAllPdfPagesWithAi();
         }
       } catch (err) {
         console.error('Error handling PDF:', err);
@@ -3871,8 +3988,12 @@ function getLecturerDashboardHtml() {
       btnRunFullOcr.addEventListener('click', () => executeLocalOcr(true));
     }
 
-    async function executeAiVisionScan() {
-      if (!cropImg || isOcrRunning) return;
+    async function executeAiVisionScan(forceCurrentPage = false) {
+      if (isOcrRunning) return;
+      if (!forceCurrentPage && currentPdfDoc && totalPdfPages > 1) {
+        return scanAllPdfPagesWithAi();
+      }
+      if (!cropImg) return;
 
       let w = cropImg.naturalWidth || cropImg.width;
       let h = cropImg.naturalHeight || cropImg.height;
@@ -3981,6 +4102,12 @@ function getLecturerDashboardHtml() {
     if (btnPdfExtractAll) {
       btnPdfExtractAll.addEventListener('click', () => {
         if (currentPdfDoc) extractAllPdfText();
+      });
+    }
+
+    if (btnPdfAiScanAll) {
+      btnPdfAiScanAll.addEventListener('click', () => {
+        if (currentPdfDoc) scanAllPdfPagesWithAi();
       });
     }
 
