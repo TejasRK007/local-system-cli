@@ -160,8 +160,7 @@ function getLecturerLoginHtml(sitekey = '0x4AAAAAAGL70rSE2dTFUbdD') {
   <div class="login-container">
     <div class="login-card">
       <div class="login-badge">Faculty Access</div>
-      <h2 class="login-title">Lecturer Sign-In</h2>
-      <p class="login-desc">Enter your credentials to manage class attendance sessions.</p>
+      <p class="login-desc" style="margin-top: 14px;">Enter your credentials to manage class attendance sessions.</p>
 
       <form id="form-login">
         <div class="form-group">
@@ -939,7 +938,7 @@ function getLecturerDashboardHtml() {
       box-shadow: 0 8px 24px rgba(37, 99, 235, 0.12);
     }
 
-    .att-qr-box svg {
+    .att-qr-box > svg {
       width: 100%;
       height: 100%;
       max-width: 100%;
@@ -952,11 +951,53 @@ function getLecturerDashboardHtml() {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 12px;
+      justify-content: center;
+      gap: 10px;
       color: #94a3b8;
-      font-size: 13.5px;
+      font-size: 13px;
       text-align: center;
-      padding: 20px;
+      padding: 20px 16px;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+    }
+
+    .att-qr-placeholder svg {
+      width: 68px !important;
+      height: 68px !important;
+      max-width: 68px !important;
+      max-height: 68px !important;
+      margin: 0 auto 6px auto;
+      display: block;
+      flex-shrink: 0;
+      stroke: #94a3b8;
+    }
+
+    /* Small Arrow Back Button (replaces big wide Back to Console buttons) */
+    .icon-back-btn {
+      width: 36px;
+      height: 36px;
+      min-width: 36px;
+      border-radius: 50%;
+      border: 1px solid var(--border-subtle);
+      background: #ffffff;
+      color: #334155;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      flex-shrink: 0;
+      padding: 0;
+      outline: none;
+    }
+
+    .icon-back-btn:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+      border-color: #cbd5e1;
+      transform: translateX(-1px);
     }
 
     /* Countdown bar */
@@ -1932,13 +1973,18 @@ function getLecturerDashboardHtml() {
         <!-- Main QR Display -->
         <div class="att-qr-box" id="att-qr-container" title="Click QR to enter fullscreen projector view">
           <div class="att-qr-placeholder" id="att-placeholder">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5">
-              <rect x="3" y="3" width="7" height="7"></rect>
-              <rect x="14" y="3" width="7" height="7"></rect>
-              <rect x="14" y="14" width="7" height="7"></rect>
-              <rect x="3" y="14" width="7" height="7"></rect>
+            <svg width="68" height="68" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+              <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+              <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+              <circle cx="6.5" cy="6.5" r="1.5" fill="#94a3b8"></circle>
+              <circle cx="17.5" cy="6.5" r="1.5" fill="#94a3b8"></circle>
+              <circle cx="6.5" cy="17.5" r="1.5" fill="#94a3b8"></circle>
+              <line x1="10" y1="14" x2="10" y2="17"></line>
+              <line x1="14" y1="10" x2="17" y2="10"></line>
             </svg>
-            <span>Click "Start Session" to project the live rotating QR code</span>
+            <span>Click "Start Attendance Session" to project the live rotating QR code</span>
           </div>
         </div>
         <div class="qr-click-hint" style="font-size: 11.5px; color: #64748b; text-align: center; margin-bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 5px;">
@@ -1959,13 +2005,7 @@ function getLecturerDashboardHtml() {
           </div>
         </div>
 
-        <div class="att-security-note">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-          </svg>
-          <span>Anti-Proxy Security: Code rotates every 5s. Forwarded photos or screenshots will fail.</span>
-        </div>
+
 
         <!-- Student Portal Link Box (For students to scan or visit) -->
         <div class="portal-link-box">
@@ -2511,13 +2551,12 @@ function getLecturerDashboardHtml() {
     <div class="matrix-collapsible-header" id="matrix-collapsible-header">
       <!-- Top Action / Header Bar -->
       <div class="records-header-bar">
-        <div style="display: flex; align-items: center; gap: 14px;">
-          <button class="pill-btn pill-btn-outline" id="btn-back-to-dashboard" title="Return to Live Attendance Console">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <button type="button" class="icon-back-btn" id="btn-back-to-dashboard" title="Back to Live Console" aria-label="Back to Live Console">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="19" y1="12" x2="5" y2="12"></line>
               <polyline points="12 19 5 12 12 5"></polyline>
             </svg>
-            <span>Back to Live Console</span>
           </button>
           <div>
             <h2 class="att-title" id="matrix-page-title">Attendance Records Ledger</h2>
@@ -2526,12 +2565,6 @@ function getLecturerDashboardHtml() {
         </div>
 
         <div style="display: flex; gap: 8px; align-items: center;">
-          <button class="pill-btn pill-btn-outline" id="btn-matrix-fullscreen" title="Toggle Fullscreen Spreadsheet View">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
-            </svg>
-            <span id="txt-matrix-fullscreen">Fullscreen View</span>
-          </button>
           <button class="pill-btn pill-btn-outline" id="btn-matrix-download-csv" title="Download CSV for this class">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -2601,12 +2634,11 @@ function getLecturerDashboardHtml() {
     <!-- Sticky Search Bar & Quick Controls (Stays pinned when scrolling downwards) -->
     <div class="records-controls-row" id="matrix-sticky-controls">
       <div style="display: flex; align-items: center; gap: 8px; flex: 1; max-width: 440px;">
-        <button type="button" class="pill-btn pill-btn-outline compact-back-btn" id="btn-compact-back" title="Back to Live Console" style="height: 36px; padding: 0 10px; display: none; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <button type="button" class="icon-back-btn compact-back-btn" id="btn-compact-back" title="Back to Live Console" aria-label="Back to Live Console" style="display: none;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="19" y1="12" x2="5" y2="12"></line>
             <polyline points="12 19 5 12 12 5"></polyline>
           </svg>
-          <span>Back</span>
         </button>
 
         <input type="text" class="form-input" id="matrix-search-input" placeholder="Filter USN or Student Name..." style="height: 36px; font-size: 13px; flex: 1;">
@@ -2648,13 +2680,12 @@ function getLecturerDashboardHtml() {
   <div class="attendance-records-page" id="student-devices-page" style="display: none;">
     <!-- Top Action / Header Bar -->
     <div class="records-header-bar">
-      <div style="display: flex; align-items: center; gap: 14px;">
-        <button class="pill-btn pill-btn-outline" id="btn-back-from-devices" title="Return to Live Attendance Console">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <button type="button" class="icon-back-btn" id="btn-back-from-devices" title="Back to Live Console" aria-label="Back to Live Console">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="19" y1="12" x2="5" y2="12"></line>
             <polyline points="12 19 5 12 12 5"></polyline>
           </svg>
-          <span>Back to Live Console</span>
         </button>
         <div>
           <h2 class="att-title">Student Device Bindings Directory</h2>
@@ -4908,11 +4939,16 @@ function getLecturerDashboardHtml() {
       }
 
       qrContainer.innerHTML = '<div class="att-qr-placeholder">' +
-        '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5">' +
-          '<rect x="3" y="3" width="7" height="7"></rect>' +
-          '<rect x="14" y="3" width="7" height="7"></rect>' +
-          '<rect x="14" y="14" width="7" height="7"></rect>' +
-          '<rect x="3" y="14" width="7" height="7"></rect>' +
+        '<svg width="68" height="68" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+          '<rect x="3" y="3" width="7" height="7" rx="1.5"></rect>' +
+          '<rect x="14" y="3" width="7" height="7" rx="1.5"></rect>' +
+          '<rect x="14" y="14" width="7" height="7" rx="1.5"></rect>' +
+          '<rect x="3" y="14" width="7" height="7" rx="1.5"></rect>' +
+          '<circle cx="6.5" cy="6.5" r="1.5" fill="#94a3b8"></circle>' +
+          '<circle cx="17.5" cy="6.5" r="1.5" fill="#94a3b8"></circle>' +
+          '<circle cx="6.5" cy="17.5" r="1.5" fill="#94a3b8"></circle>' +
+          '<line x1="10" y1="14" x2="10" y2="17"></line>' +
+          '<line x1="14" y1="10" x2="17" y2="10"></line>' +
         '</svg>' +
         '<span>Click "Start Attendance Session" to project the live rotating QR code</span>' +
       '</div>';
