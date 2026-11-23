@@ -408,7 +408,7 @@ function getLecturerDashboardHtml() {
       border: 1px solid var(--border-subtle);
       border-radius: 12px;
       box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1);
-      z-index: 1000;
+      z-index: 2000;
       padding: 6px;
       display: none;
     }
@@ -1245,8 +1245,11 @@ function getLecturerDashboardHtml() {
       transition: max-height 0.28s cubic-bezier(0.4, 0, 0.2, 1),
                   opacity 0.22s ease,
                   padding 0.28s cubic-bezier(0.4, 0, 0.2, 1);
-      overflow: hidden;
+      overflow: visible !important;
       max-height: 70px;
+      position: sticky;
+      top: 0;
+      z-index: 1100;
     }
 
     body.ledger-compact-mode .top-nav {
@@ -1256,6 +1259,7 @@ function getLecturerDashboardHtml() {
       padding-bottom: 0 !important;
       border-bottom: none !important;
       opacity: 0 !important;
+      overflow: hidden !important;
       pointer-events: none !important;
     }
 
@@ -4346,16 +4350,27 @@ function getLecturerDashboardHtml() {
     });
 
     // Profile Dropdown Actions
-    btnProfileAvatar.addEventListener('click', (e) => {
-      e.stopPropagation();
-      profileDropdownMenu.classList.toggle('show');
-    });
+    if (btnProfileAvatar) {
+      btnProfileAvatar.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (profileDropdownMenu) {
+          profileDropdownMenu.classList.toggle('show');
+        }
+      });
+    }
 
     document.addEventListener('click', (e) => {
-      if (profileDropdownMenu && !profileMenuContainer.contains(e.target)) {
+      if (profileDropdownMenu && profileMenuContainer && !profileMenuContainer.contains(e.target)) {
         profileDropdownMenu.classList.remove('show');
       }
     });
+
+    document.addEventListener('touchstart', (e) => {
+      if (profileDropdownMenu && profileMenuContainer && !profileMenuContainer.contains(e.target)) {
+        profileDropdownMenu.classList.remove('show');
+      }
+    }, { passive: true });
 
     btnMenuResetCreds.addEventListener('click', () => {
       profileDropdownMenu.classList.remove('show');
@@ -5804,6 +5819,7 @@ function getLecturerDashboardHtml() {
 
     function setMatrixHeaderCollapsed(collapsed) {
       isMatrixHeaderCollapsed = collapsed;
+      if (profileDropdownMenu) profileDropdownMenu.classList.remove('show');
       const txt = document.getElementById('txt-toggle-matrix-header');
       const icon = document.getElementById('icon-toggle-matrix-header');
       if (collapsed) {
