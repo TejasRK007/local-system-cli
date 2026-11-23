@@ -2631,10 +2631,15 @@ function getLecturerDashboardHtml() {
   <script>
     // State
     let activeSession = null;
+    let lastCompletedSession = null;
     let lastCompletedSessionId = null;
     try {
       lastCompletedSessionId = localStorage.getItem('last_attendance_session_id') || null;
     } catch (e) {}
+
+    function getTargetSessionId() {
+      return (activeSession && activeSession.session_id) || lastCompletedSessionId || (lastCompletedSession && lastCompletedSession.session_id) || null;
+    }
     let rotationTimer = null;
     let currentRoster = [];
     let registeredClasses = [];
@@ -2866,11 +2871,12 @@ function getLecturerDashboardHtml() {
       });
     }
 
-    // Manual Entry Modal Listeners
+    // Manual Entry Modal Listeners (Works during active session OR after session stopped)
     if (btnManualEntry) {
       btnManualEntry.addEventListener('click', () => {
-        if (!activeSession) {
-          showToast('Start an attendance session first before recording manual attendance.', 'warning');
+        const targetId = getTargetSessionId();
+        if (!targetId) {
+          showToast('No active or recent attendance session found.', 'warning');
           return;
         }
         manualEntryError.style.display = 'none';
@@ -2886,8 +2892,9 @@ function getLecturerDashboardHtml() {
     if (formManualEntry) {
       formManualEntry.addEventListener('submit', async (e) => {
         e.preventDefault();
-        if (!activeSession) {
-          showToast('No active attendance session.', 'warning');
+        const targetId = getTargetSessionId();
+        if (!targetId) {
+          showToast('No active or recent attendance session found.', 'warning');
           return;
         }
         manualEntryError.style.display = 'none';
@@ -2914,7 +2921,7 @@ function getLecturerDashboardHtml() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              session_id: activeSession.session_id,
+              session_id: targetId,
               student_id: usn,
               student_name: name
             })
@@ -2924,7 +2931,25 @@ function getLecturerDashboardHtml() {
             modalManualEntry.style.display = 'none';
             formManualEntry.reset();
             showToast('Student ' + usn + ' marked present manually.', 'success');
-            fetchActiveSession();
+
+            // Update local roster record
+            let existing = currentRoster.find(r => r.student_id === usn);
+            if (existing) {
+              existing.status = 'present';
+              existing.student_name = name;
+              existing.checked_in_at = 'Manual Entry';
+            } else {
+              currentRoster.push({
+                student_id: usn,
+                student_name: name,
+                status: 'present',
+                checked_in_at: 'Manual Entry'
+              });
+            }
+            updateRoster(currentRoster);
+            if (activeSession) {
+              fetchActiveSession();
+            }
           } else {
             manualEntryError.textContent = data.error || 'Failed to record manual attendance.';
             manualEntryError.style.display = 'block';
@@ -4713,6 +4738,7 @@ function getLecturerDashboardHtml() {
         const data = await res.json();
         if (data.active) {
           activeSession = data;
+          lastCompletedSession = { ...data };
           lastCompletedSessionId = data.session_id;
           try {
             localStorage.setItem('last_attendance_session_id', data.session_id);
@@ -4751,7 +4777,12 @@ function getLecturerDashboardHtml() {
       if (sessionConfigBox) sessionConfigBox.style.display = 'block';
       if (activeSessionActions) activeSessionActions.style.display = 'none';
 
-      updateDisplayedCourseSection();
+      if (lastCompletedSession) {
+        if (displayCourse) displayCourse.textContent = lastCompletedSession.course_name;
+        if (displaySection) displaySection.textContent = lastCompletedSession.section + ' • Session Completed (Roster Editable)';
+      } else {
+        updateDisplayedCourseSection();
+      }
 
       qrContainer.innerHTML = '<div class="att-qr-placeholder">' +
         '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5">' +
@@ -4771,6 +4802,7 @@ function getLecturerDashboardHtml() {
     async function endCurrentSession() {
       if (!activeSession) return;
       const endingSessionId = activeSession.session_id;
+      lastCompletedSession = { ...activeSession };
       lastCompletedSessionId = endingSessionId;
       try {
         localStorage.setItem('last_attendance_session_id', endingSessionId);
@@ -5089,7 +5121,13 @@ function getLecturerDashboardHtml() {
                   '</button>' +
                   '<button type="button" class="btn-edit-sm btn-edit-student" data-usn="' + escapeHtml(r.student_id) + '" data-name="' + encodeURIComponent(r.student_name) + '">Edit</button>' +
                 '</div>'
-              : '<button type="button" class="btn-edit-sm btn-edit-student" data-usn="' + escapeHtml(r.student_id) + '" data-name="' + encodeURIComponent(r.student_name) + '">Edit</button>'
+              : '<div style="display: flex; gap: 6px; align-items: center;">' +
+                  '<button type="button" class="btn-quick-unmark-present" data-usn="' + escapeHtml(r.student_id) + '" data-name="' + encodeURIComponent(r.student_name) + '" title="Unmark Present (Set as Absent)" style="background: #fff1f2; color: #e11d48; border: 1px solid #fecdd3; padding: 4px 9px; font-size: 11.5px; font-weight: 600; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">' +
+                    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>' +
+                    '<span>Unmark</span>' +
+                  '</button>' +
+                  '<button type="button" class="btn-edit-sm btn-edit-student" data-usn="' + escapeHtml(r.student_id) + '" data-name="' + encodeURIComponent(r.student_name) + '">Edit</button>' +
+                '</div>'
             ) +
           '</td>' +
         '</tr>';
@@ -5099,12 +5137,14 @@ function getLecturerDashboardHtml() {
 
     if (rosterTbody) {
       rosterTbody.addEventListener('click', async (e) => {
+        // 1. Mark Present
         const markBtn = e.target.closest('.btn-quick-mark-present');
         if (markBtn) {
           const usn = markBtn.dataset.usn;
           const name = decodeURIComponent(markBtn.dataset.name || '');
-          if (!activeSession || !activeSession.session_id) {
-            showToast('No active session.', 'warning');
+          const targetSessionId = getTargetSessionId();
+          if (!targetSessionId) {
+            showToast('No active or recent session found.', 'warning');
             return;
           }
 
@@ -5116,7 +5156,7 @@ function getLecturerDashboardHtml() {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                session_id: activeSession.session_id,
+                session_id: targetSessionId,
                 student_id: usn,
                 student_name: name
               })
@@ -5124,7 +5164,13 @@ function getLecturerDashboardHtml() {
             const data = await res.json();
             if (data.success) {
               showToast('Student ' + usn + ' marked present.', 'success');
-              await fetchActiveSession();
+              const item = currentRoster.find(x => x.student_id === usn);
+              if (item) {
+                item.status = 'present';
+                item.checked_in_at = 'Manual Entry';
+              }
+              updateRoster(currentRoster);
+              if (activeSession) await fetchActiveSession();
             } else {
               showToast(data.error || 'Failed to record attendance.', 'error');
               markBtn.disabled = false;
@@ -5138,6 +5184,53 @@ function getLecturerDashboardHtml() {
           return;
         }
 
+        // 2. Unmark Present
+        const unmarkBtn = e.target.closest('.btn-quick-unmark-present');
+        if (unmarkBtn) {
+          const usn = unmarkBtn.dataset.usn;
+          const targetSessionId = getTargetSessionId();
+          if (!targetSessionId) {
+            showToast('No active or recent session found.', 'warning');
+            return;
+          }
+
+          unmarkBtn.disabled = true;
+          unmarkBtn.innerHTML = '<span>Unmarking...</span>';
+
+          try {
+            const res = await fetch('/api/attendance/matrix/toggle', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                session_id: targetSessionId,
+                student_id: usn,
+                action: 'A'
+              })
+            });
+            const data = await res.json();
+            if (data.success) {
+              showToast('Student ' + usn + ' unmarked (set as absent).', 'info');
+              const item = currentRoster.find(x => x.student_id === usn);
+              if (item) {
+                item.status = 'absent';
+                item.checked_in_at = null;
+              }
+              updateRoster(currentRoster);
+              if (activeSession) await fetchActiveSession();
+            } else {
+              showToast(data.error || 'Failed to unmark attendance.', 'error');
+              unmarkBtn.disabled = false;
+              unmarkBtn.innerHTML = '<span>Unmark</span>';
+            }
+          } catch (err) {
+            showToast('Network error while unmarking attendance.', 'error');
+            unmarkBtn.disabled = false;
+            unmarkBtn.innerHTML = '<span>Unmark</span>';
+          }
+          return;
+        }
+
+        // 3. Edit Student Details
         const btn = e.target.closest('.btn-edit-student');
         if (!btn) return;
         openEditStudent(btn.dataset.usn, btn.dataset.name);
@@ -5188,6 +5281,9 @@ function getLecturerDashboardHtml() {
       } else if (activeSession) {
         course = activeSession.course_name;
         section = activeSession.section;
+      } else if (lastCompletedSession) {
+        course = lastCompletedSession.course_name;
+        section = lastCompletedSession.section;
       } else {
         const idx = selectClassDropdown ? selectClassDropdown.value : null;
         if (registeredClasses && registeredClasses[idx]) {
@@ -5827,7 +5923,7 @@ function getLecturerDashboardHtml() {
     });
 
     btnExportSession.addEventListener('click', () => {
-      const targetId = (activeSession && activeSession.session_id) || lastCompletedSessionId;
+      const targetId = getTargetSessionId();
       if (targetId) {
         window.location.href = '/api/attendance/export?session_id=' + encodeURIComponent(targetId);
         return;
