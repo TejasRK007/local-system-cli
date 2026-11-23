@@ -1289,19 +1289,61 @@ function getLecturerDashboardHtml() {
       left: 0;
       background: #ffffff;
       z-index: 5;
+      min-width: 130px;
+      max-width: 130px;
+      width: 130px;
+      box-sizing: border-box;
     }
 
     .sticky-col-2 {
       position: sticky;
-      left: 120px;
+      left: 130px;
       background: #ffffff;
       z-index: 5;
+      min-width: 180px;
+      max-width: 200px;
+      width: 180px;
+      box-sizing: border-box;
       border-right: 2px solid #cbd5e1 !important;
+      box-shadow: 4px 0 8px -2px rgba(0, 0, 0, 0.08);
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .matrix-table th.sticky-col-1, .matrix-table th.sticky-col-2 {
       background: #f1f5f9;
-      z-index: 15;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .matrix-student-row:hover td.sticky-col-1,
+    .matrix-student-row:hover td.sticky-col-2 {
+      background: #f8fafc;
+    }
+
+    .status-badge-view {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 24px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 12px;
+      user-select: none;
+    }
+
+    .status-badge-view.p-mark {
+      background: #ecfdf5;
+      color: #059669;
+      border: 1px solid #a7f3d0;
+    }
+
+    .status-badge-view.a-mark {
+      background: #fef2f2;
+      color: #dc2626;
+      border: 1px solid #fecaca;
     }
 
     .status-pill-toggle {
@@ -3966,6 +4008,29 @@ function getLecturerDashboardHtml() {
       }
     }
 
+    function formatShortClassDate(dateStr) {
+      if (!dateStr) return '';
+      if (dateStr.includes('/')) {
+        const parts = dateStr.split(/,\s*/);
+        const dParts = parts[0].split('/');
+        const tParts = (parts[1] || '').replace(/\s*IST/i, '').trim().split(':');
+        if (dParts.length === 3 && tParts.length >= 2) {
+          let h = parseInt(tParts[0], 10);
+          const m = tParts[1].slice(0, 2);
+          const isExplicitAmPm = /pm/i.test(parts[1]) ? 'PM' : (/am/i.test(parts[1]) ? 'AM' : null);
+          let ampm = isExplicitAmPm || (h >= 12 ? 'PM' : 'AM');
+          if (!isExplicitAmPm) {
+            h = h % 12 || 12;
+          }
+          const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+          const monthIdx = parseInt(dParts[1], 10) - 1;
+          const monthName = months[monthIdx] || dParts[1];
+          return parseInt(dParts[0], 10) + ' ' + monthName + ', ' + h + ':' + m + ' ' + ampm;
+        }
+      }
+      return dateStr;
+    }
+
     function renderMatrixSheet(data) {
       if (!data || !data.students || data.students.length === 0) {
         matrixSheetContainer.innerHTML = '<div style="text-align: center; padding: 60px 20px; color: #64748b;">' +
@@ -3988,20 +4053,21 @@ function getLecturerDashboardHtml() {
       }
 
       let tableHtml = '<div class="matrix-table-wrap"><table class="matrix-table"><thead><tr>';
-      tableHtml += '<th style="min-width: 130px;">USN</th>';
-      tableHtml += '<th style="min-width: 180px;">Student Name</th>';
+      tableHtml += '<th class="sticky-col-1" style="min-width: 130px; width: 130px;">USN</th>';
+      tableHtml += '<th class="sticky-col-2" style="min-width: 180px; width: 180px;">Student Name</th>';
 
       // Session Columns
       (data.sessions || []).forEach((s, idx) => {
-        tableHtml += '<th class="matrix-session-th" style="text-align: center; min-width: 90px; cursor: context-menu;" title="Right-click or tap &amp; hold for options" data-session-id="' + escapeHtml(s.id) + '" data-class-num="' + (idx + 1) + '" data-class-date="' + escapeHtml(s.date_ist || '') + '">Class ' + (idx + 1) + '<br><span style="font-size: 11px; font-weight: normal; color: #64748b;">' + (s.date_ist || '') + '</span></th>';
+        const formattedDate = formatShortClassDate(s.date_ist || '');
+        tableHtml += '<th class="matrix-session-th" style="text-align: center; min-width: 105px; cursor: context-menu;" title="Class ' + (idx + 1) + (s.date_ist ? ' • ' + escapeHtml(s.date_ist) : '') + ' (Right-click or tap &amp; hold for options)" data-session-id="' + escapeHtml(s.id) + '" data-class-num="' + (idx + 1) + '" data-class-date="' + escapeHtml(formattedDate || s.date_ist || '') + '"><span style="font-weight: 700; color: #1e293b;">Class ' + (idx + 1) + '</span><br><span style="font-size: 11px; font-weight: normal; color: #64748b; white-space: nowrap;">' + escapeHtml(formattedDate || s.date_ist || '') + '</span></th>';
       });
 
       tableHtml += '<th style="text-align: center; min-width: 80px;">Attended</th><th style="text-align: center; min-width: 80px;">Total</th><th style="text-align: center; min-width: 100px;">Attendance %</th></tr></thead><tbody>';
 
       filteredStudents.forEach(st => {
         tableHtml += '<tr class="matrix-student-row" data-student-id="' + escapeHtml(st.student_id) + '" data-student-name="' + escapeHtml(st.student_name) + '">';
-        tableHtml += '<td class="matrix-student-cell" style="font-family: monospace; font-weight: 700; color: #0f172a; cursor: context-menu;" title="Right-click or tap &amp; hold for options">' + escapeHtml(st.student_id) + '</td>';
-        tableHtml += '<td class="matrix-student-cell" style="font-weight: 600; color: #1e293b; cursor: context-menu;" title="Right-click or tap &amp; hold for options">' + escapeHtml(st.student_name) + '</td>';
+        tableHtml += '<td class="matrix-student-cell sticky-col-1" style="font-family: monospace; font-weight: 700; color: #0f172a; cursor: context-menu;" title="Right-click or tap &amp; hold for options">' + escapeHtml(st.student_id) + '</td>';
+        tableHtml += '<td class="matrix-student-cell sticky-col-2" style="font-weight: 600; color: #1e293b; cursor: context-menu;" title="Right-click or tap &amp; hold for options">' + escapeHtml(st.student_name) + '</td>';
 
         // Attendance marks per session
         (data.sessions || []).forEach(s => {
