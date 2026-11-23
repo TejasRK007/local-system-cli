@@ -2252,28 +2252,58 @@ export default {
           }
         }
 
-        const rawReply = (aiResponse && aiResponse.response) ? aiResponse.response : '';
+        let rawReply = '';
         let extractedStudents = [];
 
-        // Parse JSON array from model output
-        const jsonMatch = rawReply.match(/\[[\s\S]*\]/);
-        if (jsonMatch) {
+        // Check if aiResponse or aiResponse.response is already an array
+        if (Array.isArray(aiResponse)) {
+          extractedStudents = aiResponse;
+        } else if (aiResponse && Array.isArray(aiResponse.response)) {
+          extractedStudents = aiResponse.response;
+        } else if (aiResponse && typeof aiResponse.response === 'string') {
+          rawReply = aiResponse.response;
+        } else if (typeof aiResponse === 'string') {
+          rawReply = aiResponse;
+        } else if (aiResponse && typeof aiResponse.response === 'object' && aiResponse.response !== null) {
           try {
-            extractedStudents = JSON.parse(jsonMatch[0]);
-          } catch (e) {}
+            rawReply = JSON.stringify(aiResponse.response);
+          } catch (e) {
+            rawReply = String(aiResponse.response);
+          }
+        } else if (aiResponse) {
+          try {
+            rawReply = JSON.stringify(aiResponse);
+          } catch (e) {
+            rawReply = String(aiResponse);
+          }
         }
 
-        // If JSON parsing failed or output format varied, extract via regex pairs
+        // If not already parsed as array, parse from rawReply string
         if (!Array.isArray(extractedStudents) || extractedStudents.length === 0) {
-          const lines = rawReply.split('\n');
-          for (let i = 0; i < lines.length; i++) {
-            const line = lines[i];
-            const uMatch = line.match(/\b(1[0-9A-Z]{9})\b/);
-            if (uMatch) {
-              const u = uMatch[1];
-              let n = line.replace(u, '').replace(/[^A-Za-z ]/g, ' ').replace(/\s+/g, ' ').trim();
-              if (n.length >= 2) {
-                extractedStudents.push({ student_id: u, student_name: n });
+          if (typeof rawReply === 'string' && rawReply) {
+            const jsonMatch = rawReply.match(/\[[\s\S]*\]/);
+            if (jsonMatch) {
+              try {
+                const parsed = JSON.parse(jsonMatch[0]);
+                if (Array.isArray(parsed)) {
+                  extractedStudents = parsed;
+                }
+              } catch (e) {}
+            }
+
+            // If JSON regex did not match or parse, try line-by-line regex
+            if (!Array.isArray(extractedStudents) || extractedStudents.length === 0) {
+              const lines = rawReply.split('\n');
+              for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                const uMatch = line.match(/\b(1[0-9A-Z]{9})\b/);
+                if (uMatch) {
+                  const u = uMatch[1];
+                  let n = line.replace(u, '').replace(/[^A-Za-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+                  if (n.length >= 2) {
+                    extractedStudents.push({ student_id: u, student_name: n });
+                  }
+                }
               }
             }
           }
@@ -2283,8 +2313,9 @@ export default {
         const cleanedList = [];
         for (let i = 0; i < extractedStudents.length; i++) {
           const item = extractedStudents[i];
-          const rawId = (item.student_id || '').trim().toUpperCase();
-          const rawName = (item.student_name || '').trim();
+          if (!item || typeof item !== 'object') continue;
+          const rawId = (item.student_id || item.studentId || item.usn || item.USN || '').toString().trim().toUpperCase();
+          const rawName = (item.student_name || item.studentName || item.name || item.Name || '').toString().trim();
 
           let cleanId = rawId.replace(/[^0-9A-Z]/g, '');
           if (cleanId.length === 10 && (cleanId.charAt(0) === 'I' || cleanId.charAt(0) === 'L' || cleanId.charAt(0) === '|')) {
