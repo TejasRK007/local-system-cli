@@ -1448,20 +1448,35 @@ function getLecturerDashboardHtml() {
       font-size: 12px;
     }
 
-    .sticky-col-1 {
+    .sticky-col-0 {
       position: sticky;
       left: 0;
       background: #ffffff;
       z-index: 5;
-      min-width: 130px;
-      max-width: 130px;
-      width: 130px;
+      min-width: 44px;
+      max-width: 44px;
+      width: 44px;
+      box-sizing: border-box;
+      text-align: center;
+      color: #64748b;
+      font-weight: 600;
+      font-size: 11.5px;
+    }
+
+    .sticky-col-1 {
+      position: sticky;
+      left: 44px;
+      background: #ffffff;
+      z-index: 5;
+      min-width: 125px;
+      max-width: 125px;
+      width: 125px;
       box-sizing: border-box;
     }
 
     .sticky-col-2 {
       position: sticky;
-      left: 130px;
+      left: 169px;
       background: #ffffff;
       z-index: 5;
       min-width: 180px;
@@ -1474,13 +1489,16 @@ function getLecturerDashboardHtml() {
       text-overflow: ellipsis;
     }
 
-    .matrix-table th.sticky-col-1, .matrix-table th.sticky-col-2 {
+    .matrix-table th.sticky-col-0,
+    .matrix-table th.sticky-col-1,
+    .matrix-table th.sticky-col-2 {
       background: #f1f5f9;
       position: sticky;
       top: 0;
       z-index: 20;
     }
 
+    .matrix-student-row:hover td.sticky-col-0,
     .matrix-student-row:hover td.sticky-col-1,
     .matrix-student-row:hover td.sticky-col-2 {
       background: #f8fafc;
@@ -5692,7 +5710,8 @@ function getLecturerDashboardHtml() {
       }
 
       let tableHtml = '<div class="matrix-table-wrap"><table class="matrix-table"><thead><tr>';
-      tableHtml += '<th class="sticky-col-1" style="min-width: 130px; width: 130px;">USN</th>';
+      tableHtml += '<th class="sticky-col-0" style="text-align: center; min-width: 44px; width: 44px;">#</th>';
+      tableHtml += '<th class="sticky-col-1" style="min-width: 125px; width: 125px;">USN</th>';
       tableHtml += '<th class="sticky-col-2" style="min-width: 180px; width: 180px;">Student Name</th>';
 
       // Session Columns
@@ -5703,8 +5722,9 @@ function getLecturerDashboardHtml() {
 
       tableHtml += '<th style="text-align: center; min-width: 80px;">Attended</th><th style="text-align: center; min-width: 80px;">Total</th><th style="text-align: center; min-width: 100px;">Attendance %</th></tr></thead><tbody>';
 
-      filteredStudents.forEach(st => {
+      filteredStudents.forEach((st, sIndex) => {
         tableHtml += '<tr class="matrix-student-row" data-student-id="' + escapeHtml(st.student_id) + '" data-student-name="' + escapeHtml(st.student_name) + '">';
+        tableHtml += '<td class="matrix-student-cell sticky-col-0" style="text-align: center; font-size: 11.5px; font-weight: 600; color: #64748b;">' + (sIndex + 1) + '</td>';
         tableHtml += '<td class="matrix-student-cell sticky-col-1" style="font-family: monospace; font-weight: 700; color: #0f172a; cursor: context-menu;" title="Right-click or tap &amp; hold for options">' + escapeHtml(st.student_id) + '</td>';
         tableHtml += '<td class="matrix-student-cell sticky-col-2" style="font-weight: 600; color: #1e293b; cursor: context-menu;" title="Right-click or tap &amp; hold for options">' + escapeHtml(st.student_name) + '</td>';
 

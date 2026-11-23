@@ -2695,15 +2695,15 @@ export default {
       const lines = [];
       lines.push(`# Attendance Subject Matrix Report,Course: ${escapeCsv(courseName)},Section: ${escapeCsv(section)}`);
 
-      const headers = ['USN', 'Student Name'];
+      const headers = ['#', 'USN', 'Student Name'];
       sessions.forEach((s, idx) => {
         headers.push(`Class ${idx + 1} (${formatIST(s.created_at)})`);
       });
       headers.push('Attended Classes', 'Total Classes', 'Attendance %');
       lines.push(headers.map(escapeCsv).join(','));
 
-      (students || []).forEach((st) => {
-        const row = [st.student_id, st.student_name];
+      (students || []).forEach((st, sIdx) => {
+        const row = [sIdx + 1, st.student_id, st.student_name];
         let attended = 0;
 
         sessions.forEach((s) => {
