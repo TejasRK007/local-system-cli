@@ -810,6 +810,7 @@ function getLecturerDashboardHtml() {
       display: grid;
       grid-template-columns: 460px 1fr;
       gap: 24px;
+      align-items: start;
     }
 
     @media (max-width: 1024px) {
@@ -818,7 +819,7 @@ function getLecturerDashboardHtml() {
       }
     }
 
-    /* Left Card: QR & Controls */
+    /* Left Card: QR & Controls - Sticky & Independent */
     .att-qr-card {
       background: #ffffff;
       border: 1px solid var(--border-subtle);
@@ -827,6 +828,19 @@ function getLecturerDashboardHtml() {
       box-shadow: 0 2px 6px rgba(0,0,0,0.02);
       display: flex;
       flex-direction: column;
+      position: sticky;
+      top: 20px;
+      max-height: calc(100vh - 40px);
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+
+    @media (max-width: 1024px) {
+      .att-qr-card {
+        position: static;
+        max-height: none;
+        overflow-y: visible;
+      }
     }
 
     .att-course-info {
@@ -1078,11 +1092,37 @@ function getLecturerDashboardHtml() {
       color: #94a3b8;
     }
 
-    /* Table styling */
+    /* Table styling - Independently Scrollable with Sticky Header */
     .table-wrap {
       overflow-x: auto;
+      overflow-y: auto;
+      max-height: calc(100vh - 210px);
+      min-height: 380px;
       border: 1px solid var(--border-subtle);
       border-radius: 12px;
+      scrollbar-width: thin;
+    }
+
+    @media (max-width: 1024px) {
+      .table-wrap {
+        max-height: 520px;
+      }
+    }
+
+    .table-wrap::-webkit-scrollbar, .att-qr-card::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .table-wrap::-webkit-scrollbar-track, .att-qr-card::-webkit-scrollbar-track {
+      background: #f8fafc;
+      border-radius: 4px;
+    }
+    .table-wrap::-webkit-scrollbar-thumb, .att-qr-card::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .table-wrap::-webkit-scrollbar-thumb:hover, .att-qr-card::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
     }
 
     table {
@@ -1101,6 +1141,9 @@ function getLecturerDashboardHtml() {
       border-bottom: 1px solid var(--border-subtle);
       text-transform: uppercase;
       letter-spacing: 0.5px;
+      position: sticky;
+      top: 0;
+      z-index: 5;
     }
 
     td {
