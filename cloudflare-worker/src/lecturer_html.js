@@ -4155,7 +4155,7 @@ function getLecturerDashboardHtml() {
       const course = parts[0] || '';
       const section = parts[1] || '';
 
-      const confirmMsg = 'Are you sure you want to remove student ' + stName + ' (' + stId + ') from ' + course + ' ' + section + ' roster?\n\nThis will remove them from the class roster and delete their attendance marks for this class.';
+      const confirmMsg = 'Are you sure you want to remove student ' + stName + ' (' + stId + ') from ' + course + ' ' + section + ' roster?\\n\\nThis will remove them from the class roster and delete their attendance marks for this class.';
       if (!confirm(confirmMsg)) return;
 
       try {
@@ -4181,7 +4181,7 @@ function getLecturerDashboardHtml() {
     }
 
     async function deleteClassSession(sessId, classNum, classDate) {
-      const confirmMsg = 'Are you sure you want to permanently delete Class ' + classNum + (classDate ? ' (' + classDate + ')' : '') + '?\n\nThis will permanently delete this class session and all its student check-in records.';
+      const confirmMsg = 'Are you sure you want to permanently delete Class ' + classNum + (classDate ? ' (' + classDate + ')' : '') + '?\\n\\nThis will permanently delete this class session and all its student check-in records.';
       if (!confirm(confirmMsg)) return;
 
       try {
