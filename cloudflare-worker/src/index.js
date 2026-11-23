@@ -2217,15 +2217,15 @@ export default {
           imageBytes[i] = binaryString.charCodeAt(i);
         }
 
-        const promptText = 'You are a high-precision OCR and document analysis engine for college attendance sheets.\n' +
-          'Analyze the provided image of an attendance sheet.\n' +
-          'Locate all student entries in the table.\n' +
-          'For each student, extract:\n' +
-          '1. "student_id": Their University Seat Number (USN). Every USN is a 10-character alphanumeric code starting with 1 (e.g., 1TD24CS191, 1BY24CS001, 1TE24CS080).\n' +
-          '2. "student_name": Their full name. It must contain only letters and spaces (e.g., "P Karthik Mohan", "Rahul Sharma").\n\n' +
-          'Ignore row index numbers, serial numbers, headers, signatures, checkmarks (P/A), dates, and percentages.\n' +
-          'Return ONLY a valid JSON array of objects with keys "student_id" and "student_name".\n' +
-          'Example format: [{"student_id":"1TD24CS191","student_name":"P Karthik Mohan"}]';
+        const promptText = 'You are an expert document and table analysis AI. Analyze the attached college attendance roster.\n' +
+          'CRITICAL RULE: Process the table STRICTLY row by row from top to bottom. Use the Serial/Row Number (Sl. No. or index: 1, 2, 3...) to anchor every single row.\n\n' +
+          'For each horizontal row, extract:\n' +
+          '1. "row_num": The integer row index or serial number (e.g. 1, 2, 3...).\n' +
+          '2. "student_id": The 10-character USN (starts with "1", e.g. "1TD24CS191", "1BY24CS001"). If the USN on this specific row is faint, missing, or obscured, set student_id to "". NEVER borrow or shift the USN from another row!\n' +
+          '3. "student_name": The student full name on that same row (only letters and spaces).\n\n' +
+          'Every row in the table must preserve its exact horizontal alignment.\n' +
+          'Return strictly a JSON array without markdown:\n' +
+          '[{"row_num": 1, "student_id": "1TD24CS191", "student_name": "P Karthik Mohan"}]';
 
         let aiResponse;
         try {
@@ -2279,30 +2279,31 @@ export default {
           }
         }
 
-        // Clean & sanitize each student record
+        // Clean & sanitize each student record (preserving row-by-row alignment)
         const cleanedList = [];
-        const seen = new Set();
         for (let i = 0; i < extractedStudents.length; i++) {
           const item = extractedStudents[i];
           const rawId = (item.student_id || '').trim().toUpperCase();
           const rawName = (item.student_name || '').trim();
 
           let cleanId = rawId.replace(/[^0-9A-Z]/g, '');
-          if (cleanId.length === 10 && cleanId.startsWith('1') && !seen.has(cleanId)) {
-            seen.add(cleanId);
-            let cleanName = rawName.replace(/[^A-Za-z ]/g, ' ').replace(/\s+/g, ' ').trim();
-            // Title case
-            cleanName = cleanName.split(' ').map(w => {
-              if (w.length === 1) return w.toUpperCase();
-              return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
-            }).join(' ');
+          if (cleanId.length === 10 && (cleanId.charAt(0) === 'I' || cleanId.charAt(0) === 'L' || cleanId.charAt(0) === '|')) {
+            cleanId = '1' + cleanId.slice(1);
+          }
 
-            if (cleanName.length >= 2) {
-              cleanedList.push({
-                student_id: cleanId,
-                student_name: cleanName
-              });
-            }
+          let cleanName = rawName.replace(/[^A-Za-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+          cleanName = cleanName.split(' ').map(w => {
+            if (w.length === 1) return w.toUpperCase();
+            return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+          }).join(' ');
+
+          // Keep row even if USN was faint/missing so cascade slip never affects lower rows
+          if (cleanName.length >= 2 || cleanId.length === 10) {
+            cleanedList.push({
+              row_num: item.row_num || (i + 1),
+              student_id: (cleanId.length === 10 && cleanId.charAt(0) === '1') ? cleanId : (cleanId.length === 10 ? cleanId : ''),
+              student_name: cleanName
+            });
           }
         }
 

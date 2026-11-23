@@ -2239,7 +2239,7 @@ function getLecturerDashboardHtml() {
                 <th style="padding: 6px 10px; text-align: left; width: 140px;">USN</th>
                 <th style="padding: 6px 10px; text-align: left;">Student Name</th>
                 <th style="padding: 6px 10px; text-align: center; width: 90px;">Status</th>
-                <th style="padding: 6px 10px; text-align: center; width: 40px;"></th>
+                <th style="padding: 6px 10px; text-align: center; width: 85px;" title="Shift or remove">Actions</th>
               </tr>
             </thead>
             <tbody id="bulk-preview-tbody">
@@ -3182,8 +3182,10 @@ function getLecturerDashboardHtml() {
         html += '<td style="padding: 6px 10px; text-align: center;">' +
                   (isValid ? '<span style="background: #ecfdf5; color: #059669; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px;">Valid</span>' : '<span style="background: #fef2f2; color: #dc2626; font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 4px;" title="' + escapeHtml(st.error_reason) + '">' + escapeHtml(st.error_reason) + '</span>') +
                 '</td>';
-        html += '<td style="padding: 6px 10px; text-align: center;">' +
-                  '<button type="button" class="btn-remove-bulk-row" data-idx="' + idx + '" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 14px; line-height: 1; padding: 2px;">&times;</button>' +
+        html += '<td style="padding: 4px 6px; text-align: center; white-space: nowrap;">' +
+                  '<button type="button" class="btn-shift-usn-down" data-idx="' + idx + '" title="Insert empty USN &amp; shift lower USNs down by 1 row" style="background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; border-radius: 4px; padding: 2px 5px; font-size: 11px; font-weight: 700; cursor: pointer; margin-right: 4px;">⬇</button>' +
+                  '<button type="button" class="btn-shift-usn-up" data-idx="' + idx + '" title="Delete this USN &amp; shift lower USNs up by 1 row" style="background: #fffbeb; border: 1px solid #fde68a; color: #b45309; border-radius: 4px; padding: 2px 5px; font-size: 11px; font-weight: 700; cursor: pointer; margin-right: 4px;">⬆</button>' +
+                  '<button type="button" class="btn-remove-bulk-row" data-idx="' + idx + '" title="Remove this student row" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 14px; line-height: 1; padding: 2px;">&times;</button>' +
                 '</td>';
         html += '</tr>';
       });
@@ -3235,12 +3237,61 @@ function getLecturerDashboardHtml() {
       });
 
       bulkPreviewTbody.addEventListener('click', (e) => {
-        const btn = e.target.closest('.btn-remove-bulk-row');
-        if (!btn) return;
-        const idx = parseInt(btn.dataset.idx, 10);
-        if (isNaN(idx)) return;
-        parsedBulkStudents.splice(idx, 1);
-        renderBulkPreviewTable();
+        const btnRemove = e.target.closest('.btn-remove-bulk-row');
+        if (btnRemove) {
+          const idx = parseInt(btnRemove.dataset.idx, 10);
+          if (!isNaN(idx)) {
+            parsedBulkStudents.splice(idx, 1);
+            renderBulkPreviewTable();
+          }
+          return;
+        }
+
+        const btnDown = e.target.closest('.btn-shift-usn-down');
+        if (btnDown) {
+          const idx = parseInt(btnDown.dataset.idx, 10);
+          if (!isNaN(idx)) {
+            let prevUsn = '';
+            for (let k = idx; k < parsedBulkStudents.length; k++) {
+              const current = parsedBulkStudents[k].student_id;
+              parsedBulkStudents[k].student_id = prevUsn;
+              prevUsn = current;
+              const u = parsedBulkStudents[k].student_id;
+              const n = parsedBulkStudents[k].student_name;
+              parsedBulkStudents[k].is_valid = Boolean(u && u.length === 10 && u.charAt(0) === '1' && n && n.length >= 2);
+              parsedBulkStudents[k].error_reason = !u ? 'Missing USN' : (!u.startsWith('1') ? 'USN must start with 1' : (!n ? 'Missing Name' : ''));
+            }
+            if (prevUsn) {
+              parsedBulkStudents.push({
+                student_id: prevUsn,
+                student_name: '',
+                is_valid: false,
+                error_reason: 'Missing Name'
+              });
+            }
+            renderBulkPreviewTable();
+          }
+          return;
+        }
+
+        const btnUp = e.target.closest('.btn-shift-usn-up');
+        if (btnUp) {
+          const idx = parseInt(btnUp.dataset.idx, 10);
+          if (!isNaN(idx)) {
+            for (let k = idx; k < parsedBulkStudents.length - 1; k++) {
+              parsedBulkStudents[k].student_id = parsedBulkStudents[k + 1].student_id;
+              const u = parsedBulkStudents[k].student_id;
+              const n = parsedBulkStudents[k].student_name;
+              parsedBulkStudents[k].is_valid = Boolean(u && u.length === 10 && u.charAt(0) === '1' && n && n.length >= 2);
+              parsedBulkStudents[k].error_reason = !u ? 'Missing USN' : (!u.startsWith('1') ? 'USN must start with 1' : (!n ? 'Missing Name' : ''));
+            }
+            parsedBulkStudents[parsedBulkStudents.length - 1].student_id = '';
+            parsedBulkStudents[parsedBulkStudents.length - 1].is_valid = false;
+            parsedBulkStudents[parsedBulkStudents.length - 1].error_reason = 'Missing USN';
+            renderBulkPreviewTable();
+          }
+          return;
+        }
       });
     }
 
@@ -3671,12 +3722,17 @@ function getLecturerDashboardHtml() {
         const data = await res.json();
 
         if (data.success && Array.isArray(data.students) && data.students.length > 0) {
-          parsedBulkStudents = data.students.map(s => ({
-            student_id: s.student_id,
-            student_name: s.student_name,
-            is_valid: true,
-            error_reason: ''
-          }));
+          parsedBulkStudents = data.students.map(s => {
+            const u = (s.student_id || '').trim();
+            const n = (s.student_name || '').trim();
+            const isValid = Boolean(u && u.length === 10 && u.charAt(0) === '1' && n && n.length >= 2);
+            return {
+              student_id: u,
+              student_name: n,
+              is_valid: isValid,
+              error_reason: !u ? 'Missing USN' : (!u.startsWith('1') ? 'USN must start with 1' : (!n ? 'Missing Name' : ''))
+            };
+          });
 
           if (bulkPasteTextarea) {
             bulkPasteTextarea.value = data.students.map(s => s.student_id + String.fromCharCode(9) + s.student_name).join(String.fromCharCode(10));
