@@ -1346,6 +1346,46 @@ function getLecturerDashboardHtml() {
       border: 1px solid #fecaca;
     }
 
+    .bulk-tab-btn {
+      padding: 10px 18px;
+      font-weight: 600;
+      font-size: 13.5px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      color: #64748b;
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .bulk-tab-btn.active {
+      color: #2563eb;
+      font-weight: 700;
+      border-bottom: 2px solid #2563eb;
+    }
+    .bulk-preview-cell-input {
+      width: 100%;
+      border: 1px solid transparent;
+      background: transparent;
+      padding: 4px 6px;
+      font-size: 12.5px;
+      border-radius: 4px;
+      transition: all 0.15s;
+    }
+    .bulk-preview-cell-input:focus {
+      background: #ffffff;
+      border-color: #3b82f6;
+      outline: none;
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+    }
+    .bulk-preview-cell-input.usn-input {
+      font-family: monospace;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
     .status-pill-toggle {
       display: inline-flex;
       align-items: center;
@@ -2093,6 +2133,129 @@ function getLecturerDashboardHtml() {
     </div>
   </div>
 
+  <!-- Bulk Import Students to Class Roster Modal -->
+  <div class="modal-backdrop" id="modal-matrix-bulk-import" style="display: none;">
+    <div class="modal-box" style="max-width: 740px; width: 95%; max-height: 90vh; overflow-y: auto;">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" style="margin-bottom: 4px;">Bulk Import Class Roster</h3>
+          <p style="font-size: 13px; color: #64748b; margin: 0;" id="bulk-import-class-label">
+            Importing students into: <strong id="bulk-import-target-class" style="color: #0f172a;">AI</strong>
+          </p>
+        </div>
+        <button type="button" class="modal-close-icon" id="btn-close-bulk-import-modal">&times;</button>
+      </div>
+
+      <!-- Section Target Configuration -->
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin: 12px 0 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+        <label style="font-size: 12.5px; font-weight: 700; color: #334155; margin: 0;">Target Section:</label>
+        <input type="text" id="bulk-target-section-input" class="form-input" style="flex: 1; min-width: 160px; padding: 6px 10px; font-size: 13px; height: 34px;" placeholder="e.g. CSE 1 2 3 or Section 1">
+        <span style="font-size: 11.5px; color: #64748b;">(Pre-enrolled into this section)</span>
+      </div>
+
+      <!-- Mode Tabs -->
+      <div style="display: flex; gap: 8px; border-bottom: 2px solid #e2e8f0; margin-bottom: 16px;">
+        <button type="button" id="tab-btn-bulk-paste" class="bulk-tab-btn active">
+          📋 Paste from Excel / CSV
+        </button>
+        <button type="button" id="tab-btn-bulk-crop" class="bulk-tab-btn">
+          📷 Crop &amp; Scan Photo (100% Offline &amp; Private)
+        </button>
+      </div>
+
+      <!-- Tab 1: Paste from Excel / CSV -->
+      <div id="bulk-tab-content-paste" style="display: block;">
+        <p style="font-size: 12.5px; color: #64748b; margin-bottom: 8px;">
+          Copy 2 columns from Excel, Google Sheets, or PDF (<strong>USN</strong> and <strong>Student Name</strong>) and paste below. Tabs, commas, and spaces are automatically recognized.
+        </p>
+        <textarea id="bulk-paste-textarea" rows="6" class="form-input" style="width: 100%; font-family: monospace; font-size: 12.5px; padding: 10px; resize: vertical;" placeholder="Paste columns here...&#10;e.g.&#10;1TD24CS191	P Karthik&#10;1TD24CS002	Rahul Sharma&#10;1TD24CS003, Ananya Rao"></textarea>
+      </div>
+
+      <!-- Tab 2: Crop & Scan Photo -->
+      <div id="bulk-tab-content-crop" style="display: none;">
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+          <span style="font-size: 16px;">🔒</span>
+          <span style="font-size: 12.5px; color: #1e40af; font-weight: 500;">
+            <strong>Privacy Guaranteed:</strong> Image scanning runs 100% inside your local browser memory via WebAssembly. No photo or student data ever leaves your computer.
+          </span>
+        </div>
+
+        <div id="bulk-crop-dropzone" style="border: 2px dashed #cbd5e1; border-radius: 12px; padding: 24px 16px; text-align: center; background: #fafafa; cursor: pointer; transition: all 0.2s;">
+          <input type="file" id="bulk-crop-file" accept="image/*" style="display: none;">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="1.8" style="margin-bottom: 8px;">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+          <p style="font-weight: 600; font-size: 13.5px; color: #334155; margin: 0 0 4px;">Click or Drag &amp; Drop photo of attendance sheet</p>
+          <p style="font-size: 12px; color: #94a3b8; margin: 0;">Supports PNG, JPG, JPEG, WEBP</p>
+        </div>
+
+        <!-- Canvas Cropper Workspace -->
+        <div id="bulk-cropper-workspace" style="display: none; margin-top: 14px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <span style="font-size: 12.5px; font-weight: 700; color: #1e293b;">
+              ✂️ Drag crop box around ONLY the USN &amp; Name columns:
+            </span>
+            <button type="button" class="pill-btn pill-btn-outline" id="btn-reset-crop" style="padding: 4px 10px; font-size: 11.5px;">Reset Crop Box</button>
+          </div>
+          <div style="position: relative; max-height: 320px; overflow: auto; border: 1px solid #cbd5e1; border-radius: 8px; background: #1e293b; text-align: center;">
+            <canvas id="crop-canvas" style="display: inline-block; cursor: crosshair; max-width: 100%;"></canvas>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; flex-wrap: wrap; gap: 8px;">
+            <div id="crop-ocr-status" style="font-size: 12.5px; color: #64748b; font-weight: 600;"></div>
+            <button type="button" class="pill-btn pill-btn-dark" id="btn-run-ocr" style="padding: 8px 16px; font-size: 13px;">
+              🔍 Extract Columns Locally
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Preview Grid -->
+      <div id="bulk-preview-container" style="margin-top: 16px; border-top: 1px solid #e2e8f0; padding-top: 14px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <span style="font-size: 13px; font-weight: 700; color: #0f172a;">Parsed Preview:</span>
+            <span id="bulk-preview-valid-badge" style="background: #ecfdf5; color: #059669; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 6px; border: 1px solid #a7f3d0;">0 Valid</span>
+            <span id="bulk-preview-invalid-badge" style="display: none; background: #fef2f2; color: #dc2626; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 6px; border: 1px solid #fecaca;">0 Errors</span>
+          </div>
+          <button type="button" id="btn-bulk-clear" style="background: none; border: none; font-size: 12px; color: #dc2626; cursor: pointer; text-decoration: underline;">Clear</button>
+        </div>
+
+        <div style="max-height: 220px; overflow-y: auto; border: 1px solid #cbd5e1; border-radius: 8px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+            <thead style="position: sticky; top: 0; background: #f8fafc; border-bottom: 1px solid #cbd5e1; z-index: 2;">
+              <tr>
+                <th style="padding: 6px 10px; text-align: left; width: 40px;">#</th>
+                <th style="padding: 6px 10px; text-align: left; width: 140px;">USN</th>
+                <th style="padding: 6px 10px; text-align: left;">Student Name</th>
+                <th style="padding: 6px 10px; text-align: center; width: 90px;">Status</th>
+                <th style="padding: 6px 10px; text-align: center; width: 40px;"></th>
+              </tr>
+            </thead>
+            <tbody id="bulk-preview-tbody">
+              <tr>
+                <td colspan="5" style="text-align: center; padding: 24px; color: #94a3b8;">
+                  Paste text or scan an image above to preview parsed students.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="bulk-import-error" style="display: none; color: #dc2626; font-size: 13px; font-weight: 600; margin-top: 12px;"></div>
+
+      <div class="modal-actions" style="margin-top: 16px;">
+        <button type="button" class="pill-btn pill-btn-outline" id="btn-cancel-bulk-import">Cancel</button>
+        <button type="button" class="pill-btn pill-btn-primary" id="btn-submit-bulk-import" disabled style="background: #2563eb; color: #fff; border: none;">
+          Import 0 Students
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Abort Session Confirmation Modal -->
   <div class="modal-backdrop" id="modal-abort-session" style="display: none;">
     <div class="modal-box" style="max-width: 460px; text-align: center;">
@@ -2236,7 +2399,7 @@ function getLecturerDashboardHtml() {
       </div>
 
       <div style="display: flex; gap: 8px; align-items: center;">
-        <button type="button" class="pill-btn pill-btn-outline" id="btn-matrix-add-student" title="Add student to class roster (even if never scanned once)">
+        <button type="button" class="pill-btn pill-btn-outline" id="btn-matrix-add-student" title="Add single student to class roster">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
             <circle cx="8.5" cy="7" r="4"></circle>
@@ -2244,6 +2407,15 @@ function getLecturerDashboardHtml() {
             <line x1="23" y1="11" x2="17" y2="11"></line>
           </svg>
           <span>Add Student</span>
+        </button>
+        <button type="button" class="pill-btn pill-btn-outline" id="btn-matrix-bulk-import" title="Bulk import students from Excel, CSV, or sheet photo" style="font-weight: 600;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="12" y1="18" x2="12" y2="12"></line>
+            <line x1="9" y1="15" x2="15" y2="15"></line>
+          </svg>
+          <span>Bulk Import</span>
         </button>
         <button class="pill-btn pill-btn-primary" id="btn-edit-attendance" style="background: #2563eb; color: #ffffff; border: none; font-weight: 600;">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2782,6 +2954,561 @@ function getLecturerDashboardHtml() {
         } finally {
           btnSubmitMatrixStudent.disabled = false;
           btnSubmitMatrixStudent.innerHTML = origBtnText;
+        }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // Bulk Import Class Roster Logic
+    // -------------------------------------------------------------------------
+    const btnMatrixBulkImport = document.getElementById('btn-matrix-bulk-import');
+    const modalMatrixBulkImport = document.getElementById('modal-matrix-bulk-import');
+    const btnCloseBulkImportModal = document.getElementById('btn-close-bulk-import-modal');
+    const btnCancelBulkImport = document.getElementById('btn-cancel-bulk-import');
+    const btnSubmitBulkImport = document.getElementById('btn-submit-bulk-import');
+    const bulkImportTargetClass = document.getElementById('bulk-import-target-class');
+    const bulkTargetSectionInput = document.getElementById('bulk-target-section-input');
+    const bulkImportError = document.getElementById('bulk-import-error');
+
+    const tabBtnBulkPaste = document.getElementById('tab-btn-bulk-paste');
+    const tabBtnBulkCrop = document.getElementById('tab-btn-bulk-crop');
+    const bulkTabContentPaste = document.getElementById('bulk-tab-content-paste');
+    const bulkTabContentCrop = document.getElementById('bulk-tab-content-crop');
+
+    const bulkPasteTextarea = document.getElementById('bulk-paste-textarea');
+    const bulkPreviewValidBadge = document.getElementById('bulk-preview-valid-badge');
+    const bulkPreviewInvalidBadge = document.getElementById('bulk-preview-invalid-badge');
+    const bulkPreviewTbody = document.getElementById('bulk-preview-tbody');
+    const btnBulkClear = document.getElementById('btn-bulk-clear');
+
+    const bulkCropDropzone = document.getElementById('bulk-crop-dropzone');
+    const bulkCropFile = document.getElementById('bulk-crop-file');
+    const bulkCropperWorkspace = document.getElementById('bulk-cropper-workspace');
+    const cropCanvas = document.getElementById('crop-canvas');
+    const btnResetCrop = document.getElementById('btn-reset-crop');
+    const btnRunOcr = document.getElementById('btn-run-ocr');
+    const cropOcrStatus = document.getElementById('crop-ocr-status');
+
+    let parsedBulkStudents = [];
+    let currentBulkCourse = '';
+    let cropImg = null;
+    let cropScaleRatio = 1;
+    let cropBox = { x: 20, y: 20, width: 200, height: 200 };
+    let isDraggingCrop = false;
+    let cropDragStart = { x: 0, y: 0 };
+    let cropBoxStart = { x: 0, y: 0, width: 0, height: 0 };
+    let cropDragMode = 'move'; // 'move' or 'new'
+
+    function parseBulkStudentText(rawText) {
+      if (!rawText) return [];
+      const lines = rawText.split(String.fromCharCode(10));
+      const results = [];
+
+      for (let i = 0; i < lines.length; i++) {
+        let line = lines[i].trim();
+        if (!line) continue;
+
+        // Skip table headers
+        const lower = line.toLowerCase();
+        if (lower.includes('name') && (lower.includes('usn') || lower.includes('id') || lower.includes('roll') || lower.includes('sl'))) {
+          continue;
+        }
+
+        let usn = '';
+        let name = '';
+
+        // Split by common delimiters to find USN token
+        const tokens = line.split(/[ \t,;:|]+/).map(t => t.trim().replace(/^['"]+|['"]+$/g, '')).filter(Boolean);
+        let usnToken = '';
+
+        for (let j = 0; j < tokens.length; j++) {
+          const tok = tokens[j];
+          const cleanTok = tok.replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+          if (cleanTok.length === 10 && /[0-9]/.test(cleanTok) && /[A-Za-z]/.test(cleanTok)) {
+            usn = cleanTok;
+            usnToken = tok;
+            break;
+          }
+        }
+
+        if (usn) {
+          let remainder = line.replace(usnToken, ' ').trim();
+          // Remove leading serial numbers e.g. '1.' or '1 -'
+          remainder = remainder.replace(/^[0-9]{1,3}[.) -]+/, '').trim();
+          remainder = remainder.replace(/^[ \t,;:"'|-]+|[ \t,;:"'|-]+$/g, '').trim();
+          name = remainder;
+        } else {
+          const parts = line.split(/[,\t]+/).map(p => p.trim().replace(/^['"]+|['"]+$/g, ''));
+          if (parts.length >= 2) {
+            usn = parts[0].toUpperCase();
+            name = parts.slice(1).join(' ').trim();
+          }
+        }
+
+        if (usn || name) {
+          const isValidUsn = Boolean(usn.length === 10 && /^[0-9A-Z]{10}$/.test(usn) && /[0-9]/.test(usn) && /[A-Z]/.test(usn));
+          const isValidName = Boolean(name && name.length >= 2);
+          results.push({
+            student_id: usn,
+            student_name: name,
+            is_valid: isValidUsn && isValidName,
+            error_reason: !isValidUsn ? 'USN must be 10 alphanumeric chars' : (!isValidName ? 'Name required' : '')
+          });
+        }
+      }
+      return results;
+    }
+
+    function renderBulkPreviewTable() {
+      if (!bulkPreviewTbody) return;
+      if (parsedBulkStudents.length === 0) {
+        bulkPreviewTbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 24px; color: #94a3b8;">Paste text or scan an image above to preview parsed students.</td></tr>';
+        bulkPreviewValidBadge.textContent = '0 Valid';
+        bulkPreviewInvalidBadge.style.display = 'none';
+        btnSubmitBulkImport.disabled = true;
+        btnSubmitBulkImport.textContent = 'Import 0 Students';
+        return;
+      }
+
+      let validCount = 0;
+      let invalidCount = 0;
+      let html = '';
+
+      parsedBulkStudents.forEach((st, idx) => {
+        const isValid = st.is_valid;
+        if (isValid) validCount++; else invalidCount++;
+
+        html += '<tr style="border-bottom: 1px solid #f1f5f9; background: ' + (isValid ? '#ffffff' : '#fff5f5') + ';">';
+        html += '<td style="padding: 6px 10px; color: #64748b; font-size: 11px;">' + (idx + 1) + '</td>';
+        html += '<td style="padding: 4px 8px;">' +
+                  '<input type="text" class="bulk-preview-cell-input usn-input" value="' + escapeHtml(st.student_id) + '" data-idx="' + idx + '" data-field="student_id" placeholder="1BY24CS001" style="' + (!st.is_valid && st.error_reason.includes('USN') ? 'border-color: #fca5a5; background: #fff1f2;' : '') + '">' +
+                '</td>';
+        html += '<td style="padding: 4px 8px;">' +
+                  '<input type="text" class="bulk-preview-cell-input" value="' + escapeHtml(st.student_name) + '" data-idx="' + idx + '" data-field="student_name" placeholder="Student Name" style="' + (!st.is_valid && st.error_reason.includes('Name') ? 'border-color: #fca5a5; background: #fff1f2;' : '') + '">' +
+                '</td>';
+        html += '<td style="padding: 6px 10px; text-align: center;">' +
+                  (isValid ? '<span style="background: #ecfdf5; color: #059669; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px;">Valid</span>' : '<span style="background: #fef2f2; color: #dc2626; font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 4px;" title="' + escapeHtml(st.error_reason) + '">' + escapeHtml(st.error_reason) + '</span>') +
+                '</td>';
+        html += '<td style="padding: 6px 10px; text-align: center;">' +
+                  '<button type="button" class="btn-remove-bulk-row" data-idx="' + idx + '" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 14px; line-height: 1; padding: 2px;">&times;</button>' +
+                '</td>';
+        html += '</tr>';
+      });
+
+      bulkPreviewTbody.innerHTML = html;
+      bulkPreviewValidBadge.textContent = validCount + ' Valid';
+      if (invalidCount > 0) {
+        bulkPreviewInvalidBadge.textContent = invalidCount + ' Warning' + (invalidCount > 1 ? 's' : '');
+        bulkPreviewInvalidBadge.style.display = 'inline-block';
+      } else {
+        bulkPreviewInvalidBadge.style.display = 'none';
+      }
+
+      btnSubmitBulkImport.disabled = validCount === 0;
+      btnSubmitBulkImport.textContent = 'Import ' + validCount + ' Student' + (validCount === 1 ? '' : 's');
+    }
+
+    if (bulkPreviewTbody) {
+      bulkPreviewTbody.addEventListener('input', (e) => {
+        const input = e.target.closest('.bulk-preview-cell-input');
+        if (!input) return;
+        const idx = parseInt(input.dataset.idx, 10);
+        const field = input.dataset.field;
+        if (isNaN(idx) || !parsedBulkStudents[idx]) return;
+
+        parsedBulkStudents[idx][field] = input.value.trim();
+        if (field === 'student_id') parsedBulkStudents[idx].student_id = input.value.trim().toUpperCase();
+
+        const usn = parsedBulkStudents[idx].student_id;
+        const name = parsedBulkStudents[idx].student_name;
+        const isValidUsn = Boolean(usn.length === 10 && /^[0-9A-Z]{10}$/.test(usn) && /[0-9]/.test(usn) && /[A-Z]/.test(usn));
+        const isValidName = Boolean(name && name.length >= 2);
+        parsedBulkStudents[idx].is_valid = isValidUsn && isValidName;
+        parsedBulkStudents[idx].error_reason = !isValidUsn ? 'USN must be 10 alphanumeric chars' : (!isValidName ? 'Name required' : '');
+
+        // Recalculate counts without resetting focus
+        let vCount = 0;
+        let iCount = 0;
+        parsedBulkStudents.forEach(st => { if (st.is_valid) vCount++; else iCount++; });
+        bulkPreviewValidBadge.textContent = vCount + ' Valid';
+        if (iCount > 0) {
+          bulkPreviewInvalidBadge.textContent = iCount + ' Warning' + (iCount > 1 ? 's' : '');
+          bulkPreviewInvalidBadge.style.display = 'inline-block';
+        } else {
+          bulkPreviewInvalidBadge.style.display = 'none';
+        }
+        btnSubmitBulkImport.disabled = vCount === 0;
+        btnSubmitBulkImport.textContent = 'Import ' + vCount + ' Student' + (vCount === 1 ? '' : 's');
+      });
+
+      bulkPreviewTbody.addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-remove-bulk-row');
+        if (!btn) return;
+        const idx = parseInt(btn.dataset.idx, 10);
+        if (isNaN(idx)) return;
+        parsedBulkStudents.splice(idx, 1);
+        renderBulkPreviewTable();
+      });
+    }
+
+    if (bulkPasteTextarea) {
+      bulkPasteTextarea.addEventListener('input', () => {
+        parsedBulkStudents = parseBulkStudentText(bulkPasteTextarea.value);
+        renderBulkPreviewTable();
+      });
+    }
+
+    if (btnBulkClear) {
+      btnBulkClear.addEventListener('click', () => {
+        if (bulkPasteTextarea) bulkPasteTextarea.value = '';
+        parsedBulkStudents = [];
+        renderBulkPreviewTable();
+      });
+    }
+
+    // Tab switching
+    if (tabBtnBulkPaste && tabBtnBulkCrop) {
+      tabBtnBulkPaste.addEventListener('click', () => {
+        tabBtnBulkPaste.classList.add('active');
+        tabBtnBulkCrop.classList.remove('active');
+        bulkTabContentPaste.style.display = 'block';
+        bulkTabContentCrop.style.display = 'none';
+      });
+
+      tabBtnBulkCrop.addEventListener('click', () => {
+        tabBtnBulkCrop.classList.add('active');
+        tabBtnBulkPaste.classList.remove('active');
+        bulkTabContentCrop.style.display = 'block';
+        bulkTabContentPaste.style.display = 'none';
+      });
+    }
+
+    // Modal open
+    if (btnMatrixBulkImport) {
+      btnMatrixBulkImport.addEventListener('click', () => {
+        const selectedVal = (matrixClassPicker && matrixClassPicker.value) ? matrixClassPicker.value : '';
+        if (!selectedVal) {
+          showToast('Please register and select a class first.', 'warning');
+          return;
+        }
+        const parts = selectedVal.split(':::');
+        currentBulkCourse = parts[0] || '';
+        const currentSection = parts[1] || '';
+
+        if (bulkImportTargetClass) {
+          bulkImportTargetClass.textContent = currentBulkCourse;
+        }
+        if (bulkTargetSectionInput) {
+          bulkTargetSectionInput.value = currentSection;
+        }
+
+        bulkImportError.style.display = 'none';
+        if (bulkPasteTextarea) bulkPasteTextarea.value = '';
+        parsedBulkStudents = [];
+        renderBulkPreviewTable();
+
+        // Default to paste tab
+        if (tabBtnBulkPaste) tabBtnBulkPaste.click();
+
+        modalMatrixBulkImport.style.display = 'flex';
+      });
+    }
+
+    if (btnCloseBulkImportModal) btnCloseBulkImportModal.addEventListener('click', () => { modalMatrixBulkImport.style.display = 'none'; });
+    if (btnCancelBulkImport) btnCancelBulkImport.addEventListener('click', () => { modalMatrixBulkImport.style.display = 'none'; });
+
+    // Submit bulk import
+    if (btnSubmitBulkImport) {
+      btnSubmitBulkImport.addEventListener('click', async () => {
+        const section = bulkTargetSectionInput ? bulkTargetSectionInput.value.trim() : '';
+        if (!currentBulkCourse || !section) {
+          bulkImportError.textContent = 'Course name and target section are required.';
+          bulkImportError.style.display = 'block';
+          return;
+        }
+
+        const validStudents = parsedBulkStudents.filter(st => st.is_valid).map(st => ({
+          student_id: st.student_id,
+          student_name: st.student_name
+        }));
+
+        if (validStudents.length === 0) {
+          bulkImportError.textContent = 'No valid students to import. Please check for errors.';
+          bulkImportError.style.display = 'block';
+          return;
+        }
+
+        bulkImportError.style.display = 'none';
+        const origBtnText = btnSubmitBulkImport.innerHTML;
+        btnSubmitBulkImport.disabled = true;
+        btnSubmitBulkImport.innerHTML = '<span>Importing ' + validStudents.length + ' students...</span>';
+
+        try {
+          const res = await fetch('/api/classes/students/bulk-add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              course_name: currentBulkCourse,
+              section: section,
+              students: validStudents
+            })
+          });
+          const data = await res.json();
+          if (data.success) {
+            modalMatrixBulkImport.style.display = 'none';
+            showToast(data.message || 'Successfully imported ' + validStudents.length + ' students!', 'success');
+            await loadMatrixForCurrentPicker();
+          } else {
+            bulkImportError.textContent = data.error || 'Failed to bulk import students.';
+            bulkImportError.style.display = 'block';
+          }
+        } catch (err) {
+          bulkImportError.textContent = 'Network error while importing students.';
+          bulkImportError.style.display = 'block';
+        } finally {
+          btnSubmitBulkImport.disabled = false;
+          btnSubmitBulkImport.innerHTML = origBtnText;
+        }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // In-Browser Cropper & Offline OCR
+    // -------------------------------------------------------------------------
+    function drawCropCanvas() {
+      if (!cropCanvas || !cropImg) return;
+      const ctx = cropCanvas.getContext('2d');
+      ctx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
+
+      // 1. Draw base image
+      ctx.drawImage(cropImg, 0, 0, cropCanvas.width, cropCanvas.height);
+
+      // 2. Draw dim overlay outside cropBox
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+      // Top
+      ctx.fillRect(0, 0, cropCanvas.width, cropBox.y);
+      // Bottom
+      ctx.fillRect(0, cropBox.y + cropBox.height, cropCanvas.width, cropCanvas.height - (cropBox.y + cropBox.height));
+      // Left
+      ctx.fillRect(0, cropBox.y, cropBox.x, cropBox.height);
+      // Right
+      ctx.fillRect(cropBox.x + cropBox.width, cropBox.y, cropCanvas.width - (cropBox.x + cropBox.width), cropBox.height);
+
+      // 3. Draw crop box border
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(cropBox.x, cropBox.y, cropBox.width, cropBox.height);
+      ctx.setLineDash([]);
+
+      // 4. Draw corner handles
+      const handleSize = 8;
+      ctx.fillStyle = '#60a5fa';
+      // Corners
+      ctx.fillRect(cropBox.x - handleSize/2, cropBox.y - handleSize/2, handleSize, handleSize);
+      ctx.fillRect(cropBox.x + cropBox.width - handleSize/2, cropBox.y - handleSize/2, handleSize, handleSize);
+      ctx.fillRect(cropBox.x - handleSize/2, cropBox.y + cropBox.height - handleSize/2, handleSize, handleSize);
+      ctx.fillRect(cropBox.x + cropBox.width - handleSize/2, cropBox.y + cropBox.height - handleSize/2, handleSize, handleSize);
+    }
+
+    function initCropperWithImage(img) {
+      cropImg = img;
+      const maxW = 620;
+      const maxH = 420;
+      let w = img.naturalWidth || img.width;
+      let h = img.naturalHeight || img.height;
+
+      cropScaleRatio = Math.min(1, maxW / w, maxH / h);
+      cropCanvas.width = Math.round(w * cropScaleRatio);
+      cropCanvas.height = Math.round(h * cropScaleRatio);
+
+      // Initial crop box: middle 80%
+      cropBox = {
+        x: Math.round(cropCanvas.width * 0.1),
+        y: Math.round(cropCanvas.height * 0.1),
+        width: Math.round(cropCanvas.width * 0.8),
+        height: Math.round(cropCanvas.height * 0.8)
+      };
+
+      bulkCropperWorkspace.style.display = 'block';
+      drawCropCanvas();
+    }
+
+    if (bulkCropDropzone && bulkCropFile) {
+      bulkCropDropzone.addEventListener('click', () => bulkCropFile.click());
+      bulkCropDropzone.addEventListener('dragover', (e) => { e.preventDefault(); bulkCropDropzone.style.borderColor = '#2563eb'; });
+      bulkCropDropzone.addEventListener('dragleave', () => { bulkCropDropzone.style.borderColor = '#cbd5e1'; });
+      bulkCropDropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        bulkCropDropzone.style.borderColor = '#cbd5e1';
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          loadCropFile(e.dataTransfer.files[0]);
+        }
+      });
+      bulkCropFile.addEventListener('change', () => {
+        if (bulkCropFile.files && bulkCropFile.files[0]) {
+          loadCropFile(bulkCropFile.files[0]);
+        }
+      });
+    }
+
+    function loadCropFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('Please select a valid image file (PNG/JPG).', 'warning');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => initCropperWithImage(img);
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    if (btnResetCrop) {
+      btnResetCrop.addEventListener('click', () => {
+        if (!cropCanvas) return;
+        cropBox = {
+          x: Math.round(cropCanvas.width * 0.1),
+          y: Math.round(cropCanvas.height * 0.1),
+          width: Math.round(cropCanvas.width * 0.8),
+          height: Math.round(cropCanvas.height * 0.8)
+        };
+        drawCropCanvas();
+      });
+    }
+
+    if (cropCanvas) {
+      function getCanvasPos(e) {
+        const rect = cropCanvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: Math.max(0, Math.min(cropCanvas.width, clientX - rect.left)),
+          y: Math.max(0, Math.min(cropCanvas.height, clientY - rect.top))
+        };
+      }
+
+      function handleDragStart(e) {
+        if (!cropImg) return;
+        const pos = getCanvasPos(e);
+        if (pos.x >= cropBox.x && pos.x <= cropBox.x + cropBox.width &&
+            pos.y >= cropBox.y && pos.y <= cropBox.y + cropBox.height) {
+          cropDragMode = 'move';
+          cropDragStart = pos;
+          cropBoxStart = { ...cropBox };
+        } else {
+          cropDragMode = 'new';
+          cropDragStart = pos;
+          cropBox = { x: pos.x, y: pos.y, width: 10, height: 10 };
+        }
+        isDraggingCrop = true;
+      }
+
+      function handleDragMove(e) {
+        if (!isDraggingCrop || !cropImg) return;
+        e.preventDefault();
+        const pos = getCanvasPos(e);
+
+        if (cropDragMode === 'move') {
+          const dx = pos.x - cropDragStart.x;
+          const dy = pos.y - cropDragStart.y;
+          cropBox.x = Math.max(0, Math.min(cropCanvas.width - cropBoxStart.width, cropBoxStart.x + dx));
+          cropBox.y = Math.max(0, Math.min(cropCanvas.height - cropBoxStart.height, cropBoxStart.y + dy));
+        } else {
+          cropBox.x = Math.min(cropDragStart.x, pos.x);
+          cropBox.y = Math.min(cropDragStart.y, pos.y);
+          cropBox.width = Math.max(20, Math.abs(pos.x - cropDragStart.x));
+          cropBox.height = Math.max(20, Math.abs(pos.y - cropDragStart.y));
+        }
+        drawCropCanvas();
+      }
+
+      function handleDragEnd() {
+        isDraggingCrop = false;
+        if (cropBox.width < 20) cropBox.width = 50;
+        if (cropBox.height < 20) cropBox.height = 50;
+        drawCropCanvas();
+      }
+
+      cropCanvas.addEventListener('mousedown', handleDragStart);
+      window.addEventListener('mousemove', handleDragMove);
+      window.addEventListener('mouseup', handleDragEnd);
+
+      cropCanvas.addEventListener('touchstart', handleDragStart, { passive: false });
+      window.addEventListener('touchmove', handleDragMove, { passive: false });
+      window.addEventListener('touchend', handleDragEnd);
+    }
+
+    // Local in-browser OCR runner
+    let isOcrRunning = false;
+    async function loadTesseractScript() {
+      if (window.Tesseract) return true;
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+        s.onload = () => resolve(true);
+        s.onerror = () => reject(new Error('Failed to load local OCR library.'));
+        document.head.appendChild(s);
+      });
+    }
+
+    if (btnRunOcr) {
+      btnRunOcr.addEventListener('click', async () => {
+        if (!cropImg || isOcrRunning) return;
+
+        const origX = Math.round(cropBox.x / cropScaleRatio);
+        const origY = Math.round(cropBox.y / cropScaleRatio);
+        const origW = Math.round(cropBox.width / cropScaleRatio);
+        const origH = Math.round(cropBox.height / cropScaleRatio);
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = origW;
+        offCanvas.height = origH;
+        const offCtx = offCanvas.getContext('2d');
+        offCtx.drawImage(cropImg, origX, origY, origW, origH, 0, 0, origW, origH);
+
+        isOcrRunning = true;
+        btnRunOcr.disabled = true;
+        btnRunOcr.innerHTML = '<span>Processing...</span>';
+        cropOcrStatus.textContent = 'Loading local OCR engine...';
+
+        try {
+          await loadTesseractScript();
+          cropOcrStatus.textContent = 'Reading cropped columns locally in browser...';
+
+          const worker = await window.Tesseract.createWorker('eng', 1, {
+            logger: m => {
+              if (m.status === 'recognizing text') {
+                const pct = Math.round((m.progress || 0) * 100);
+                cropOcrStatus.textContent = 'Reading locally: ' + pct + '%';
+              }
+            }
+          });
+
+          const ret = await worker.recognize(offCanvas);
+          await worker.terminate();
+
+          const extractedText = (ret.data && ret.data.text) ? ret.data.text : '';
+          cropOcrStatus.textContent = 'Extraction complete!';
+
+          if (bulkPasteTextarea) {
+            bulkPasteTextarea.value = extractedText;
+            parsedBulkStudents = parseBulkStudentText(extractedText);
+            renderBulkPreviewTable();
+          }
+
+          if (tabBtnBulkPaste) tabBtnBulkPaste.click();
+          showToast('Extracted columns locally! Please verify the parsed students.', 'success');
+        } catch (err) {
+          console.error('OCR Error:', err);
+          cropOcrStatus.textContent = 'OCR Error: Could not read text locally.';
+          showToast('Could not extract text automatically. You can copy & paste the list directly.', 'warning');
+        } finally {
+          isOcrRunning = false;
+          btnRunOcr.disabled = false;
+          btnRunOcr.innerHTML = '<span>🔍 Extract Columns Locally</span>';
         }
       });
     }

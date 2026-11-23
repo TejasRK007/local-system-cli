@@ -2107,6 +2107,75 @@ export default {
       });
     }
 
+    // Bulk Add Students to Class Roster
+    if (pathname === '/api/classes/students/bulk-add' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const courseName = (body.course_name || '').trim();
+      const section = (body.section || 'Section A').trim();
+      const students = Array.isArray(body.students) ? body.students : [];
+
+      if (!courseName || !section) {
+        return jsonResponse({ success: false, error: 'Course name and section are required.' }, 400);
+      }
+      if (students.length === 0) {
+        return jsonResponse({ success: false, error: 'At least one student must be provided.' }, 400);
+      }
+
+      const validStudents = [];
+      const invalidRows = [];
+
+      for (let i = 0; i < students.length; i++) {
+        const item = students[i];
+        const sId = (item.student_id || '').trim().toUpperCase();
+        const sName = (item.student_name || '').trim();
+
+        if (!isValidUsn(sId)) {
+          invalidRows.push({ row: i + 1, student_id: sId, student_name: sName, error: 'Invalid USN (must be 10 alphanumeric characters)' });
+          continue;
+        }
+        if (!sName) {
+          invalidRows.push({ row: i + 1, student_id: sId, student_name: sName, error: 'Student name is missing' });
+          continue;
+        }
+
+        validStudents.push({ student_id: sId, student_name: sName });
+      }
+
+      if (validStudents.length === 0) {
+        return jsonResponse({ success: false, error: 'No valid students found to import.', invalid_rows: invalidRows }, 400);
+      }
+
+      // Batch insert into course_students in chunks of 80 to respect D1 limits
+      const stmts = validStudents.map(st => {
+        return env.DB.prepare(
+          `INSERT INTO course_students (course_name, section, student_id, student_name)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(course_name, section, student_id)
+           DO UPDATE SET student_name = excluded.student_name, updated_at = CURRENT_TIMESTAMP`
+        ).bind(courseName, section, st.student_id, st.student_name);
+      });
+
+      for (let i = 0; i < stmts.length; i += 80) {
+        const slice = stmts.slice(i, i + 80);
+        await env.DB.batch(slice);
+      }
+
+      return jsonResponse({
+        success: true,
+        message: `Successfully imported ${validStudents.length} student(s) into ${courseName} - ${section}.`,
+        imported_count: validStudents.length,
+        skipped_count: invalidRows.length,
+        invalid_rows: invalidRows
+      });
+    }
+
     // -------------------------------------------------------------------------
     // In-Website Matrix Data Endpoint
     // -------------------------------------------------------------------------
