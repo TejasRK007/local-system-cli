@@ -1240,45 +1240,57 @@ function getLecturerDashboardHtml() {
       margin-top: 20px;
     }
 
-    /* Full Screen Attendance Ledger Page */
+    /* Full Screen Attendance Ledger Page - Optimized for Maximum Screen Usage */
     .attendance-records-page {
       flex: 1;
       display: flex;
       flex-direction: column;
-      padding: 24px;
-      max-width: 1600px;
+      padding: 10px 16px 14px 16px;
+      max-width: 100%;
       width: 100%;
-      margin: 0 auto;
+      height: calc(100vh - 64px);
+      max-height: calc(100vh - 64px);
+      margin: 0;
       box-sizing: border-box;
+      overflow: hidden;
+    }
+
+    .attendance-records-page:fullscreen {
+      padding: 12px 18px;
+      background: #f8fafc;
+      height: 100vh;
+      max-height: 100vh;
     }
 
     .records-header-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 20px;
+      margin-bottom: 8px;
       flex-wrap: wrap;
-      gap: 16px;
+      gap: 10px;
+      flex-shrink: 0;
     }
 
     .records-toolbar {
       background: #ffffff;
       border: 1px solid var(--border-subtle);
-      border-radius: 14px;
-      padding: 16px 20px;
-      margin-bottom: 16px;
+      border-radius: 10px;
+      padding: 8px 14px;
+      margin-bottom: 8px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 12px;
       box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+      flex-shrink: 0;
     }
 
     .stat-pill {
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 700;
-      padding: 6px 14px;
+      padding: 4px 10px;
       border-radius: 9999px;
     }
 
@@ -1290,41 +1302,52 @@ function getLecturerDashboardHtml() {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 12px;
-      margin-bottom: 14px;
+      gap: 10px;
+      margin-bottom: 8px;
       flex-wrap: wrap;
+      flex-shrink: 0;
     }
 
-    /* In-Website Matrix Sheet Styling */
+    /* In-Website Matrix Sheet Styling - Expands to 100% of available screen size */
     .matrix-sheet-wrap {
       flex: 1;
+      min-height: 0;
+      height: 100%;
+      max-height: none;
       overflow: auto;
       background: #ffffff;
       border: 1px solid var(--border-subtle);
-      border-radius: 14px;
-      max-height: calc(100vh - 290px);
+      border-radius: 10px;
       box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+      scrollbar-width: thin;
+    }
+
+    .matrix-table-wrap {
+      min-height: 100%;
     }
 
     .matrix-table {
       width: 100%;
       border-collapse: separate;
       border-spacing: 0;
-      font-size: 13px;
+      font-size: 12.5px;
     }
 
     .matrix-table th, .matrix-table td {
-      padding: 10px 12px;
+      padding: 6px 10px;
       border-bottom: 1px solid var(--border-subtle);
       border-right: 1px solid var(--border-subtle);
       white-space: nowrap;
+      line-height: 1.35;
     }
 
     .matrix-table th {
+      padding: 8px 10px;
       background: #f8fafc;
       position: sticky;
       top: 0;
       z-index: 10;
+      font-size: 12px;
     }
 
     .sticky-col-1 {
@@ -2443,7 +2466,13 @@ function getLecturerDashboardHtml() {
         </div>
       </div>
 
-      <div style="display: flex; gap: 10px; align-items: center;">
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <button class="pill-btn pill-btn-outline" id="btn-matrix-fullscreen" title="Toggle Fullscreen Spreadsheet View">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+          </svg>
+          <span id="txt-matrix-fullscreen">Fullscreen View</span>
+        </button>
         <button class="pill-btn pill-btn-outline" id="btn-matrix-download-csv" title="Download CSV for this class">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -5687,6 +5716,32 @@ function getLecturerDashboardHtml() {
 
         pendingMatrixChanges.set(key, nextMark);
         if (matrixDataCache) renderMatrixSheet(matrixDataCache);
+      });
+    }
+
+    const btnMatrixFullscreen = document.getElementById('btn-matrix-fullscreen');
+    const txtMatrixFullscreen = document.getElementById('txt-matrix-fullscreen');
+    if (btnMatrixFullscreen) {
+      btnMatrixFullscreen.addEventListener('click', () => {
+        const target = document.getElementById('attendance-records-page');
+        if (!document.fullscreenElement) {
+          if (target.requestFullscreen) {
+            target.requestFullscreen().catch(() => {});
+          } else if (target.webkitRequestFullscreen) {
+            target.webkitRequestFullscreen();
+          }
+          if (txtMatrixFullscreen) txtMatrixFullscreen.textContent = 'Exit Fullscreen';
+        } else {
+          if (document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          }
+          if (txtMatrixFullscreen) txtMatrixFullscreen.textContent = 'Fullscreen View';
+        }
+      });
+      document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement && txtMatrixFullscreen) {
+          txtMatrixFullscreen.textContent = 'Fullscreen View';
+        }
       });
     }
 
