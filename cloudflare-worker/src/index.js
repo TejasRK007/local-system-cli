@@ -2178,6 +2178,10 @@ export default {
 
     // Cloudflare Workers AI License Agreement Endpoint
     if (pathname === '/api/attendance/ai-agree') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
       try {
         const res = await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', { prompt: 'agree' });
         return jsonResponse({ success: true, message: 'License accepted and model activated!', response: res });
