@@ -1688,6 +1688,21 @@ function getLecturerDashboardHtml() {
       justify-content: center;
       padding: 30px;
       color: #ffffff;
+      transition: background 0.2s ease;
+    }
+
+    .projector-modal.high-contrast {
+      background: #000000 !important;
+    }
+
+    .projector-modal.high-contrast .projector-qr-wrap {
+      background: #ffffff !important;
+      box-shadow: 0 0 0 8px #ffffff, 0 15px 40px rgba(255,255,255,0.2) !important;
+    }
+
+    .projector-modal.high-contrast #proj-countdown {
+      color: #38bdf8 !important;
+      font-size: 24px !important;
     }
 
     .projector-close-btn {
@@ -2660,6 +2675,12 @@ function getLecturerDashboardHtml() {
         </button>
 
         <input type="text" class="form-input" id="matrix-search-input" placeholder="Filter USN or Student Name..." style="height: 36px; font-size: 13px; flex: 1;">
+        <select class="form-input" id="matrix-session-filter" style="height: 36px; font-size: 12px; width: auto; max-width: 140px; background: #ffffff; padding: 0 8px;" title="Filter class session columns">
+          <option value="all">All Sessions</option>
+          <option value="recent-5">Last 5 Classes</option>
+          <option value="recent-10">Last 10 Classes</option>
+          <option value="today">Today Only</option>
+        </select>
       </div>
 
       <div style="display: flex; align-items: center; gap: 8px;">
@@ -2772,9 +2793,19 @@ function getLecturerDashboardHtml() {
     </div>
   </div>
 
-  <!-- Fullscreen Projector Modal -->
+  <!-- Network Connection Status Banner -->
+  <div id="connection-status-banner" style="display: none; position: fixed; top: 0; left: 0; right: 0; background: #d97706; color: #ffffff; font-weight: 700; font-size: 13px; text-align: center; padding: 7px 16px; z-index: 99999; box-shadow: 0 2px 8px rgba(0,0,0,0.15);">
+    ⚠️ Network Disconnected: Waiting for campus Wi-Fi / Edge reconnection...
+  </div>
+
+  <!-- Full-Screen Projector Modal -->
   <div class="projector-modal" id="projector-modal">
-    <button class="projector-close-btn" id="btn-close-projector">Close Projector &times;</button>
+    <div style="position: absolute; top: 20px; right: 24px; display: flex; gap: 10px; align-items: center; z-index: 10;">
+      <button type="button" class="pill-btn pill-btn-outline" id="btn-toggle-projector-contrast" style="color: #ffffff; border-color: rgba(255,255,255,0.4); background: rgba(0,0,0,0.3); font-size: 12.5px; height: 36px; padding: 0 12px;" title="Toggle High Contrast for Classroom Projectors">
+        <span id="txt-projector-contrast">🌓 High Contrast</span>
+      </button>
+      <button class="projector-close-btn" id="btn-close-projector" style="position: static;">Close Projector &times;</button>
+    </div>
     <div style="text-align: center;">
       <h2 style="font-size: 28px; font-weight: 800;" id="proj-course">Course Name</h2>
       <p style="font-size: 16px; color: #94a3b8; margin-top: 4px;" id="proj-section">Section &bull; Scan using Student Portal</p>
@@ -5714,10 +5745,24 @@ function getLecturerDashboardHtml() {
       tableHtml += '<th class="sticky-col-1" style="min-width: 125px; width: 125px;">USN</th>';
       tableHtml += '<th class="sticky-col-2" style="min-width: 180px; width: 180px;">Student Name</th>';
 
-      // Session Columns
-      (data.sessions || []).forEach((s, idx) => {
+      // Session Columns Filter
+      const matrixSessionFilter = document.getElementById('matrix-session-filter');
+      const sessionFilterVal = (matrixSessionFilter && matrixSessionFilter.value) ? matrixSessionFilter.value : 'all';
+      let displayedSessions = (data.sessions || []).map((s, idx) => ({ ...s, classNum: idx + 1 }));
+
+      if (sessionFilterVal === 'recent-5') {
+        displayedSessions = displayedSessions.slice(-5);
+      } else if (sessionFilterVal === 'recent-10') {
+        displayedSessions = displayedSessions.slice(-10);
+      } else if (sessionFilterVal === 'today') {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        displayedSessions = displayedSessions.filter(s => (s.created_at || '').slice(0, 10) === todayStr);
+        if (displayedSessions.length === 0) displayedSessions = (data.sessions || []).map((s, idx) => ({ ...s, classNum: idx + 1 })).slice(-1);
+      }
+
+      displayedSessions.forEach((s) => {
         const formattedDate = formatShortClassDate(s.date_ist || '');
-        tableHtml += '<th class="matrix-session-th" style="text-align: center; min-width: 105px; cursor: context-menu;" title="Class ' + (idx + 1) + (s.date_ist ? ' • ' + escapeHtml(s.date_ist) : '') + ' (Right-click or tap &amp; hold for options)" data-session-id="' + escapeHtml(s.id) + '" data-class-num="' + (idx + 1) + '" data-class-date="' + escapeHtml(formattedDate || s.date_ist || '') + '"><span style="font-weight: 700; color: #1e293b;">Class ' + (idx + 1) + '</span><br><span style="font-size: 11px; font-weight: normal; color: #64748b; white-space: nowrap;">' + escapeHtml(formattedDate || s.date_ist || '') + '</span></th>';
+        tableHtml += '<th class="matrix-session-th" style="text-align: center; min-width: 105px; cursor: context-menu;" title="Class ' + s.classNum + (s.date_ist ? ' • ' + escapeHtml(s.date_ist) : '') + ' (Right-click or tap &amp; hold for options)" data-session-id="' + escapeHtml(s.id) + '" data-class-num="' + s.classNum + '" data-class-date="' + escapeHtml(formattedDate || s.date_ist || '') + '"><span style="font-weight: 700; color: #1e293b;">Class ' + s.classNum + '</span><br><span style="font-size: 11px; font-weight: normal; color: #64748b; white-space: nowrap;">' + escapeHtml(formattedDate || s.date_ist || '') + '</span></th>';
       });
 
       tableHtml += '<th style="text-align: center; min-width: 80px;">Attended</th><th style="text-align: center; min-width: 80px;">Total</th><th style="text-align: center; min-width: 100px;">Attendance %</th></tr></thead><tbody>';
@@ -5729,7 +5774,7 @@ function getLecturerDashboardHtml() {
         tableHtml += '<td class="matrix-student-cell sticky-col-2" style="font-weight: 600; color: #1e293b; cursor: context-menu;" title="Right-click or tap &amp; hold for options">' + escapeHtml(st.student_name) + '</td>';
 
         // Attendance marks per session
-        (data.sessions || []).forEach(s => {
+        displayedSessions.forEach(s => {
           const key = s.id + ':' + st.student_id;
           const mark = pendingMatrixChanges.has(key) ? pendingMatrixChanges.get(key) : ((st.attendance && st.attendance[s.id]) || 'A');
           const isP = mark === 'P';
@@ -5780,6 +5825,35 @@ function getLecturerDashboardHtml() {
         if (matrixDataCache) renderMatrixSheet(matrixDataCache);
       });
     }
+
+    const matrixSessionFilter = document.getElementById('matrix-session-filter');
+    if (matrixSessionFilter) {
+      matrixSessionFilter.addEventListener('change', () => {
+        if (matrixDataCache) renderMatrixSheet(matrixDataCache);
+      });
+    }
+
+    // High Contrast Projector Toggle
+    const btnToggleProjectorContrast = document.getElementById('btn-toggle-projector-contrast');
+    if (btnToggleProjectorContrast && projectorModal) {
+      btnToggleProjectorContrast.addEventListener('click', (e) => {
+        e.stopPropagation();
+        projectorModal.classList.toggle('high-contrast');
+      });
+    }
+
+    // Edge Offline / Online Status Handler
+    const connBanner = document.getElementById('connection-status-banner');
+    window.addEventListener('offline', () => {
+      if (connBanner) connBanner.style.display = 'block';
+    });
+    window.addEventListener('online', () => {
+      if (connBanner) connBanner.style.display = 'none';
+      if (activeSession) {
+        showToast('Reconnected to Cloudflare Edge. Resuming live session.', 'success');
+        rotateQrCode();
+      }
+    });
 
     // Edit Attendance Handlers
     if (btnEditAttendance) {

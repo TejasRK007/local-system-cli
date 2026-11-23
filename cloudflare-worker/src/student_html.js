@@ -884,6 +884,14 @@ export function getStudentHtml() {
         <span id="btn-proceed-scan-text">Bind This Device</span>
       </button>
 
+      <div style="font-size: 11.5px; color: #64748b; text-align: center; margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 5px;">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <span>Secured by Screen Lock (Fingerprint, Face ID, PIN, or Pattern)</span>
+      </div>
+
       <!-- Hidden camera file input for in-scanner camera option -->
       <input type="file" id="file-camera-input" accept="image/*" capture="environment" style="display: none;">
     </div>
@@ -1480,7 +1488,9 @@ export function getStudentHtml() {
         resetProceedButton();
         if (err.name === 'InvalidStateError') {
           showModal('error', 'Proxy Blocked: Device Bound', 'This physical phone is already registered to another student. To prevent proxy attendance, each phone may only be bound to one student.');
-        } else if (err.name !== 'NotAllowedError') {
+        } else if (err.name === 'NotAllowedError') {
+          showModal('warning', 'Screen Lock Required', 'Screen lock verification was not completed.\n\nPlease check:\n1. Your phone has a Screen Lock (PIN, Pattern, Fingerprint, or Face ID) enabled in Android/iOS Settings.\n2. You are not using a Private/Incognito tab or an in-app browser.');
+        } else {
           showModal('error', 'Device Verification Failed', err.message || 'Screen lock verification failed.');
         }
         return null;
