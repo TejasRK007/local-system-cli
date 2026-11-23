@@ -2159,7 +2159,7 @@ function getLecturerDashboardHtml() {
           📋 Paste from Excel / CSV
         </button>
         <button type="button" id="tab-btn-bulk-crop" class="bulk-tab-btn">
-          📷 Crop &amp; Scan Photo (100% Offline &amp; Private)
+          📄 / 📷 Upload PDF or Photo (100% Private)
         </button>
       </div>
 
@@ -2176,19 +2176,35 @@ function getLecturerDashboardHtml() {
         <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
           <span style="font-size: 16px;">🔒</span>
           <span style="font-size: 12.5px; color: #1e40af; font-weight: 500;">
-            <strong>Privacy Guaranteed:</strong> Image scanning runs 100% inside your local browser memory via WebAssembly. No photo or student data ever leaves your computer.
+            <strong>Privacy Guaranteed:</strong> PDF extraction and image scanning run 100% inside your local browser memory. No photo, PDF, or student data ever leaves your computer without your explicit command.
           </span>
         </div>
 
         <div id="bulk-crop-dropzone" style="border: 2px dashed #cbd5e1; border-radius: 12px; padding: 24px 16px; text-align: center; background: #fafafa; cursor: pointer; transition: all 0.2s;">
-          <input type="file" id="bulk-crop-file" accept="image/*" style="display: none;">
+          <input type="file" id="bulk-crop-file" accept="image/*,.pdf,application/pdf" style="display: none;">
           <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="1.8" style="margin-bottom: 8px;">
-            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-            <circle cx="8.5" cy="8.5" r="1.5"></circle>
-            <polyline points="21 15 16 10 5 21"></polyline>
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+            <polyline points="10 9 9 9 8 9"></polyline>
           </svg>
-          <p style="font-weight: 600; font-size: 13.5px; color: #334155; margin: 0 0 4px;">Click or Drag &amp; Drop photo of attendance sheet</p>
-          <p style="font-size: 12px; color: #94a3b8; margin: 0;">Supports PNG, JPG, JPEG, WEBP</p>
+          <p style="font-weight: 600; font-size: 13.5px; color: #334155; margin: 0 0 4px;">Click or Drag &amp; Drop photo or PDF attendance roster</p>
+          <p style="font-size: 12px; color: #94a3b8; margin: 0;">Supports PDF (digital text or scans), PNG, JPG, JPEG, WEBP</p>
+        </div>
+
+        <!-- PDF Multi-Page Controls -->
+        <div id="bulk-pdf-controls" style="display: none; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; margin-top: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 14px;">📑</span>
+            <span id="bulk-pdf-page-indicator" style="font-size: 12px; font-weight: 700; color: #334155;">Page 1 of 1</span>
+            <span id="bulk-pdf-type-badge" style="background: #e0f2fe; color: #0369a1; font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px;">PDF Loaded</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <button type="button" class="pill-btn pill-btn-outline" id="btn-pdf-prev-page" style="padding: 4px 8px; font-size: 11.5px;" disabled>&larr; Prev Page</button>
+            <button type="button" class="pill-btn pill-btn-outline" id="btn-pdf-next-page" style="padding: 4px 8px; font-size: 11.5px;" disabled>Next Page &rarr;</button>
+            <button type="button" class="pill-btn pill-btn-primary" id="btn-pdf-extract-all" style="padding: 4px 10px; font-size: 11.5px; background: #059669; border-color: #059669; color: #fff; font-weight: 600;" title="Instantly extract digital text from all pages in this PDF">⚡ Extract Digital Text (All Pages)</button>
+          </div>
         </div>
 
         <!-- Canvas Cropper Workspace -->
@@ -2998,6 +3014,16 @@ function getLecturerDashboardHtml() {
     const btnRunFullOcr = document.getElementById('btn-run-full-ocr');
     const btnRunAiVision = document.getElementById('btn-run-ai-vision');
     const cropOcrStatus = document.getElementById('crop-ocr-status');
+    const bulkPdfControls = document.getElementById('bulk-pdf-controls');
+    const bulkPdfPageIndicator = document.getElementById('bulk-pdf-page-indicator');
+    const bulkPdfTypeBadge = document.getElementById('bulk-pdf-type-badge');
+    const btnPdfPrevPage = document.getElementById('btn-pdf-prev-page');
+    const btnPdfNextPage = document.getElementById('btn-pdf-next-page');
+    const btnPdfExtractAll = document.getElementById('btn-pdf-extract-all');
+
+    let currentPdfDoc = null;
+    let currentPdfPageNum = 1;
+    let totalPdfPages = 1;
 
     let parsedBulkStudents = [];
     let currentBulkCourse = '';
@@ -3496,11 +3522,171 @@ function getLecturerDashboardHtml() {
       });
     }
 
+    async function loadPdfJsScript() {
+      if (window.pdfjsLib) return window.pdfjsLib;
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+        s.onload = () => {
+          if (window.pdfjsLib) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            resolve(window.pdfjsLib);
+          } else {
+            reject(new Error('pdfjsLib not defined after load'));
+          }
+        };
+        s.onerror = () => reject(new Error('Failed to load PDF library.'));
+        document.head.appendChild(s);
+      });
+    }
+
+    async function extractTextFromPdfPage(page) {
+      const textContent = await page.getTextContent();
+      const items = textContent.items || [];
+      if (items.length === 0) return '';
+
+      const lineMap = new Map();
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        const str = (it.str || '').trim();
+        if (!str) continue;
+        const y = Math.round(it.transform[5] / 4) * 4;
+        const x = it.transform[4];
+        if (!lineMap.has(y)) {
+          lineMap.set(y, []);
+        }
+        lineMap.get(y).push({ x: x, str: str });
+      }
+
+      const sortedY = Array.from(lineMap.keys()).sort((a, b) => b - a);
+      const lines = [];
+      for (let y of sortedY) {
+        const lineItems = lineMap.get(y);
+        lineItems.sort((a, b) => a.x - b.x);
+        lines.push(lineItems.map(it => it.str).join(String.fromCharCode(9)));
+      }
+      return lines.join(String.fromCharCode(10));
+    }
+
+    async function renderPdfPageToCanvas(pageNum) {
+      if (!currentPdfDoc) return;
+      currentPdfPageNum = pageNum;
+      if (bulkPdfPageIndicator) {
+        bulkPdfPageIndicator.textContent = 'Page ' + currentPdfPageNum + ' of ' + totalPdfPages;
+      }
+      if (btnPdfPrevPage) btnPdfPrevPage.disabled = currentPdfPageNum <= 1;
+      if (btnPdfNextPage) btnPdfNextPage.disabled = currentPdfPageNum >= totalPdfPages;
+
+      cropOcrStatus.textContent = 'Rendering PDF page ' + currentPdfPageNum + '...';
+      try {
+        const page = await currentPdfDoc.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 2.0 });
+
+        const renderCanvas = document.createElement('canvas');
+        renderCanvas.width = viewport.width;
+        renderCanvas.height = viewport.height;
+        const ctx = renderCanvas.getContext('2d');
+
+        await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+
+        const img = new Image();
+        img.onload = () => {
+          initCropperWithImage(img);
+          cropOcrStatus.textContent = 'PDF Page ' + currentPdfPageNum + ' loaded. Ready to scan.';
+        };
+        img.src = renderCanvas.toDataURL('image/jpeg', 0.92);
+      } catch (err) {
+        console.error('Failed to render PDF page:', err);
+        cropOcrStatus.textContent = 'Failed to render PDF page: ' + (err.message || String(err));
+        showToast('Error rendering PDF page.', 'warning');
+      }
+    }
+
+    async function extractAllPdfText() {
+      if (!currentPdfDoc) return false;
+      cropOcrStatus.textContent = 'Extracting digital text from all PDF pages...';
+      try {
+        let fullText = '';
+        for (let p = 1; p <= totalPdfPages; p++) {
+          const page = await currentPdfDoc.getPage(p);
+          const pageText = await extractTextFromPdfPage(page);
+          if (pageText) {
+            fullText += pageText + String.fromCharCode(10);
+          }
+        }
+
+        if (fullText.trim()) {
+          const parsed = parseBulkStudentText(fullText);
+          if (parsed.length > 0) {
+            parsedBulkStudents = parsed;
+            if (bulkPasteTextarea) bulkPasteTextarea.value = fullText;
+            renderBulkPreviewTable();
+            if (tabBtnBulkPaste) tabBtnBulkPaste.click();
+            const validCount = parsed.filter(s => s.is_valid).length;
+            showToast('Extracted ' + validCount + ' student(s) directly from digital PDF!', 'success');
+            cropOcrStatus.textContent = 'Extracted ' + validCount + ' student(s) from digital PDF text.';
+            return true;
+          }
+        }
+        return false;
+      } catch (err) {
+        console.error('PDF text extraction error:', err);
+        cropOcrStatus.textContent = 'Could not extract text: ' + (err.message || String(err));
+        return false;
+      }
+    }
+
+    async function handlePdfFile(file) {
+      cropOcrStatus.textContent = 'Loading PDF in local browser...';
+      try {
+        await loadPdfJsScript();
+        const arrayBuffer = await file.arrayBuffer();
+        const pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        currentPdfDoc = pdfDoc;
+        totalPdfPages = pdfDoc.numPages;
+        currentPdfPageNum = 1;
+
+        if (bulkPdfControls) bulkPdfControls.style.display = 'flex';
+        if (bulkPdfTypeBadge) {
+          bulkPdfTypeBadge.textContent = totalPdfPages + ' Page' + (totalPdfPages > 1 ? 's' : '') + ' PDF';
+          bulkPdfTypeBadge.style.background = '#e0f2fe';
+          bulkPdfTypeBadge.style.color = '#0369a1';
+        }
+
+        // 1. Try instant digital text extraction first
+        const foundDigital = await extractAllPdfText();
+
+        // 2. Render Page 1 onto canvas so user can also use AI vision or crop if needed
+        await renderPdfPageToCanvas(1);
+
+        if (!foundDigital) {
+          if (bulkPdfTypeBadge) {
+            bulkPdfTypeBadge.textContent = 'Scanned PDF (' + totalPdfPages + ' Pages)';
+            bulkPdfTypeBadge.style.background = '#fef3c7';
+            bulkPdfTypeBadge.style.color = '#92400e';
+          }
+          showToast('Loaded scanned PDF. Click "⚡ AI Vision Scan" or crop columns to scan.', 'info');
+        }
+      } catch (err) {
+        console.error('Error handling PDF:', err);
+        showToast('Could not load PDF file: ' + (err.message || String(err)), 'warning');
+        cropOcrStatus.textContent = 'Failed to load PDF.';
+      }
+    }
+
     function loadCropFile(file) {
-      if (!file || !file.type.startsWith('image/')) {
-        showToast('Please select a valid image file (PNG/JPG).', 'warning');
+      if (!file) return;
+      const isPdf = file.type === 'application/pdf' || (file.name && file.name.toLowerCase().endsWith('.pdf'));
+      if (isPdf) {
+        handlePdfFile(file);
         return;
       }
+      if (!file.type.startsWith('image/')) {
+        showToast('Please select a valid image (PNG/JPG) or PDF file.', 'warning');
+        return;
+      }
+      if (bulkPdfControls) bulkPdfControls.style.display = 'none';
+      currentPdfDoc = null;
       const reader = new FileReader();
       reader.onload = (e) => {
         const img = new Image();
@@ -3743,6 +3929,17 @@ function getLecturerDashboardHtml() {
           showToast('AI Vision extracted ' + data.students.length + ' students accurately! Please review before saving.', 'success');
           cropOcrStatus.textContent = 'Extraction complete: ' + data.students.length + ' students found.';
         } else {
+          if (data.error && (data.error.includes('5016') || data.error.toLowerCase().includes('agree'))) {
+            cropOcrStatus.textContent = 'Accepting Meta Llama license on your Cloudflare account...';
+            try {
+              const agreeRes = await fetch('/api/attendance/ai-agree');
+              const agreeData = await agreeRes.json();
+              if (agreeData.success) {
+                showToast('Meta Llama license accepted! Retrying scan...', 'info');
+                return executeAiVisionScan();
+              }
+            } catch (e) {}
+          }
           cropOcrStatus.textContent = data.error || 'No students could be detected in this photo.';
           showToast(data.error || 'Could not detect students automatically. Try cropping or using basic scan.', 'warning');
         }
@@ -3763,6 +3960,28 @@ function getLecturerDashboardHtml() {
 
     if (btnRunAiVision) {
       btnRunAiVision.addEventListener('click', executeAiVisionScan);
+    }
+
+    if (btnPdfPrevPage) {
+      btnPdfPrevPage.addEventListener('click', () => {
+        if (currentPdfDoc && currentPdfPageNum > 1) {
+          renderPdfPageToCanvas(currentPdfPageNum - 1);
+        }
+      });
+    }
+
+    if (btnPdfNextPage) {
+      btnPdfNextPage.addEventListener('click', () => {
+        if (currentPdfDoc && currentPdfPageNum < totalPdfPages) {
+          renderPdfPageToCanvas(currentPdfPageNum + 1);
+        }
+      });
+    }
+
+    if (btnPdfExtractAll) {
+      btnPdfExtractAll.addEventListener('click', () => {
+        if (currentPdfDoc) extractAllPdfText();
+      });
     }
 
     // Student URL setup
