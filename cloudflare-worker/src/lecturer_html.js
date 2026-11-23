@@ -2617,7 +2617,7 @@ function getLecturerDashboardHtml() {
           return;
         }
 
-        if (usn.length !== 10 || !/^[0-9A-Z]{10}$/.test(usn) || !/\d/.test(usn) || !/[A-Z]/.test(usn)) {
+        if (usn.length !== 10 || !/^[0-9A-Z]{10}$/.test(usn) || !/[0-9]/.test(usn) || !/[A-Z]/.test(usn)) {
           manualEntryError.textContent = 'Student USN must be exactly 10 alphanumeric characters (e.g. 1BY24CS001).';
           manualEntryError.style.display = 'block';
           return;
@@ -2704,7 +2704,7 @@ function getLecturerDashboardHtml() {
           return;
         }
 
-        if (usn.length !== 10 || !/^[0-9A-Z]{10}$/.test(usn) || !/\d/.test(usn) || !/[A-Z]/.test(usn)) {
+        if (usn.length !== 10 || !/^[0-9A-Z]{10}$/.test(usn) || !/[0-9]/.test(usn) || !/[A-Z]/.test(usn)) {
           matrixStudentError.textContent = 'Student USN must be exactly 10 alphanumeric characters (e.g. 1BY24CS001).';
           matrixStudentError.style.display = 'block';
           return;
@@ -3698,19 +3698,23 @@ function getLecturerDashboardHtml() {
         return;
       }
 
-      if (newUsn.length !== 10 || !/^[0-9A-Z]{10}$/.test(newUsn) || !/\d/.test(newUsn) || !/[A-Z]/.test(newUsn)) {
+      if (newUsn.length !== 10 || !/^[0-9A-Z]{10}$/.test(newUsn) || !/[0-9]/.test(newUsn) || !/[A-Z]/.test(newUsn)) {
         showToast('Student USN must be exactly 10 alphanumeric characters (e.g. 1BY24CS001).', 'warning');
         return;
       }
 
       let course = '';
       let section = '';
-      if (activeSession) {
+      if (matrixClassPicker && matrixClassPicker.value) {
+        const parts = matrixClassPicker.value.split(':::');
+        course = parts[0] || '';
+        section = parts[1] || '';
+      } else if (activeSession) {
         course = activeSession.course_name;
         section = activeSession.section;
       } else {
-        const idx = selectClassDropdown.value;
-        if (registeredClasses[idx]) {
+        const idx = selectClassDropdown ? selectClassDropdown.value : null;
+        if (registeredClasses && registeredClasses[idx]) {
           course = registeredClasses[idx].course_name;
           section = registeredClasses[idx].section_name;
         }
@@ -3744,6 +3748,9 @@ function getLecturerDashboardHtml() {
             }
           });
           renderRosterTable(currentRoster);
+          if (typeof loadMatrixForCurrentPicker === 'function') {
+            await loadMatrixForCurrentPicker();
+          }
           showToast('Student ' + newUsn + ' details updated.', 'success');
         } else {
           showToast(data.error || 'Failed to update student details.', 'error');

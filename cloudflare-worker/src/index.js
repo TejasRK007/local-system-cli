@@ -127,7 +127,7 @@ function isValidUsn(usn) {
   if (typeof usn !== 'string') return false;
   const clean = usn.trim().toUpperCase();
   // USN must be exactly 10 alphanumeric characters and contain both letters and digits (e.g. 1BY24CS001)
-  return clean.length === 10 && /^[0-9A-Z]{10}$/.test(clean) && /\d/.test(clean) && /[A-Z]/.test(clean);
+  return clean.length === 10 && /^[0-9A-Z]{10}$/.test(clean) && /[0-9]/.test(clean) && /[A-Z]/.test(clean);
 }
 
 function parseCookies(request) {
