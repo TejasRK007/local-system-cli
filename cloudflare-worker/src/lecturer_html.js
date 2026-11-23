@@ -2205,12 +2205,15 @@ function getLecturerDashboardHtml() {
 
           <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; flex-wrap: wrap; gap: 8px;">
             <div id="crop-ocr-status" style="font-size: 12.5px; color: #64748b; font-weight: 600;"></div>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <button type="button" class="pill-btn pill-btn-outline" id="btn-run-full-ocr" style="padding: 8px 14px; font-size: 13px;" title="Scan entire sheet without cropping">
-                📄 Scan Full Picture
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <button type="button" class="pill-btn pill-btn-primary" id="btn-run-ai-vision" style="padding: 8px 16px; font-size: 13px; background: #2563eb; color: #ffffff; border: none; font-weight: 700; box-shadow: 0 2px 6px rgba(37,99,235,0.25);" title="High-accuracy Cloudflare AI vision running inside your private account">
+                ⚡ AI Vision Scan (Private)
               </button>
-              <button type="button" class="pill-btn pill-btn-dark" id="btn-run-ocr" style="padding: 8px 16px; font-size: 13px;" title="Extract only within the blue crop box">
-                ✂️ Scan Cropped Box
+              <button type="button" class="pill-btn pill-btn-outline" id="btn-run-full-ocr" style="padding: 8px 12px; font-size: 12px;" title="Basic offline browser scan">
+                📄 Basic Offline Scan
+              </button>
+              <button type="button" class="pill-btn pill-btn-outline" id="btn-run-ocr" style="padding: 8px 12px; font-size: 12px;" title="Scan within the blue crop box">
+                ✂️ Crop Box Scan
               </button>
             </div>
           </div>
@@ -2993,6 +2996,7 @@ function getLecturerDashboardHtml() {
     const btnResetCrop = document.getElementById('btn-reset-crop');
     const btnRunOcr = document.getElementById('btn-run-ocr');
     const btnRunFullOcr = document.getElementById('btn-run-full-ocr');
+    const btnRunAiVision = document.getElementById('btn-run-ai-vision');
     const cropOcrStatus = document.getElementById('crop-ocr-status');
 
     let parsedBulkStudents = [];
@@ -3628,6 +3632,81 @@ function getLecturerDashboardHtml() {
     }
     if (btnRunFullOcr) {
       btnRunFullOcr.addEventListener('click', () => executeLocalOcr(true));
+    }
+
+    async function executeAiVisionScan() {
+      if (!cropImg || isOcrRunning) return;
+
+      let w = cropImg.naturalWidth || cropImg.width;
+      let h = cropImg.naturalHeight || cropImg.height;
+      const maxDim = 1600;
+      let scale = 1;
+      if (w > maxDim || h > maxDim) {
+        scale = Math.min(maxDim / w, maxDim / h);
+      }
+
+      const sendCanvas = document.createElement('canvas');
+      sendCanvas.width = Math.round(w * scale);
+      sendCanvas.height = Math.round(h * scale);
+      const sCtx = sendCanvas.getContext('2d');
+      sCtx.drawImage(cropImg, 0, 0, sendCanvas.width, sendCanvas.height);
+
+      const base64Data = sendCanvas.toDataURL('image/jpeg', 0.88);
+
+      isOcrRunning = true;
+      if (btnRunAiVision) {
+        btnRunAiVision.disabled = true;
+        btnRunAiVision.innerHTML = '<span>⚡ Analyzing with AI...</span>';
+      }
+      if (btnRunOcr) btnRunOcr.disabled = true;
+      if (btnRunFullOcr) btnRunFullOcr.disabled = true;
+      cropOcrStatus.textContent = 'Analyzing sheet with private Cloudflare Llama 3.2 Vision...';
+
+      try {
+        const res = await fetch('/api/attendance/ai-scan-sheet', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: base64Data })
+        });
+        const data = await res.json();
+
+        if (data.success && Array.isArray(data.students) && data.students.length > 0) {
+          parsedBulkStudents = data.students.map(s => ({
+            student_id: s.student_id,
+            student_name: s.student_name,
+            is_valid: true,
+            error_reason: ''
+          }));
+
+          if (bulkPasteTextarea) {
+            bulkPasteTextarea.value = data.students.map(s => s.student_id + String.fromCharCode(9) + s.student_name).join(String.fromCharCode(10));
+          }
+
+          renderBulkPreviewTable();
+          if (tabBtnBulkPaste) tabBtnBulkPaste.click();
+          showToast('AI Vision extracted ' + data.students.length + ' students accurately! Please review before saving.', 'success');
+          cropOcrStatus.textContent = 'Extraction complete: ' + data.students.length + ' students found.';
+        } else {
+          cropOcrStatus.textContent = data.error || 'No students could be detected in this photo.';
+          showToast(data.error || 'Could not detect students automatically. Try cropping or using basic scan.', 'warning');
+        }
+      } catch (err) {
+        console.error('AI Scan Error:', err);
+        cropOcrStatus.textContent = 'AI Scan Error: ' + (err.message || 'Network error');
+        showToast('AI Scan failed. You can paste the text directly or try basic scan.', 'warning');
+      } finally {
+        isOcrRunning = false;
+        if (btnRunAiVision) {
+          btnRunAiVision.disabled = false;
+          btnRunAiVision.innerHTML = '<span>⚡ AI Vision Scan (Private)</span>';
+        }
+        if (btnRunOcr) btnRunOcr.disabled = false;
+        if (btnRunFullOcr) btnRunFullOcr.disabled = false;
+      }
+    }
+
+    if (btnRunAiVision) {
+      btnRunAiVision.addEventListener('click', executeAiVisionScan);
     }
 
     // Student URL setup

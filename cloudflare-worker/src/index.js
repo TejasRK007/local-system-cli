@@ -2176,6 +2176,119 @@ export default {
       });
     }
 
+    // Cloudflare Workers AI Vision Sheet Scanner (Private Edge Inference)
+    if (pathname === '/api/attendance/ai-scan-sheet' && method === 'POST') {
+      const isAuth = await isLecturerAuthenticated(request, env);
+      if (!isAuth) {
+        return jsonResponse({ success: false, error: 'Unauthorized.' }, 401);
+      }
+
+      if (!env.AI) {
+        return jsonResponse({ success: false, error: 'Workers AI binding is not configured on this worker.' }, 500);
+      }
+
+      let body = {};
+      try { body = await request.json(); } catch (e) {}
+
+      const rawBase64 = (body.image || '').trim();
+      if (!rawBase64) {
+        return jsonResponse({ success: false, error: 'Image data is required.' }, 400);
+      }
+
+      try {
+        const cleanBase64 = rawBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+        const binaryString = atob(cleanBase64);
+        const imageBytes = new Uint8Array(binaryString.length);
+        for (let i = 0; i < binaryString.length; i++) {
+          imageBytes[i] = binaryString.charCodeAt(i);
+        }
+
+        const promptText = 'You are a high-precision OCR and document analysis engine for college attendance sheets.\n' +
+          'Analyze the provided image of an attendance sheet.\n' +
+          'Locate all student entries in the table.\n' +
+          'For each student, extract:\n' +
+          '1. "student_id": Their University Seat Number (USN). Every USN is a 10-character alphanumeric code starting with 1 (e.g., 1TD24CS191, 1BY24CS001, 1TE24CS080).\n' +
+          '2. "student_name": Their full name. It must contain only letters and spaces (e.g., "P Karthik Mohan", "Rahul Sharma").\n\n' +
+          'Ignore row index numbers, serial numbers, headers, signatures, checkmarks (P/A), dates, and percentages.\n' +
+          'Return ONLY a valid JSON array of objects with keys "student_id" and "student_name".\n' +
+          'Example format: [{"student_id":"1TD24CS191","student_name":"P Karthik Mohan"}]';
+
+        const aiResponse = await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
+          prompt: promptText,
+          image: [...imageBytes],
+          max_tokens: 3000,
+          temperature: 0.1
+        });
+
+        const rawReply = (aiResponse && aiResponse.response) ? aiResponse.response : '';
+        let extractedStudents = [];
+
+        // Parse JSON array from model output
+        const jsonMatch = rawReply.match(/\[[\s\S]*\]/);
+        if (jsonMatch) {
+          try {
+            extractedStudents = JSON.parse(jsonMatch[0]);
+          } catch (e) {}
+        }
+
+        // If JSON parsing failed or output format varied, extract via regex pairs
+        if (!Array.isArray(extractedStudents) || extractedStudents.length === 0) {
+          const lines = rawReply.split('\n');
+          for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            const uMatch = line.match(/\b(1[0-9A-Z]{9})\b/);
+            if (uMatch) {
+              const u = uMatch[1];
+              let n = line.replace(u, '').replace(/[^A-Za-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+              if (n.length >= 2) {
+                extractedStudents.push({ student_id: u, student_name: n });
+              }
+            }
+          }
+        }
+
+        // Clean & sanitize each student record
+        const cleanedList = [];
+        const seen = new Set();
+        for (let i = 0; i < extractedStudents.length; i++) {
+          const item = extractedStudents[i];
+          const rawId = (item.student_id || '').trim().toUpperCase();
+          const rawName = (item.student_name || '').trim();
+
+          let cleanId = rawId.replace(/[^0-9A-Z]/g, '');
+          if (cleanId.length === 10 && cleanId.startsWith('1') && !seen.has(cleanId)) {
+            seen.add(cleanId);
+            let cleanName = rawName.replace(/[^A-Za-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+            // Title case
+            cleanName = cleanName.split(' ').map(w => {
+              if (w.length === 1) return w.toUpperCase();
+              return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+            }).join(' ');
+
+            if (cleanName.length >= 2) {
+              cleanedList.push({
+                student_id: cleanId,
+                student_name: cleanName
+              });
+            }
+          }
+        }
+
+        return jsonResponse({
+          success: true,
+          count: cleanedList.length,
+          students: cleanedList,
+          raw_response: rawReply
+        });
+      } catch (err) {
+        console.error('Workers AI vision error:', err);
+        return jsonResponse({
+          success: false,
+          error: 'Workers AI error: ' + (err.message || String(err))
+        }, 500);
+      }
+    }
+
     // -------------------------------------------------------------------------
     // In-Website Matrix Data Endpoint
     // -------------------------------------------------------------------------
