@@ -1253,6 +1253,30 @@ export function getStudentHtml() {
         const data = await res.json();
         if (data && data.success) {
           if (data.registered) {
+            // Auto-sync canonical student name from server if updated by lecturer
+            let changed = false;
+            if (data.student_name && data.student_name !== profile.name) {
+              profile.name = data.student_name;
+              displayProfileName.textContent = profile.name;
+              avatarInitials.textContent = profile.name.charAt(0).toUpperCase() || 'S';
+              if (inputName) inputName.value = profile.name;
+              changed = true;
+            }
+            // Auto-sync updated USN if renamed by lecturer
+            if (data.updated_student_id && data.updated_student_id !== profile.id) {
+              profile.id = data.updated_student_id;
+              displayProfileId.textContent = profile.id;
+              if (inputId) inputId.value = profile.id;
+              try {
+                localStorage.setItem('attendance_student_profile_confirmed', profile.id);
+              } catch (e) {}
+              changed = true;
+            }
+            if (changed) {
+              try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+              } catch (e) {}
+            }
             // Device is permanently bound on server: lock profile completely, hide any change/edit button
             if (btnEditProfile) btnEditProfile.style.display = 'none';
             updateActionButtonMode(true);

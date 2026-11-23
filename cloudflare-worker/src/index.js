@@ -1114,7 +1114,7 @@ export default {
     // -------------------------------------------------------------------------
 
     if (pathname === '/api/attendance/student/webauthn-challenge' && method === 'GET') {
-      const studentId = (url.searchParams.get('student_id') || '').trim().toUpperCase();
+      let studentId = (url.searchParams.get('student_id') || '').trim().toUpperCase();
       if (!studentId) {
         return jsonResponse({ success: false, error: 'Student ID (USN) is required.' }, 400);
       }
@@ -1122,9 +1122,49 @@ export default {
         return jsonResponse({ success: false, error: 'Student ID (USN) must be exactly 10 alphanumeric characters (e.g. 1BY24CS001).' }, 400);
       }
 
-      const credRow = await env.DB.prepare(
+      let credRow = await env.DB.prepare(
         'SELECT credential_id, public_key, algorithm FROM student_credentials WHERE student_id = ?'
       ).bind(studentId).first();
+
+      let updatedStudentId = null;
+      if (!credRow) {
+        // Check if studentId was renamed to a new USN by lecturer
+        try {
+          const renameRow = await env.DB.prepare(
+            'SELECT value FROM app_settings WHERE key = ?'
+          ).bind(`usn_rename:${studentId}`).first();
+          if (renameRow && renameRow.value) {
+            const targetId = renameRow.value.trim().toUpperCase();
+            const targetCred = await env.DB.prepare(
+              'SELECT credential_id, public_key, algorithm FROM student_credentials WHERE student_id = ?'
+            ).bind(targetId).first();
+            if (targetCred) {
+              credRow = targetCred;
+              studentId = targetId;
+              updatedStudentId = targetId;
+            }
+          }
+        } catch (e) {}
+      }
+
+      let studentName = null;
+      if (credRow) {
+        try {
+          const nameRow = await env.DB.prepare(
+            'SELECT student_name FROM course_students WHERE student_id = ? ORDER BY updated_at DESC LIMIT 1'
+          ).bind(studentId).first();
+          if (nameRow && nameRow.student_name) {
+            studentName = nameRow.student_name;
+          } else {
+            const recNameRow = await env.DB.prepare(
+              'SELECT student_name FROM attendance_records WHERE student_id = ? ORDER BY id DESC LIMIT 1'
+            ).bind(studentId).first();
+            if (recNameRow && recNameRow.student_name) {
+              studentName = recNameRow.student_name;
+            }
+          }
+        } catch (e) {}
+      }
 
       const challengeBytes = await createSignedChallenge(studentId, env);
       const challengeB64 = bufferToBase64(challengeBytes);
@@ -1135,6 +1175,8 @@ export default {
       return jsonResponse({
         success: true,
         student_id: studentId,
+        student_name: studentName,
+        updated_student_id: updatedStudentId,
         registered: !!credRow,
         credential_id: credRow ? credRow.credential_id : null,
         challenge: challengeB64,
@@ -1842,6 +1884,14 @@ export default {
             'UPDATE student_credentials SET student_id = ?, updated_at = CURRENT_TIMESTAMP WHERE student_id = ?'
           ).bind(newId, oldId).run();
         }
+
+        // Persist USN alias mapping so student's phone automatically updates on next visit
+        try {
+          await env.DB.prepare(
+            `INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`
+          ).bind(`usn_rename:${oldId}`, newId).run();
+        } catch (e) {}
       } else {
         // Name-only update
         await env.DB.prepare(
