@@ -2205,9 +2205,14 @@ function getLecturerDashboardHtml() {
 
           <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; flex-wrap: wrap; gap: 8px;">
             <div id="crop-ocr-status" style="font-size: 12.5px; color: #64748b; font-weight: 600;"></div>
-            <button type="button" class="pill-btn pill-btn-dark" id="btn-run-ocr" style="padding: 8px 16px; font-size: 13px;">
-              🔍 Extract Columns Locally
-            </button>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <button type="button" class="pill-btn pill-btn-outline" id="btn-run-full-ocr" style="padding: 8px 14px; font-size: 13px;" title="Scan entire sheet without cropping">
+                📄 Scan Full Picture
+              </button>
+              <button type="button" class="pill-btn pill-btn-dark" id="btn-run-ocr" style="padding: 8px 16px; font-size: 13px;" title="Extract only within the blue crop box">
+                ✂️ Scan Cropped Box
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -2987,6 +2992,7 @@ function getLecturerDashboardHtml() {
     const cropCanvas = document.getElementById('crop-canvas');
     const btnResetCrop = document.getElementById('btn-reset-crop');
     const btnRunOcr = document.getElementById('btn-run-ocr');
+    const btnRunFullOcr = document.getElementById('btn-run-full-ocr');
     const cropOcrStatus = document.getElementById('crop-ocr-status');
 
     let parsedBulkStudents = [];
@@ -2999,63 +3005,146 @@ function getLecturerDashboardHtml() {
     let cropBoxStart = { x: 0, y: 0, width: 0, height: 0 };
     let cropDragMode = 'move'; // 'move' or 'new'
 
+    function sanitizeUsn(token) {
+      if (!token) return '';
+      let clean = token.replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+      if (clean.length === 10) {
+        // If OCR confused leading '1' with 'I', 'l', '|', or '!'
+        if (clean.charAt(0) === 'I' || clean.charAt(0) === 'L' || token.charAt(0) === '|' || token.charAt(0) === '!') {
+          clean = '1' + clean.slice(1);
+        }
+        // Must start with 1, have letters and digits
+        if (clean.charAt(0) === '1' && /[A-Z]/.test(clean) && /[0-9]/.test(clean)) {
+          return clean;
+        }
+      }
+      return '';
+    }
+
+    function cleanStudentName(rawName) {
+      if (!rawName) return '';
+      // Only keep alphabetic characters and spaces (no digits, no symbols)
+      let name = rawName.replace(/[^A-Za-z ]/g, ' ');
+
+      const stopWords = new Set([
+        'SL', 'NO', 'SNO', 'USN', 'NAME', 'STUDENT', 'SIGN', 'SIGNATURE',
+        'REMARKS', 'PRESENT', 'ABSENT', 'TOTAL', 'ATT', 'PERCENTAGE', 'PCT',
+        'CSE', 'ISE', 'AIML', 'AIDS', 'ECE', 'EEE', 'MECH', 'CIVIL',
+        'SECTION', 'SEC', 'SEM', 'SEMESTER', 'DEPT', 'DEPARTMENT', 'BATCH'
+      ]);
+
+      const rawWords = name.split(' ').map(w => w.trim()).filter(Boolean);
+      const filteredWords = [];
+
+      for (let w = 0; w < rawWords.length; w++) {
+        const word = rawWords[w];
+        const upper = word.toUpperCase();
+        if (stopWords.has(upper)) continue;
+        // Skip single lowercase noise chars like 'x'
+        if (word.length === 1 && !/[A-Z]/.test(word)) continue;
+        filteredWords.push(word);
+      }
+
+      // Strip trailing single letters like 'P', 'A', 'X', 'O'
+      while (filteredWords.length > 1) {
+        const last = filteredWords[filteredWords.length - 1].toUpperCase();
+        if (last === 'P' || last === 'A' || last === 'X' || last === 'O') {
+          filteredWords.pop();
+        } else {
+          break;
+        }
+      }
+
+      // Title case capitalization
+      return filteredWords.map(w => {
+        if (w.length === 1) return w.toUpperCase();
+        return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+      }).join(' ').trim();
+    }
+
     function parseBulkStudentText(rawText) {
       if (!rawText) return [];
       const lines = rawText.split(String.fromCharCode(10));
       const results = [];
+      const seenUsns = new Set();
 
       for (let i = 0; i < lines.length; i++) {
         let line = lines[i].trim();
         if (!line) continue;
 
-        // Skip table headers
         const lower = line.toLowerCase();
-        if (lower.includes('name') && (lower.includes('usn') || lower.includes('id') || lower.includes('roll') || lower.includes('sl'))) {
+        if (lower.includes('name') && (lower.includes('usn') || lower.includes('roll') || lower.includes('sl'))) {
           continue;
         }
 
         let usn = '';
         let name = '';
 
-        // Split by common delimiters to find USN token
-        const tokens = line.split(/[ \t,;:|]+/).map(t => t.trim().replace(/^['"]+|['"]+$/g, '')).filter(Boolean);
-        let usnToken = '';
-
-        for (let j = 0; j < tokens.length; j++) {
-          const tok = tokens[j];
-          const cleanTok = tok.replace(/[^0-9A-Za-z]/g, '').toUpperCase();
-          if (cleanTok.length === 10 && /[0-9]/.test(cleanTok) && /[A-Za-z]/.test(cleanTok)) {
-            usn = cleanTok;
-            usnToken = tok;
-            break;
+        // If line has tab or pipe, check column by column
+        if (line.includes(String.fromCharCode(9)) || line.includes('|')) {
+          const sep = line.includes(String.fromCharCode(9)) ? String.fromCharCode(9) : '|';
+          const cols = line.split(sep).map(c => c.trim()).filter(Boolean);
+          let usnColIdx = -1;
+          for (let c = 0; c < cols.length; c++) {
+            const u = sanitizeUsn(cols[c]);
+            if (u) {
+              usn = u;
+              usnColIdx = c;
+              break;
+            }
+          }
+          if (usn && usnColIdx !== -1) {
+            if (cols[usnColIdx + 1]) {
+              name = cleanStudentName(cols[usnColIdx + 1]);
+            }
+            if (!name && cols[usnColIdx - 1]) {
+              name = cleanStudentName(cols[usnColIdx - 1]);
+            }
           }
         }
 
-        if (usn) {
-          let remainder = line.replace(usnToken, ' ').trim();
-          // Remove leading serial numbers e.g. '1.' or '1 -'
-          remainder = remainder.replace(/^[0-9]{1,3}[.) -]+/, '').trim();
-          remainder = remainder.replace(/^[ \t,;:"'|-]+|[ \t,;:"'|-]+$/g, '').trim();
-          name = remainder;
-        } else {
-          const parts = line.split(/[,\t]+/).map(p => p.trim().replace(/^['"]+|['"]+$/g, ''));
-          if (parts.length >= 2) {
-            usn = parts[0].toUpperCase();
-            name = parts.slice(1).join(' ').trim();
+        // Tokenized fallback
+        if (!usn || !name) {
+          const tokens = line.split(/[ \t,;:|]+/).map(t => t.trim()).filter(Boolean);
+          let usnIdx = -1;
+          for (let j = 0; j < tokens.length; j++) {
+            const candidate = sanitizeUsn(tokens[j]);
+            if (candidate) {
+              usn = candidate;
+              usnIdx = j;
+              break;
+            }
+          }
+
+          if (usn && usnIdx !== -1) {
+            const afterTokens = tokens.slice(usnIdx + 1);
+            const beforeTokens = tokens.slice(0, usnIdx);
+
+            const nameAfter = cleanStudentName(afterTokens.join(' '));
+            const nameBefore = cleanStudentName(beforeTokens.join(' '));
+
+            if (nameAfter && nameAfter.length >= 2) {
+              name = nameAfter;
+            } else if (nameBefore && nameBefore.length >= 2) {
+              name = nameBefore;
+            }
           }
         }
 
-        if (usn || name) {
-          const isValidUsn = Boolean(usn.length === 10 && /^[0-9A-Z]{10}$/.test(usn) && /[0-9]/.test(usn) && /[A-Z]/.test(usn));
-          const isValidName = Boolean(name && name.length >= 2);
+        if (usn && name && !seenUsns.has(usn)) {
+          seenUsns.add(usn);
+          const isValidUsn = Boolean(usn.length === 10 && usn.charAt(0) === '1' && /^[0-9A-Z]{10}$/.test(usn));
+          const isValidName = Boolean(name && /^[A-Za-z ]+$/.test(name) && name.length >= 2);
+
           results.push({
             student_id: usn,
             student_name: name,
             is_valid: isValidUsn && isValidName,
-            error_reason: !isValidUsn ? 'USN must be 10 alphanumeric chars' : (!isValidName ? 'Name required' : '')
+            error_reason: !isValidUsn ? 'USN must start with 1 & be 10 chars' : (!isValidName ? 'Name must be alphabetic' : '')
           });
         }
       }
+
       return results;
     }
 
@@ -3454,63 +3543,91 @@ function getLecturerDashboardHtml() {
       });
     }
 
-    if (btnRunOcr) {
-      btnRunOcr.addEventListener('click', async () => {
-        if (!cropImg || isOcrRunning) return;
+    async function executeLocalOcr(isFullImage = false) {
+      if (!cropImg || isOcrRunning) return;
 
-        const origX = Math.round(cropBox.x / cropScaleRatio);
-        const origY = Math.round(cropBox.y / cropScaleRatio);
-        const origW = Math.round(cropBox.width / cropScaleRatio);
-        const origH = Math.round(cropBox.height / cropScaleRatio);
+      let origX = 0, origY = 0;
+      let origW = cropImg.naturalWidth || cropImg.width;
+      let origH = cropImg.naturalHeight || cropImg.height;
 
-        const offCanvas = document.createElement('canvas');
-        offCanvas.width = origW;
-        offCanvas.height = origH;
-        const offCtx = offCanvas.getContext('2d');
-        offCtx.drawImage(cropImg, origX, origY, origW, origH, 0, 0, origW, origH);
+      if (!isFullImage && cropBox) {
+        origX = Math.round(cropBox.x / cropScaleRatio);
+        origY = Math.round(cropBox.y / cropScaleRatio);
+        origW = Math.round(cropBox.width / cropScaleRatio);
+        origH = Math.round(cropBox.height / cropScaleRatio);
+      }
 
-        isOcrRunning = true;
-        btnRunOcr.disabled = true;
-        btnRunOcr.innerHTML = '<span>Processing...</span>';
-        cropOcrStatus.textContent = 'Loading local OCR engine...';
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = origW;
+      offCanvas.height = origH;
+      const offCtx = offCanvas.getContext('2d');
+      offCtx.drawImage(cropImg, origX, origY, origW, origH, 0, 0, origW, origH);
 
-        try {
-          await loadTesseractScript();
-          cropOcrStatus.textContent = 'Reading cropped columns locally in browser...';
-
-          const worker = await window.Tesseract.createWorker('eng', 1, {
-            logger: m => {
-              if (m.status === 'recognizing text') {
-                const pct = Math.round((m.progress || 0) * 100);
-                cropOcrStatus.textContent = 'Reading locally: ' + pct + '%';
-              }
-            }
-          });
-
-          const ret = await worker.recognize(offCanvas);
-          await worker.terminate();
-
-          const extractedText = (ret.data && ret.data.text) ? ret.data.text : '';
-          cropOcrStatus.textContent = 'Extraction complete!';
-
-          if (bulkPasteTextarea) {
-            bulkPasteTextarea.value = extractedText;
-            parsedBulkStudents = parseBulkStudentText(extractedText);
-            renderBulkPreviewTable();
-          }
-
-          if (tabBtnBulkPaste) tabBtnBulkPaste.click();
-          showToast('Extracted columns locally! Please verify the parsed students.', 'success');
-        } catch (err) {
-          console.error('OCR Error:', err);
-          cropOcrStatus.textContent = 'OCR Error: Could not read text locally.';
-          showToast('Could not extract text automatically. You can copy & paste the list directly.', 'warning');
-        } finally {
-          isOcrRunning = false;
-          btnRunOcr.disabled = false;
-          btnRunOcr.innerHTML = '<span>🔍 Extract Columns Locally</span>';
+      // Contrast boost in local canvas
+      try {
+        const imgData = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const gray = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
+          const v = gray > 140 ? 255 : 0;
+          d[i] = v; d[i+1] = v; d[i+2] = v;
         }
-      });
+        offCtx.putImageData(imgData, 0, 0);
+      } catch (e) {}
+
+      isOcrRunning = true;
+      if (btnRunOcr) btnRunOcr.disabled = true;
+      if (btnRunFullOcr) btnRunFullOcr.disabled = true;
+      cropOcrStatus.textContent = 'Loading local OCR engine in browser...';
+
+      try {
+        await loadTesseractScript();
+        cropOcrStatus.textContent = isFullImage ? 'Scanning entire sheet locally in browser...' : 'Reading cropped columns locally in browser...';
+
+        const worker = await window.Tesseract.createWorker('eng', 1, {
+          logger: m => {
+            if (m.status === 'recognizing text') {
+              const pct = Math.round((m.progress || 0) * 100);
+              cropOcrStatus.textContent = 'Reading locally in browser: ' + pct + '%';
+            }
+          }
+        });
+
+        await worker.setParameters({
+          tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz .,|-'
+        });
+
+        const ret = await worker.recognize(offCanvas);
+        await worker.terminate();
+
+        const extractedText = (ret.data && ret.data.text) ? ret.data.text : '';
+        cropOcrStatus.textContent = 'Local extraction complete!';
+
+        if (bulkPasteTextarea) {
+          bulkPasteTextarea.value = extractedText;
+          parsedBulkStudents = parseBulkStudentText(extractedText);
+          renderBulkPreviewTable();
+        }
+
+        if (tabBtnBulkPaste) tabBtnBulkPaste.click();
+        const validCount = parsedBulkStudents.filter(s => s.is_valid).length;
+        showToast('Extracted ' + validCount + ' student(s) locally! Please review the list.', 'success');
+      } catch (err) {
+        console.error('OCR Error:', err);
+        cropOcrStatus.textContent = 'OCR Error: Could not read text locally.';
+        showToast('Could not extract text automatically. You can copy & paste directly.', 'warning');
+      } finally {
+        isOcrRunning = false;
+        if (btnRunOcr) btnRunOcr.disabled = false;
+        if (btnRunFullOcr) btnRunFullOcr.disabled = false;
+      }
+    }
+
+    if (btnRunOcr) {
+      btnRunOcr.addEventListener('click', () => executeLocalOcr(false));
+    }
+    if (btnRunFullOcr) {
+      btnRunFullOcr.addEventListener('click', () => executeLocalOcr(true));
     }
 
     // Student URL setup
