@@ -2176,6 +2176,16 @@ export default {
       });
     }
 
+    // Cloudflare Workers AI License Agreement Endpoint
+    if (pathname === '/api/attendance/ai-agree') {
+      try {
+        const res = await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', { prompt: 'agree' });
+        return jsonResponse({ success: true, message: 'License accepted and model activated!', response: res });
+      } catch (err) {
+        return jsonResponse({ success: false, error: err.message || String(err) });
+      }
+    }
+
     // Cloudflare Workers AI Vision Sheet Scanner (Private Edge Inference)
     if (pathname === '/api/attendance/ai-scan-sheet' && method === 'POST') {
       const isAuth = await isLecturerAuthenticated(request, env);
@@ -2213,12 +2223,30 @@ export default {
           'Return ONLY a valid JSON array of objects with keys "student_id" and "student_name".\n' +
           'Example format: [{"student_id":"1TD24CS191","student_name":"P Karthik Mohan"}]';
 
-        const aiResponse = await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
-          prompt: promptText,
-          image: [...imageBytes],
-          max_tokens: 3000,
-          temperature: 0.1
-        });
+        let aiResponse;
+        try {
+          aiResponse = await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
+            prompt: promptText,
+            image: [...imageBytes],
+            max_tokens: 3000,
+            temperature: 0.1
+          });
+        } catch (aiErr) {
+          const errStr = String(aiErr);
+          if (errStr.includes('5016') || errStr.toLowerCase().includes('agree')) {
+            console.log('Accepting Meta Llama 3.2 license by submitting agree...');
+            await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', { prompt: 'agree' });
+            // Retry inference after agreement
+            aiResponse = await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
+              prompt: promptText,
+              image: [...imageBytes],
+              max_tokens: 3000,
+              temperature: 0.1
+            });
+          } else {
+            throw aiErr;
+          }
+        }
 
         const rawReply = (aiResponse && aiResponse.response) ? aiResponse.response : '';
         let extractedStudents = [];
