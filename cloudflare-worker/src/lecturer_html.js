@@ -1817,8 +1817,8 @@ function getLecturerDashboardHtml() {
                 <th style="width: 40px;">#</th>
                 <th>Student ID (USN)</th>
                 <th>Student Name</th>
-                <th>Time (IST)</th>
-                <th style="width: 70px;">Action</th>
+                <th>Status / Time</th>
+                <th style="min-width: 140px;">Action</th>
               </tr>
             </thead>
             <tbody id="roster-tbody">
@@ -3625,7 +3625,21 @@ function getLecturerDashboardHtml() {
     // Live Roster Management & Cross-checking
     function updateRoster(records) {
       currentRoster = records || [];
-      rosterCounter.textContent = \`\${currentRoster.length} Present\`;
+      const presentCount = (activeSession && typeof activeSession.present_count === 'number')
+        ? activeSession.present_count
+        : currentRoster.filter(r => r.status !== 'absent').length;
+      const enrolledCount = (activeSession && typeof activeSession.enrolled_count === 'number')
+        ? activeSession.enrolled_count
+        : currentRoster.length;
+      const absentCount = (activeSession && typeof activeSession.absent_count === 'number')
+        ? activeSession.absent_count
+        : Math.max(0, enrolledCount - presentCount);
+
+      if (enrolledCount > 0) {
+        rosterCounter.innerHTML = '<span style="color:#059669; font-weight:700;">' + presentCount + ' Present</span> / <span style="color:#dc2626; font-weight:700;">' + absentCount + ' Absent</span> <span style="color:#64748b; font-weight:normal;">(' + enrolledCount + ' Enrolled)</span>';
+      } else {
+        rosterCounter.textContent = presentCount + ' Present';
+      }
       renderRosterTable(currentRoster);
       updateExportButtonState();
     }
@@ -3638,22 +3652,35 @@ function getLecturerDashboardHtml() {
 
       if (filtered.length === 0) {
         rosterTbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #94a3b8; padding: 24px;">' +
-          (records.length === 0 ? 'No students checked in yet. Start a session to record attendance.' : 'No students match your cross-check filter.') +
+          (records.length === 0 ? 'No students enrolled or checked in yet. Start a session to record attendance.' : 'No students match your cross-check filter.') +
         '</td></tr>';
         return;
       }
 
       let html = '';
       filtered.forEach((r, idx) => {
-        html += '<tr>' +
-          '<td>' + (idx + 1) + '</td>' +
-          '<td class="usn-cell">' + escapeHtml(r.student_id) + '</td>' +
-          '<td class="name-cell">' + escapeHtml(r.student_name) + '</td>' +
-          '<td style="color: #64748b; font-size: 12.5px;">' + escapeHtml(r.checked_in_at || '') + '</td>' +
+        const isAbsent = r.status === 'absent';
+        html += '<tr style="' + (isAbsent ? 'background: #fffdfd;' : '') + '">' +
+          '<td style="color: ' + (isAbsent ? '#dc2626; font-weight: 700;' : '#64748b;') + '">' + (idx + 1) + '</td>' +
+          '<td class="usn-cell" style="font-family: monospace; font-weight: 700; color: #0f172a;">' + escapeHtml(r.student_id) + '</td>' +
+          '<td class="name-cell" style="font-weight: 600; color: #1e293b;">' + escapeHtml(r.student_name) + '</td>' +
           '<td>' +
-            '<button type="button" class="btn-edit-sm btn-edit-student" data-usn="' + escapeHtml(r.student_id) + '" data-name="' + encodeURIComponent(r.student_name) + '">' +
-              'Edit' +
-            '</button>' +
+            (isAbsent
+              ? '<span style="background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px;">⏳ Absent</span>'
+              : '<div style="display: flex; align-items: center; gap: 6px;"><span style="background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11.5px;">✅ Present</span><span style="color: #64748b; font-size: 12px;">' + escapeHtml(r.checked_in_at || '') + '</span></div>'
+            ) +
+          '</td>' +
+          '<td>' +
+            (isAbsent
+              ? '<div style="display: flex; gap: 6px; align-items: center;">' +
+                  '<button type="button" class="btn-quick-mark-present" data-usn="' + escapeHtml(r.student_id) + '" data-name="' + encodeURIComponent(r.student_name) + '" title="Mark Present for this session" style="background: #059669; color: #ffffff; border: none; padding: 4px 9px; font-size: 11.5px; font-weight: 600; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">' +
+                    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
+                    '<span>Mark Present</span>' +
+                  '</button>' +
+                  '<button type="button" class="btn-edit-sm btn-edit-student" data-usn="' + escapeHtml(r.student_id) + '" data-name="' + encodeURIComponent(r.student_name) + '">Edit</button>' +
+                '</div>'
+              : '<button type="button" class="btn-edit-sm btn-edit-student" data-usn="' + escapeHtml(r.student_id) + '" data-name="' + encodeURIComponent(r.student_name) + '">Edit</button>'
+            ) +
           '</td>' +
         '</tr>';
       });
@@ -3661,7 +3688,46 @@ function getLecturerDashboardHtml() {
     }
 
     if (rosterTbody) {
-      rosterTbody.addEventListener('click', (e) => {
+      rosterTbody.addEventListener('click', async (e) => {
+        const markBtn = e.target.closest('.btn-quick-mark-present');
+        if (markBtn) {
+          const usn = markBtn.dataset.usn;
+          const name = decodeURIComponent(markBtn.dataset.name || '');
+          if (!activeSession || !activeSession.session_id) {
+            showToast('No active session.', 'warning');
+            return;
+          }
+
+          markBtn.disabled = true;
+          markBtn.innerHTML = '<span>Marking...</span>';
+
+          try {
+            const res = await fetch('/api/attendance/manual-checkin', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                session_id: activeSession.session_id,
+                student_id: usn,
+                student_name: name
+              })
+            });
+            const data = await res.json();
+            if (data.success) {
+              showToast('Student ' + usn + ' marked present.', 'success');
+              await fetchActiveSession();
+            } else {
+              showToast(data.error || 'Failed to record attendance.', 'error');
+              markBtn.disabled = false;
+              markBtn.innerHTML = '<span>Mark Present</span>';
+            }
+          } catch (err) {
+            showToast('Network error while marking present.', 'error');
+            markBtn.disabled = false;
+            markBtn.innerHTML = '<span>Mark Present</span>';
+          }
+          return;
+        }
+
         const btn = e.target.closest('.btn-edit-student');
         if (!btn) return;
         openEditStudent(btn.dataset.usn, btn.dataset.name);

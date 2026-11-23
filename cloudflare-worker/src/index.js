@@ -172,6 +172,82 @@ function jsonResponse(data, status = 200, headers = {}) {
   });
 }
 
+async function getSessionLiveRoster(env, sessionId, courseName, section) {
+  // 1. Fetch checked-in records for this session
+  const { results: records } = await env.DB.prepare(
+    `SELECT student_id, student_name, device_info, checked_in_at
+     FROM attendance_records
+     WHERE session_id = ?
+     ORDER BY checked_in_at DESC`
+  ).bind(sessionId).all();
+
+  const recordMap = new Map();
+  (records || []).forEach(r => {
+    recordMap.set(r.student_id, r);
+  });
+
+  // 2. Fetch master enrolled students for this course & section
+  let enrolledStudents = [];
+  if (courseName && section) {
+    const { results: enrolled } = await env.DB.prepare(
+      `SELECT student_id, student_name
+       FROM course_students
+       WHERE course_name = ? AND section = ?
+       ORDER BY student_id ASC`
+    ).bind(courseName, section).all();
+    enrolledStudents = enrolled || [];
+  }
+
+  const absentees = [];
+  const attendees = [];
+  const handledIds = new Set();
+
+  for (const st of enrolledStudents) {
+    handledIds.add(st.student_id);
+    if (recordMap.has(st.student_id)) {
+      const rec = recordMap.get(st.student_id);
+      attendees.push({
+        student_id: st.student_id,
+        student_name: rec.student_name || st.student_name,
+        status: 'present',
+        device_info: rec.device_info || 'Mobile Web Client',
+        checked_in_at: formatIST(rec.checked_in_at)
+      });
+    } else {
+      absentees.push({
+        student_id: st.student_id,
+        student_name: st.student_name,
+        status: 'absent',
+        device_info: null,
+        checked_in_at: null
+      });
+    }
+  }
+
+  // Any students who checked in but were not pre-enrolled
+  for (const [sId, rec] of recordMap.entries()) {
+    if (!handledIds.has(sId)) {
+      attendees.push({
+        student_id: sId,
+        student_name: rec.student_name,
+        status: 'present',
+        device_info: rec.device_info || 'Mobile Web Client',
+        checked_in_at: formatIST(rec.checked_in_at)
+      });
+    }
+  }
+
+  // Absentees first at top, then present students below
+  const unifiedRoster = [...absentees, ...attendees];
+
+  return {
+    roster: unifiedRoster,
+    present_count: attendees.length,
+    enrolled_count: enrolledStudents.length,
+    absent_count: absentees.length
+  };
+}
+
 function escapeCsv(val) {
   if (val === null || val === undefined) return '';
   let str = String(val);
@@ -862,20 +938,8 @@ export default {
       const checkinUrl = `${origin}/student?t=${newToken}`;
       const qrSvg = await generateQrSvg(checkinUrl);
 
-      // Fetch current checked in records directly (1-in-1 rotate + roster update)
-      const { results: records } = await env.DB.prepare(
-        `SELECT student_id, student_name, device_info, checked_in_at
-         FROM attendance_records
-         WHERE session_id = ?
-         ORDER BY checked_in_at DESC`
-      ).bind(sess.id).all();
-
-      const formattedRoster = (records || []).map((r) => ({
-        student_id: r.student_id,
-        student_name: r.student_name,
-        device_info: r.device_info || 'Mobile Web Client',
-        checked_in_at: formatIST(r.checked_in_at)
-      }));
+      // Fetch live roster (absentees first, then present students)
+      const rosterData = await getSessionLiveRoster(env, sess.id, sess.course_name, sess.section);
 
       return jsonResponse({
         success: true,
@@ -885,8 +949,10 @@ export default {
         seconds_remaining: interval,
         checkin_url: checkinUrl,
         qr_svg: qrSvg,
-        present_count: formattedRoster.length,
-        roster: formattedRoster
+        present_count: rosterData.present_count,
+        enrolled_count: rosterData.enrolled_count,
+        absent_count: rosterData.absent_count,
+        roster: rosterData.roster
       });
     }
 
@@ -934,20 +1000,8 @@ export default {
         qrSvg = await generateQrSvg(checkinUrl);
       }
 
-      // Fetch checked in records
-      const { results: records } = await env.DB.prepare(
-        `SELECT student_id, student_name, device_info, checked_in_at
-         FROM attendance_records
-         WHERE session_id = ?
-         ORDER BY checked_in_at DESC`
-      ).bind(sessionId).all();
-
-      const formattedRoster = (records || []).map((r) => ({
-        student_id: r.student_id,
-        student_name: r.student_name,
-        device_info: r.device_info || 'Mobile Web Client',
-        checked_in_at: formatIST(r.checked_in_at)
-      }));
+      // Fetch live roster (absentees first, then present students)
+      const rosterData = await getSessionLiveRoster(env, sessionId, sess.course_name, sess.section);
 
       return jsonResponse({
         success: true,
@@ -961,8 +1015,10 @@ export default {
         seconds_remaining: Math.max(0, Math.ceil(expiresAt - now)),
         checkin_url: checkinUrl,
         qr_svg: qrSvg,
-        present_count: formattedRoster.length,
-        roster: formattedRoster
+        present_count: rosterData.present_count,
+        enrolled_count: rosterData.enrolled_count,
+        absent_count: rosterData.absent_count,
+        roster: rosterData.roster
       });
     }
 
