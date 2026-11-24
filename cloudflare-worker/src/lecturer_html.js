@@ -1230,7 +1230,7 @@ function getLecturerDashboardHtml() {
       inset: 0;
       background: rgba(15, 23, 42, 0.6);
       backdrop-filter: blur(4px);
-      z-index: 500;
+      z-index: 50000;
       align-items: center;
       justify-content: center;
       padding: 20px;
@@ -1290,7 +1290,11 @@ function getLecturerDashboardHtml() {
       max-height: 70px;
       position: sticky;
       top: 0;
-      z-index: 1100;
+      z-index: 100;
+    }
+
+    body.projector-open .top-nav {
+      display: none !important;
     }
 
     body.ledger-compact-mode .top-nav {
@@ -1682,7 +1686,7 @@ function getLecturerDashboardHtml() {
       position: fixed;
       inset: 0;
       background: #0f172a;
-      z-index: 1000;
+      z-index: 60000 !important;
       flex-direction: column;
       align-items: center;
       justify-content: center;
@@ -4497,6 +4501,8 @@ function getLecturerDashboardHtml() {
     }
 
     function showStudentDevicesPage() {
+      document.body.classList.remove('ledger-compact-mode');
+      if (attendanceRecordsPage) attendanceRecordsPage.classList.remove('ledger-compact-mode');
       dashboardContainer.style.display = 'none';
       attendanceRecordsPage.style.display = 'none';
       if (studentDevicesPage) studentDevicesPage.style.display = 'flex';
@@ -6257,6 +6263,14 @@ function getLecturerDashboardHtml() {
     }
 
     // Projector Mode: click the rotating QR code to bring up fullscreen projector view
+    function closeProjectorView() {
+      projectorModal.style.display = 'none';
+      document.body.classList.remove('projector-open');
+      if (document.exitFullscreen && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
     qrContainer.addEventListener('click', () => {
       if (!activeSession || !activeSession.qr_svg) {
         showToast('Start an attendance session first to display fullscreen projector mode.', 'warning');
@@ -6265,16 +6279,22 @@ function getLecturerDashboardHtml() {
       projCourse.textContent = activeSession.course_name;
       projSection.textContent = activeSession.section + ' • Scan using Student Portal';
       projectorQrBox.innerHTML = activeSession.qr_svg;
+      document.body.classList.add('projector-open');
       projectorModal.style.display = 'flex';
       if (document.documentElement.requestFullscreen) {
         document.documentElement.requestFullscreen().catch(() => {});
       }
     });
 
-    btnCloseProjector.addEventListener('click', () => {
-      projectorModal.style.display = 'none';
-      if (document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
+    btnCloseProjector.addEventListener('click', closeProjectorView);
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && projectorModal.style.display === 'flex') {
+        closeProjectorView();
+      }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && projectorModal.style.display === 'none') {
+        document.body.classList.remove('projector-open');
       }
     });
 
