@@ -1489,7 +1489,7 @@ export function getStudentHtml() {
         if (err.name === 'InvalidStateError') {
           showModal('error', 'Proxy Blocked: Device Bound', 'This physical phone is already registered to another student. To prevent proxy attendance, each phone may only be bound to one student.');
         } else if (err.name === 'NotAllowedError') {
-          showModal('warning', 'Screen Lock Required', 'Screen lock verification was not completed.\n\nPlease check:\n1. Your phone has a Screen Lock (PIN, Pattern, Fingerprint, or Face ID) enabled in Android/iOS Settings.\n2. You are not using a Private/Incognito tab or an in-app browser.');
+          showModal('warning', 'Screen Lock Required', 'Screen lock verification was not completed. Please check: 1. Your phone has a Screen Lock (PIN, Pattern, Fingerprint, or Face ID) enabled in device Settings. 2. You are not using a Private/Incognito tab or an in-app browser.');
         } else {
           showModal('error', 'Device Verification Failed', err.message || 'Screen lock verification failed.');
         }
