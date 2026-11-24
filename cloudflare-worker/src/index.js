@@ -7,6 +7,7 @@ import QRCode from 'qrcode';
 import { getLecturerHtml } from './lecturer_html.js';
 import { getStudentHtml } from './student_html.js';
 import { getManifestJson, getServiceWorkerJs, getAppIconSvg } from './manifest_sw.js';
+import { getIconPng192, getIconPng512 } from './assets_png.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -488,9 +489,26 @@ export default {
       });
     }
 
+    if (pathname === '/ui/assets/icon-192.png') {
+      return new Response(getIconPng192(), {
+        headers: {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=604800, immutable'
+        }
+      });
+    }
+
+    if (pathname === '/ui/assets/icon-512.png') {
+      return new Response(getIconPng512(), {
+        headers: {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=604800, immutable'
+        }
+      });
+    }
+
     if (
       pathname === '/ui/assets/icon-192.svg' ||
-      pathname === '/ui/assets/icon-192.png' ||
       pathname === '/favicon.ico' ||
       pathname === '/favicon.svg'
     ) {
@@ -502,7 +520,7 @@ export default {
       });
     }
 
-    if (pathname === '/ui/assets/icon-512.svg' || pathname === '/ui/assets/icon-512.png') {
+    if (pathname === '/ui/assets/icon-512.svg') {
       return new Response(getAppIconSvg(512), {
         headers: { 'Content-Type': 'image/svg+xml; charset=utf-8' }
       });

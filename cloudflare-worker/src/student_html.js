@@ -16,8 +16,8 @@ export function getStudentHtml() {
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Attendance">
-  <link rel="icon" type="image/svg+xml" href="/ui/assets/icon-192.svg">
-  <link rel="apple-touch-icon" href="/ui/assets/icon-192.svg">
+  <link rel="icon" type="image/png" href="/ui/assets/icon-192.png">
+  <link rel="apple-touch-icon" href="/ui/assets/icon-192.png">
 
   <script>
     if ('serviceWorker' in navigator) {
@@ -813,7 +813,8 @@ export function getStudentHtml() {
         To prevent proxy attendance, check-in cannot be completed from a web browser tab. Please install and open the official Attendance App.
       </p>
 
-      <button class="btn-primary" id="btn-pwa-install" style="display: none; margin-bottom: 16px;">
+      <!-- 1-Tap Install Button -->
+      <button class="btn-primary" id="btn-pwa-install" style="margin-bottom: 16px; display: flex; align-items: center; justify-content: center; gap: 8px;">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
           <polyline points="7 10 12 15 17 10"></polyline>
@@ -2438,6 +2439,13 @@ export function getStudentHtml() {
           deferredPrompt = null;
           if (outcome === 'accepted') {
             btnPwaInstall.style.display = 'none';
+          }
+        } else {
+          const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+          if (isIOS) {
+            showModal('info', 'Install on iPhone', 'Tap the Share button at the bottom of Safari (square with up arrow), scroll down, and tap "Add to Home Screen".');
+          } else {
+            showModal('info', 'Install on Android / Samsung', 'To add this app to your phone: 1. Tap the 3 dots in the top-right corner of Chrome (or menu icon in Samsung Internet). 2. Tap "Install app" or "Add to Home screen".');
           }
         }
       });

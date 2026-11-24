@@ -15,16 +15,22 @@ export function getManifestJson() {
     description: "Verified classroom live dynamic attendance check-in",
     icons: [
       {
-        src: "/ui/assets/icon-192.svg",
+        src: "/ui/assets/icon-192.png",
         sizes: "192x192",
-        type: "image/svg+xml",
+        type: "image/png",
         purpose: "any maskable"
       },
       {
-        src: "/ui/assets/icon-512.svg",
+        src: "/ui/assets/icon-512.png",
         sizes: "512x512",
-        type: "image/svg+xml",
+        type: "image/png",
         purpose: "any maskable"
+      },
+      {
+        src: "/ui/assets/icon-192.svg",
+        sizes: "192x192",
+        type: "image/svg+xml",
+        purpose: "any"
       }
     ]
   }, null, 2);
@@ -32,10 +38,11 @@ export function getManifestJson() {
 
 export function getServiceWorkerJs() {
   return `
-const CACHE_NAME = 'attendance-sw-v59';
+const CACHE_NAME = 'attendance-sw-v60';
 const PRECACHE_ASSETS = [
   '/student',
-  '/manifest.json'
+  '/manifest.json',
+  '/ui/assets/icon-192.png'
 ];
 
 self.addEventListener('install', (event) => {
