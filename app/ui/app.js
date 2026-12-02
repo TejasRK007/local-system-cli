@@ -1525,7 +1525,12 @@ function initNavigation() {
     if (tabId === "tab-workspaces") fetchWorkspaces();
     if (tabId === "tab-analytics") fetchAuditLogs();
     if (tabId === "tab-leads") fetchTasksList();
-    if (tabId === "tab-calendar") fetchCalendarEvents();
+    if (tabId === "tab-calendar") {
+      fetchCalendarEvents();
+      if (typeof isGoogleOAuthConnected === "function" && isGoogleOAuthConnected()) {
+        syncGoogleCalendarAuto({ silent: true });
+      }
+    }
     if (tabId === "tab-inbox") {
       document.getElementById("header-chat-tools")?.classList.add("hidden");
       document.getElementById("header-inbox-search-wrap")?.classList.remove("hidden");
@@ -3806,10 +3811,25 @@ function initEmailCopilot() {
   const urlParams = new URLSearchParams(window.location.search);
   if (urlParams.get("google_auth") === "success") {
     const userEmail = urlParams.get("email") || "Google Account";
+    const calSynced = urlParams.get("cal_synced") === "1";
+    const calWarning = urlParams.get("cal_warning") || "";
+    if (calSynced) {
+      lastGoogleCalSyncAt = Date.now();
+    }
     window.history.replaceState({}, document.title, window.location.pathname + "#inbox");
     document.getElementById("nav-btn-inbox")?.click();
+    fetchCalendarEvents();
+    if (typeof fetchNotifications === "function") fetchNotifications();
     setTimeout(() => {
-      alert(`Successfully signed in with Google (${userEmail})!\nYour Gmail mailbox is connected and synchronized.`);
+      if (calWarning) {
+        alert(
+          `Successfully signed in with Google (${userEmail})!\nGmail mailbox is connected and synchronized.\n\nGoogle Calendar Notice:\n${calWarning}`
+        );
+      } else {
+        alert(
+          `Successfully signed in with Google (${userEmail})!\nYour Gmail mailbox and Google Calendar are connected and synchronized.`
+        );
+      }
     }, 200);
   } else if (urlParams.get("google_error")) {
     const err = urlParams.get("google_error");
@@ -3873,8 +3893,11 @@ function initEmailCopilot() {
       const data = await res.json();
       if (data.success) {
         topGooglePopover?.classList.add("hidden");
+        lastGoogleCalSyncAt = 0;
         await fetchEmailAccount();
         await fetchEmailInbox();
+        await fetchCalendarEvents();
+        if (typeof fetchNotifications === "function") fetchNotifications();
       }
     } catch (e) {
       alert("Error logging out: " + e.message);
@@ -4294,9 +4317,12 @@ function initEmailCopilot() {
       });
       const data = await res.json();
       if (data.success) {
+        lastGoogleCalSyncAt = 0;
         closeLinkModal();
         await fetchEmailAccount();
         await syncEmailInbox();
+        await fetchCalendarEvents();
+        if (typeof fetchNotifications === "function") fetchNotifications();
       }
     } catch (e) {
       alert("Error disconnecting account: " + e.message);
@@ -4321,9 +4347,12 @@ function initEmailCopilot() {
       });
       const data = await res.json();
       if (data.success) {
+        lastGoogleCalSyncAt = 0;
         closeLinkModal();
         await fetchEmailAccount();
         await syncEmailInbox();
+        await fetchCalendarEvents();
+        if (typeof fetchNotifications === "function") fetchNotifications();
       }
     } catch (e) {
       alert("Error disconnecting account: " + e.message);
@@ -4738,11 +4767,23 @@ async function fetchEmailAccount() {
 
       // Sidebar profile card: reflect the signed-in Google account
       updateSidebarUserCard(isGoogleOAuth, data.email || "");
+
+      // Sync calendar automatically on startup when signed in with Google OAuth
+      updateCalendarGoogleStatusUI(isGoogleOAuth ? (data.email || "") : "");
+      if (isGoogleOAuth) {
+        if (!lastGoogleCalSyncAt) {
+          syncGoogleCalendarAuto({ silent: true });
+        }
+      } else {
+        lastGoogleCalSyncAt = 0;
+      }
     }
   } catch (e) {
     if (statusLabel) statusLabel.textContent = "Sandbox: demo.executive@local.ai";
     if (linkAccountBtn) linkAccountBtn.style.display = "inline-flex";
     updateSidebarAccount(false, "");
+    updateCalendarGoogleStatusUI("");
+    lastGoogleCalSyncAt = 0;
   }
 }
 
@@ -4787,6 +4828,9 @@ async function syncEmailInbox() {
     }
     await fetchEmailAccount();
     await fetchEmailInbox();
+    if (typeof isGoogleOAuthConnected === "function" && isGoogleOAuthConnected()) {
+      syncGoogleCalendarAuto({ force: true, silent: true });
+    }
   } catch (e) {
     console.warn("Sync failed:", e);
   } finally {
@@ -5742,6 +5786,80 @@ function dispatchQuickReplyWithUndo(payload) {
 let cachedCalendarEvents = [];
 let activeCalendarFilter = "all";
 let calendarSearchQuery = "";
+let lastGoogleCalSyncAt = 0;
+let googleCalSyncInFlight = null;
+
+function isGoogleOAuthConnected() {
+  return activeAccountType === "google_oauth" || activeAccountType === "google";
+}
+
+function updateCalendarGoogleStatusUI(email = "") {
+  const badge = document.getElementById("cal-google-status-badge");
+  if (!badge) return;
+  if (isGoogleOAuthConnected()) {
+    badge.style.display = "inline-flex";
+    badge.textContent = email ? `Google Calendar: ${email}` : "Google Calendar Connected";
+    badge.title = "Events sync automatically with your connected Google Calendar";
+  } else {
+    badge.style.display = "none";
+  }
+}
+
+async function syncGoogleCalendarAuto(options = {}) {
+  const { force = false, silent = true, showFeedbackToast = false } = options;
+  if (!isGoogleOAuthConnected()) return { success: false, skipped: true };
+
+  const now = Date.now();
+  if (!force && lastGoogleCalSyncAt > 0 && now - lastGoogleCalSyncAt < 20000) {
+    return { success: true, cached: true };
+  }
+  if (googleCalSyncInFlight) return googleCalSyncInFlight;
+
+  const refreshBtn = document.getElementById("btn-refresh-calendar");
+  if (refreshBtn && !silent) refreshBtn.classList.add("spinning");
+
+  googleCalSyncInFlight = (async () => {
+    try {
+      const res = await fetch("/api/calendar/google/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ calendar_id_or_url: "primary" })
+      });
+      const data = await res.json();
+      if (data.success) {
+        lastGoogleCalSyncAt = Date.now();
+        await fetchCalendarEvents();
+        if (typeof fetchNotifications === "function") {
+          fetchNotifications();
+        }
+        if (showFeedbackToast) {
+          showSystemToast(`Synced ${data.synced_count || 0} Google Calendar event(s)`);
+        }
+      } else if (!silent) {
+        alert("Google Calendar Sync Notice:\n\n" + (data.error || "Google Calendar sync failed."));
+      } else if (showFeedbackToast) {
+        showSystemToast(data.error || "Google Calendar sync failed");
+      } else if (data.error) {
+        console.warn("Google Calendar auto-sync notice:", data.error);
+      }
+      return data;
+    } catch (err) {
+      if (!silent) {
+        alert("Google Calendar Sync Error:\n\n" + err.message);
+      } else if (showFeedbackToast) {
+        showSystemToast("Calendar sync error: " + err.message);
+      } else {
+        console.warn("Google Calendar auto-sync failed:", err);
+      }
+      return { success: false, error: err.message };
+    } finally {
+      googleCalSyncInFlight = null;
+      if (refreshBtn) refreshBtn.classList.remove("spinning");
+    }
+  })();
+
+  return googleCalSyncInFlight;
+}
 
 function formatCalendarEventDateTime(isoStr) {
   if (!isoStr) return { month: "CAL", day: "--", time: "--", isToday: false, isTomorrow: false, isPast: false, relText: "" };
@@ -5978,9 +6096,13 @@ function initCalendarSchedulerControls() {
   });
 
   // Refresh button
-  document.getElementById("btn-refresh-calendar")?.addEventListener("click", () => {
-    fetchCalendarEvents();
-    showSystemToast("Calendar schedule refreshed");
+  document.getElementById("btn-refresh-calendar")?.addEventListener("click", async () => {
+    if (isGoogleOAuthConnected()) {
+      await syncGoogleCalendarAuto({ force: true, silent: false, showFeedbackToast: true });
+    } else {
+      await fetchCalendarEvents();
+      showSystemToast("Calendar schedule refreshed");
+    }
   });
 
   // Toggle button (scroll to or focus sidebar)
@@ -6350,8 +6472,20 @@ function initGoogleCalendarSync() {
   btnModeRest?.addEventListener("click", () => setMode("rest"));
 
   const loadSavedSettings = () => {
+    const oauthBanner = document.getElementById("gcal-oauth-connected-banner");
+    const oauthBannerEmail = document.getElementById("gcal-oauth-banner-email");
+    const googleConnected = isGoogleOAuthConnected();
+    if (oauthBanner) {
+      if (googleConnected) {
+        oauthBanner.style.display = "block";
+        if (oauthBannerEmail) oauthBannerEmail.textContent = activeConnectedEmail || "Active Session";
+      } else {
+        oauthBanner.style.display = "none";
+      }
+    }
+
     try {
-      const savedMode = localStorage.getItem("gcal_sync_mode") || "ical";
+      const savedMode = localStorage.getItem("gcal_sync_mode");
       const savedSource = localStorage.getItem("gcal_sync_source") || "";
       const savedCalId = localStorage.getItem("gcal_sync_calid") || "primary";
       const savedApiKey = localStorage.getItem("gcal_sync_apikey") || "";
@@ -6362,9 +6496,11 @@ function initGoogleCalendarSync() {
       if (inputApiKey && savedApiKey) inputApiKey.value = savedApiKey;
       if (inputToken && savedToken) inputToken.value = savedToken;
 
-      setMode(savedMode);
+      const defaultMode = googleConnected ? "rest" : "ical";
+      const initialMode = (googleConnected && !savedSource) ? "rest" : (savedMode || defaultMode);
+      setMode(initialMode);
     } catch (_) {
-      setMode("ical");
+      setMode(googleConnected ? "rest" : "ical");
     }
   };
 
@@ -6406,12 +6542,12 @@ function initGoogleCalendarSync() {
       apiKeyPayload = inputApiKey?.value.trim() || undefined;
       tokenPayload = inputToken?.value.trim() || undefined;
 
-      if (!apiKeyPayload && !tokenPayload) {
+      if (!apiKeyPayload && !tokenPayload && !isGoogleOAuthConnected()) {
         if (feedbackEl) {
           feedbackEl.style.display = "block";
           feedbackEl.style.background = "#fef2f2";
           feedbackEl.style.color = "#991b1b";
-          feedbackEl.textContent = "REST API v3 requires a Google Cloud API Key or an OAuth Bearer Token.";
+          feedbackEl.textContent = "REST API v3 requires a Google Cloud API Key or an OAuth Bearer Token (or sign in with Google).";
         }
         return;
       }

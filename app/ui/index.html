@@ -1060,6 +1060,7 @@
           <div class="cal-view-header-left">
             <h1 class="view-title">Multi-calendar Scheduler</h1>
             <span class="cal-total-badge" id="cal-total-count">0 Events</span>
+            <span id="cal-google-status-badge" style="display: none; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: #166534; background: #dcfce7; border: 1px solid #bbf7d0; padding: 3px 9px; border-radius: 999px;">Google Calendar Connected</span>
           </div>
           <div class="cal-view-header-actions">
             <button class="pill-btn pill-btn-outline" id="btn-open-gcal-sync" title="Sync Google Calendar">
@@ -2147,6 +2148,10 @@
 
       <!-- REST API v3 Section -->
       <div id="gcal-section-rest" style="display: none;">
+        <div id="gcal-oauth-connected-banner" style="display: none; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; line-height: 1.45;">
+          <strong>Google Account Connected:</strong> <span id="gcal-oauth-banner-email"></span><br>
+          Your Google OAuth login will be used automatically &mdash; leave API Key and OAuth Token blank to sync your primary calendar.
+        </div>
         <div class="form-group" style="margin-bottom: 12px;">
           <label for="gcal-input-calid" style="font-size: 12px; font-weight: 600; color: #334155;">Calendar ID</label>
           <input type="text" id="gcal-input-calid" value="primary" placeholder="primary or your-email@gmail.com" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:12.5px; font-family:var(--font-mono);">
@@ -2457,7 +2462,7 @@
               Google Cloud OAuth 2.0 Authentication
             </div>
             <div style="font-size: 12px; color: #2563eb; margin-top: 3px; line-height: 1.5;">
-              Authenticate your Google Account securely with OAuth 2.0. Reads and sends emails directly through Google's Gmail API.
+              Authenticate your Google Account securely with OAuth 2.0. Reads and sends emails via Gmail API and syncs events from Google Calendar.
             </div>
           </div>
 

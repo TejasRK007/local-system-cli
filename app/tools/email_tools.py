@@ -1542,7 +1542,7 @@ def _sync_imap_emails(account: dict[str, Any]) -> dict[str, Any]:
         return {"success": False, "error": f"Connection Error: {str(exc)}"}
 
 
-def _refresh_google_token_if_needed(account: dict[str, Any]) -> str:
+def _refresh_google_token_if_needed(account: dict[str, Any], force: bool = False) -> str:
     """Check if Google OAuth token needs refreshing and refresh it if needed."""
     access_token = account.get("access_token") or ""
     refresh_token = account.get("refresh_token") or ""
@@ -1556,8 +1556,8 @@ def _refresh_google_token_if_needed(account: dict[str, Any]) -> str:
         return access_token
 
     expiry_str = account.get("token_expiry")
-    needs_refresh = False
-    if expiry_str:
+    needs_refresh = force
+    if not needs_refresh and expiry_str:
         try:
             expiry_dt = datetime.fromisoformat(expiry_str)
             if datetime.now() >= (expiry_dt - timedelta(minutes=2)):
@@ -1976,6 +1976,11 @@ def email_link_account(
                 conn.execute("DELETE FROM email_inbox WHERE id NOT LIKE 'msg-%'")
         if account_type == "demo":
             _seed_demo_emails_if_empty(force=True)
+            try:
+                from app.tools.calendar_tools import calendar_clear_google_events
+                calendar_clear_google_events()
+            except Exception:
+                pass
         return {
             "success": True,
             "email": email_address,

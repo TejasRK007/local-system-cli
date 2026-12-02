@@ -39,6 +39,7 @@ from app.tools.calendar_tools import (
     calendar_create_event,
     calendar_delete_event,
     calendar_list_events,
+    calendar_sync_google,
 )
 from app.tools.document_tools import (
     _extract_text_from_file,
@@ -2664,7 +2665,20 @@ def api_auth_google_callback(
         except Exception:
             pass
 
-        return RedirectResponse(url=f"/?google_auth=success&email={urllib.parse.quote(email_address)}#email", status_code=302)
+        cal_params = ""
+        try:
+            cal_res = calendar_sync_google("primary", access_token=access_token)
+            if cal_res.get("success"):
+                cal_params = f"&cal_synced=1&cal_count={int(cal_res.get('synced_count', 0))}"
+            elif cal_res.get("error"):
+                cal_params = f"&cal_warning={urllib.parse.quote(str(cal_res['error']))}"
+        except Exception as cal_exc:
+            cal_params = f"&cal_warning={urllib.parse.quote(str(cal_exc))}"
+
+        return RedirectResponse(
+            url=f"/?google_auth=success&email={urllib.parse.quote(email_address)}{cal_params}#email",
+            status_code=302,
+        )
     except Exception as exc:
         err_msg = urllib.parse.quote(str(exc))
         return RedirectResponse(url=f"/?google_error={err_msg}#email", status_code=302)

@@ -33,15 +33,23 @@ def _ensure_calendar_table() -> None:
                     start_time TEXT NOT NULL,
                     end_time TEXT NOT NULL,
                     description TEXT,
+                    source TEXT DEFAULT 'local',
+                    external_id TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
                 """
             )
+            cur = conn.execute("PRAGMA table_info(calendar_events)")
+            cols = {row["name"] for row in cur.fetchall()}
+            if "source" not in cols:
+                conn.execute("ALTER TABLE calendar_events ADD COLUMN source TEXT DEFAULT 'local'")
+            if "external_id" not in cols:
+                conn.execute("ALTER TABLE calendar_events ADD COLUMN external_id TEXT")
     finally:
         conn.close()
 
 
-def _get_active_google_access_token() -> str:
+def _get_active_google_access_token(force_refresh: bool = False) -> str:
     """Retrieve active Google OAuth access token if user authenticated via Google OAuth."""
     try:
         from app.tools.email_tools import _refresh_google_token_if_needed
@@ -49,16 +57,29 @@ def _get_active_google_access_token() -> str:
         try:
             cur = conn.cursor()
             cur.execute(
-                "SELECT * FROM email_accounts WHERE account_type = 'google_oauth' AND is_connected = 1 ORDER BY id DESC LIMIT 1"
+                "SELECT * FROM email_accounts WHERE is_connected = 1 ORDER BY id DESC LIMIT 1"
             )
             row = cur.fetchone()
             if row:
-                return _refresh_google_token_if_needed(dict(row))
+                account = dict(row)
+                if account.get("account_type") in ("google_oauth", "google"):
+                    return _refresh_google_token_if_needed(account, force=force_refresh)
         finally:
             conn.close()
     except Exception:
         pass
     return ""
+
+
+def calendar_clear_google_events() -> None:
+    """Remove Google-synced calendar events while preserving local and iCal events."""
+    _ensure_calendar_table()
+    conn = _get_db_connection()
+    try:
+        with conn:
+            conn.execute("DELETE FROM calendar_events WHERE source = 'google'")
+    finally:
+        conn.close()
 
 
 def calendar_list_events(
@@ -313,6 +334,51 @@ def parse_calendar_event_request(text: str) -> dict[str, str]:
     }
 
 
+def _normalize_google_event_datetime(raw_value: str, is_end: bool = False) -> str:
+    """Normalize a Google Calendar date/dateTime string into local YYYY-MM-DDTHH:MM:SS."""
+    import re
+    from datetime import datetime
+
+    val = (raw_value or "").strip()
+    if not val:
+        return ""
+    if len(val) == 10:
+        return f"{val}T{'10:00:00' if is_end else '09:00:00'}"
+
+    has_tz = val.endswith("Z") or bool(re.search(r"[+-]\d{2}:\d{2}$", val))
+    if has_tz:
+        try:
+            iso_val = val[:-1] + "+00:00" if val.endswith("Z") else val
+            local_dt = datetime.fromisoformat(iso_val).astimezone()
+            return local_dt.strftime("%Y-%m-%dT%H:%M:%S")
+        except Exception:
+            return re.sub(r"[+-]\d{2}:\d{2}$|Z$", "", val)
+
+    return re.sub(r"\.\d+$", "", val)
+
+
+def _extract_google_http_error(err: Exception) -> str:
+    """Extract a concise diagnostic message from urllib HTTPError."""
+    import json
+
+    code = getattr(err, "code", None)
+    reason = getattr(err, "reason", str(err))
+    detail = ""
+    try:
+        raw_body = err.read().decode("utf-8", errors="replace")  # type: ignore[attr-defined]
+        payload = json.loads(raw_body)
+        err_obj = payload.get("error") if isinstance(payload, dict) else None
+        if isinstance(err_obj, dict):
+            detail = err_obj.get("message") or ""
+        elif isinstance(err_obj, str):
+            detail = err_obj
+    except Exception:
+        pass
+    if detail:
+        return f"HTTP {code}: {detail}" if code else detail
+    return f"HTTP {code}: {reason}" if code else str(err)
+
+
 def calendar_sync_google(
     calendar_id_or_url: str,
     api_key: Optional[str] = None,
@@ -327,9 +393,10 @@ def calendar_sync_google(
     import json
     import os
     import re
+    import urllib.error
     import urllib.parse
     import urllib.request
-    from datetime import datetime
+    from datetime import datetime, timezone
 
     _ensure_calendar_table()
     raw_source = calendar_id_or_url.strip()
@@ -341,14 +408,21 @@ def calendar_sync_google(
         }
 
     resolved_api_key = api_key or os.getenv("GOOGLE_CALENDAR_API_KEY")
+    using_saved_oauth = not access_token and not os.getenv("GOOGLE_ACCESS_TOKEN")
     resolved_token = access_token or os.getenv("GOOGLE_ACCESS_TOKEN") or _get_active_google_access_token()
 
     parsed_events: list[dict[str, str]] = []
+    event_external_ids: list[str] = []
+    is_rest_sync = False
+    cal_id = raw_source
+    sync_window_start_local = ""
+    has_more_pages = False
 
     # Case 1: Direct iCal / ICS Feed (Public or Secret iCal Address from Google Calendar Settings)
     if "calendar.google.com" in raw_source.lower() and (
         raw_source.lower().endswith(".ics") or "/ical/" in raw_source.lower()
     ) or (raw_source.lower().startswith("http") and raw_source.lower().endswith(".ics")):
+        sync_source = "ical"
         try:
             req = urllib.request.Request(
                 raw_source,
@@ -363,9 +437,11 @@ def calendar_sync_google(
                 dtstart_m = re.search(r"DTSTART(?::|;[^:]*:)(.*)", block)
                 dtend_m = re.search(r"DTEND(?::|;[^:]*:)(.*)", block)
                 desc_m = re.search(r"DESCRIPTION(?::|;[^:]*:)(.*)", block)
+                uid_m = re.search(r"UID(?::|;[^:]*:)(.*)", block)
 
                 title = summary_m.group(1).strip() if summary_m else "Google Calendar Event"
                 desc = desc_m.group(1).strip().replace("\\n", "\n") if desc_m else ""
+                uid = uid_m.group(1).strip() if uid_m else ""
 
                 def _parse_ics_date(d_str: str) -> str:
                     s = d_str.strip().replace("Z", "")
@@ -387,6 +463,7 @@ def calendar_sync_google(
                     "end_time": end_iso,
                     "description": desc,
                 })
+                event_external_ids.append(uid)
         except Exception as e:
             return {
                 "success": False,
@@ -396,39 +473,61 @@ def calendar_sync_google(
 
     # Case 2: Google Calendar REST API v3
     else:
-        cal_id = raw_source
-        encoded_id = urllib.parse.quote(cal_id)
+        is_rest_sync = True
+        sync_source = "google"
+        if not resolved_api_key and not resolved_token:
+            return {
+                "success": False,
+                "error": "Google OAuth is not connected and no API key was provided. Please sign in with Google first.",
+                "status": "AUTH_REQUIRED",
+            }
 
-        now_iso = datetime.now().strftime("%Y-%m-%dT00:00:00Z")
+        encoded_id = urllib.parse.quote(cal_id)
+        local_midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        sync_window_start_local = local_midnight.strftime("%Y-%m-%dT%H:%M:%S")
+        time_min_utc = local_midnight.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
         url = (
             f"https://www.googleapis.com/calendar/v3/calendars/{encoded_id}/events"
-            f"?timeMin={now_iso}&singleEvents=true&orderBy=startTime&maxResults=50"
+            f"?timeMin={time_min_utc}&singleEvents=true&orderBy=startTime&maxResults=100"
         )
         if resolved_api_key:
             url += f"&key={resolved_api_key}"
 
-        headers = {"Accept": "application/json", "User-Agent": "LocalAgenticCalendarSync/1.0"}
-        if resolved_token:
-            headers["Authorization"] = f"Bearer {resolved_token}"
-
-        try:
+        def _fetch_rest_events(token_val: str) -> dict[str, Any]:
+            headers = {"Accept": "application/json", "User-Agent": "LocalAgenticCalendarSync/1.0"}
+            if token_val:
+                headers["Authorization"] = f"Bearer {token_val}"
             req = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(req, timeout=12) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+                return json.loads(resp.read().decode("utf-8"))
 
+        try:
+            try:
+                data = _fetch_rest_events(resolved_token)
+            except urllib.error.HTTPError as first_err:
+                if first_err.code == 401 and using_saved_oauth:
+                    refreshed_token = _get_active_google_access_token(force_refresh=True)
+                    if refreshed_token and refreshed_token != resolved_token:
+                        resolved_token = refreshed_token
+                        data = _fetch_rest_events(resolved_token)
+                    else:
+                        raise
+                else:
+                    raise
+
+            has_more_pages = bool(data.get("nextPageToken"))
             for item in data.get("items", []):
+                if item.get("status") == "cancelled":
+                    continue
                 title = item.get("summary") or "Untitled Event"
                 start_obj = item.get("start", {})
                 end_obj = item.get("end", {})
                 start_raw = start_obj.get("dateTime") or start_obj.get("date") or ""
                 end_raw = end_obj.get("dateTime") or end_obj.get("date") or ""
 
-                start_clean = re.sub(r"[+-]\d{2}:\d{2}$|Z$", "", start_raw)
-                end_clean = re.sub(r"[+-]\d{2}:\d{2}$|Z$", "", end_raw)
-                if len(start_clean) == 10:
-                    start_clean += "T09:00:00"
-                if len(end_clean) == 10:
-                    end_clean += "T10:00:00"
+                start_clean = _normalize_google_event_datetime(start_raw, is_end=False)
+                end_clean = _normalize_google_event_datetime(end_raw, is_end=True)
 
                 parsed_events.append({
                     "title": title,
@@ -436,6 +535,17 @@ def calendar_sync_google(
                     "end_time": end_clean or start_clean,
                     "description": item.get("description") or "",
                 })
+                event_external_ids.append(str(item.get("id") or ""))
+        except urllib.error.HTTPError as e:
+            detail = _extract_google_http_error(e)
+            return {
+                "success": False,
+                "error": (
+                    f"Google Calendar API request failed ({detail}). "
+                    "Ensure Google Calendar API is enabled in Google Cloud Console and sign in with Google again if needed."
+                ),
+                "status": "API_FAILURE",
+            }
         except Exception as e:
             return {
                 "success": False,
@@ -447,26 +557,70 @@ def calendar_sync_google(
                 "status": "API_FAILURE",
             }
 
-    # Save idempotently into local SQLite database
+    # Save / upsert into local SQLite database
     conn = _get_db_connection()
     inserted_count = 0
+    seen_external_ids: set[str] = set()
     try:
         cur = conn.cursor()
         with conn:
-            for ev in parsed_events:
+            for ev, ext_id in zip(parsed_events, event_external_ids):
+                if ext_id:
+                    seen_external_ids.add(ext_id)
+                    cur.execute(
+                        "SELECT id FROM calendar_events WHERE source = ? AND external_id = ?",
+                        (sync_source, ext_id),
+                    )
+                    existing = cur.fetchone()
+                    if existing:
+                        cur.execute(
+                            """
+                            UPDATE calendar_events
+                            SET title = ?, start_time = ?, end_time = ?, description = ?
+                            WHERE id = ?
+                            """,
+                            (ev["title"], ev["start_time"], ev["end_time"], ev["description"], existing["id"]),
+                        )
+                        continue
+
                 cur.execute(
                     "SELECT id FROM calendar_events WHERE title = ? AND start_time = ?",
                     (ev["title"], ev["start_time"]),
                 )
-                if not cur.fetchone():
+                legacy = cur.fetchone()
+                if legacy:
+                    if ext_id:
+                        cur.execute(
+                            "UPDATE calendar_events SET source = ?, external_id = ?, end_time = ?, description = ? WHERE id = ?",
+                            (sync_source, ext_id, ev["end_time"], ev["description"], legacy["id"]),
+                        )
+                else:
                     cur.execute(
                         """
-                        INSERT INTO calendar_events (title, start_time, end_time, description)
-                        VALUES (?, ?, ?, ?)
+                        INSERT INTO calendar_events (title, start_time, end_time, description, source, external_id)
+                        VALUES (?, ?, ?, ?, ?, ?)
                         """,
-                        (ev["title"], ev["start_time"], ev["end_time"], ev["description"]),
+                        (ev["title"], ev["start_time"], ev["end_time"], ev["description"], sync_source, ext_id or None),
                     )
                     inserted_count += 1
+
+            # Prune upcoming Google events that were deleted or cancelled remotely on the primary calendar
+            if is_rest_sync and cal_id == "primary" and not has_more_pages and sync_window_start_local:
+                cur.execute(
+                    """
+                    SELECT id, external_id FROM calendar_events
+                    WHERE source = 'google' AND external_id IS NOT NULL AND external_id != ''
+                      AND start_time >= ?
+                    """,
+                    (sync_window_start_local,),
+                )
+                stale_ids = [
+                    row["id"] for row in cur.fetchall() if row["external_id"] not in seen_external_ids
+                ]
+                if stale_ids:
+                    placeholders = ",".join("?" for _ in stale_ids)
+                    cur.execute(f"DELETE FROM calendar_events WHERE id IN ({placeholders})", stale_ids)
+
         return {
             "success": True,
             "synced_count": len(parsed_events),
