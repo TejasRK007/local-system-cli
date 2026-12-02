@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/index.css?v=38">
+  <link rel="stylesheet" href="/static/index.css?v=43">
 </head>
 <body>
   <div class="layout-container">
@@ -28,16 +28,6 @@
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
         </button>
-      </div>
-
-      <!-- Search Bar -->
-      <div class="sidebar-search">
-        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="11" cy="11" r="8"></circle>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-        </svg>
-        <input type="text" id="global-search-input" placeholder="Search..." autocomplete="off">
-        <span class="search-shortcut">Ctrl+S</span>
       </div>
 
       <!-- Nav Menu Sections -->
@@ -168,18 +158,6 @@
             </svg>
           </div>
           <div class="nav-section-items" id="section-manager">
-            <button class="nav-item" data-tab="tab-workspaces" id="nav-btn-workspaces">
-              <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-              </svg>
-              <span>Workspaces</span>
-            </button>
-            <button class="nav-item" data-tab="tab-performance" id="nav-btn-performance">
-              <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-              </svg>
-              <span>Performance</span>
-            </button>
             <button class="nav-item" data-tab="tab-settings" id="nav-btn-settings">
               <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="3"></circle>
@@ -202,31 +180,6 @@
           <span>Chat with AI</span>
         </button>
       </div>
-
-      <!-- User Profile Card -->
-      <div class="sidebar-user" id="sidebar-user-card">
-        <div class="user-avatar-wrap">
-          <img class="user-avatar" id="sidebar-user-avatar" src="/static/assets/admin_avatar.jpg" alt="David avatar">
-          <span class="user-avatar-google hidden" id="sidebar-user-google-avatar" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-            </svg>
-          </span>
-        </div>
-        <div class="user-info">
-          <span class="user-name" id="sidebar-user-name" title="David">David</span>
-          <span class="user-role" id="sidebar-user-role" title="Admin">Admin</span>
-        </div>
-        <div class="user-switch-icon">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="7 15 12 20 17 15"></polyline>
-            <polyline points="7 9 12 4 17 9"></polyline>
-          </svg>
-        </div>
-      </div>
     </aside>
 
     <!-- MAIN APP CONTENT AREA -->
@@ -245,18 +198,6 @@
             <span class="breadcrumb-root" id="breadcrumb-root-label">Overview</span>
             <span class="breadcrumb-sep">/</span>
             <span class="breadcrumb-current" id="breadcrumb-current-text">Ask AI</span>
-          </div>
-        </div>
-
-        <!-- Center Search Bar (Dedicated for Inbox view) -->
-        <div class="header-inbox-search-wrap hidden" id="header-inbox-search-wrap">
-          <div class="gmail-search-bar">
-            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input type="text" id="email-search-input" placeholder="Search mail, sender, or keyword...">
-            <button class="search-clear-btn hidden" id="btn-clear-email-search">&times;</button>
           </div>
         </div>
 
@@ -285,19 +226,6 @@
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
               <span>Search thread</span>
-            </button>
-            <button class="pill-btn pill-btn-outline" id="btn-create-folder">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-              </svg>
-              <span>Workspaces</span>
-            </button>
-            <button class="pill-btn pill-btn-dark" id="btn-new-chat">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-              <span>New task</span>
             </button>
           </div>
 
@@ -671,6 +599,18 @@
       <section class="view-pane" id="tab-inbox">
         <!-- VIEW 1: Multi-Row Table List View (Visible by Default) -->
         <div class="inbox-list-view" id="inbox-list-view">
+          <!-- Inbox Search Bar (Below Static Header) -->
+          <div class="inbox-search-subbar" id="header-inbox-search-wrap">
+            <div class="gmail-search-bar" style="max-width: 100%; width: 100%;">
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input type="text" id="email-search-input" placeholder="Search mail, sender, or keyword...">
+              <button class="search-clear-btn hidden" id="btn-clear-email-search">&times;</button>
+            </div>
+          </div>
+
           <!-- Gmail-Style Top Sub-Toolbar -->
           <div class="inbox-table-toolbar">
             <div class="table-toolbar-left">
@@ -1055,7 +995,6 @@
           <div style="display:flex; gap:10px; align-items:center;">
             <button class="pill-btn pill-btn-primary" id="btn-storage-sync-all" title="Fast-fetch all emails from Gmail from the beginning">Fetch All Mails</button>
             <button class="pill-btn pill-btn-outline" id="btn-storage-refresh">Refresh Analysis</button>
-            <button class="pill-btn pill-btn-danger" id="btn-storage-delete-selected" disabled>Move Selected to Trash</button>
           </div>
         </div>
 
@@ -1144,6 +1083,7 @@
               <option value="unused_first">Sort: Unused &amp; Oldest First</option>
             </select>
             <button class="pill-btn pill-btn-outline btn-sm" id="btn-storage-select-unused">Select All Unused</button>
+            <button class="pill-btn pill-btn-danger btn-sm" id="btn-storage-delete-selected" disabled>Move Selected to Trash</button>
           </div>
         </div>
 
@@ -1281,12 +1221,6 @@
                 <path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
               </svg>
               <span>Refresh</span>
-            </button>
-            <button class="pill-btn pill-btn-dark" id="btn-toggle-new-event">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-              <span>Schedule Event</span>
             </button>
           </div>
         </div>
@@ -1472,55 +1406,75 @@
         </div>
       </section>
 
-      <!-- TAB 9: WORKSPACES -->
-      <section class="view-pane" id="tab-workspaces">
-        <div class="view-header-bar">
-          <div style="display: flex; align-items: center; gap: 12px;">
-            <h1 class="view-title">File Access & Workspaces</h1>
-            <span class="risk-badge risk-low" id="badge-file-access-mode">ALL FILES ACCESS: ACTIVE</span>
-          </div>
-          <div class="view-header-actions">
-            <button class="pill-btn pill-btn-outline" id="btn-toggle-access-mode" title="Switch between All Files and Sandboxed Workspaces">Mode: All Files</button>
-            <button class="pill-btn pill-btn-dark" id="btn-open-add-ws-modal">+ Add Workspace</button>
-          </div>
-        </div>
-        <div class="workspaces-grid" id="workspaces-list-container">
-          <div class="empty-state">Loading workspaces...</div>
-        </div>
-      </section>
-
-      <!-- TAB 10: PERFORMANCE -->
-      <section class="view-pane" id="tab-performance">
-        <div class="view-header-bar">
-          <h1 class="view-title">System Performance & Telemetry</h1>
-        </div>
-        <div class="metrics-grid">
-          <div class="metric-card">
-            <span class="metric-label">LLM Architecture</span>
-            <div class="metric-value-lg">qwen2.5:3b</div>
-            <span class="metric-sub">Local Ollama (Low RAM Footprint)</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Execution Guardrails</span>
-            <div class="metric-value-lg">100% Gated</div>
-            <span class="metric-sub">Zero Unrestricted Shell Execution</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 11: SETTINGS -->
+      <!-- TAB 9: SETTINGS (Account, Performance, Workspaces) -->
       <section class="view-pane" id="tab-settings">
-        <div class="view-header-bar">
-          <h1 class="view-title">Policy & Risk Settings</h1>
+        <div class="view-header-bar" style="margin-bottom: 16px;">
+          <h1 class="view-title">Settings</h1>
         </div>
-        <div class="panel-card">
-          <h3 class="panel-title">Deterministic Risk Matrix</h3>
-          <p class="panel-desc">All actions are mapped strictly by policy tier.</p>
-          <ul class="settings-list">
-            <li><strong>LOW RISK:</strong> read_document, browser_fetch_page, calendar_list_events (Auto-executable in workspace)</li>
-            <li><strong>MEDIUM RISK:</strong> email_draft, calendar_create_event, create_directory (Staged without side-effects)</li>
-            <li><strong>HIGH RISK:</strong> email_send, delete_file, system_restart (Mandatory Human Confirmation required)</li>
-          </ul>
+
+        <div class="settings-top-grid">
+          <!-- Account & Connected Services -->
+          <div class="panel-card" id="settings-account-section">
+            <h3 class="panel-title" style="margin-bottom: 12px;">Account &amp; Connected Services</h3>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+              <div style="display: flex; align-items: center; gap: 12px;" id="sidebar-user-card">
+                <div class="user-avatar-wrap">
+                  <img class="user-avatar" id="sidebar-user-avatar" src="/static/assets/admin_avatar.jpg" alt="Account avatar">
+                  <span class="user-avatar-google hidden" id="sidebar-user-google-avatar" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24">
+                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                    </svg>
+                  </span>
+                </div>
+                <div class="user-info">
+                  <span class="user-name" id="sidebar-user-name" style="font-size: 14px;">Local Account</span>
+                  <span class="user-role" id="sidebar-user-role">Not Connected</span>
+                </div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="pill-btn pill-btn-outline btn-sm" id="btn-settings-manage-mail">Manage Mail Accounts</button>
+                <a href="/api/auth/google/login" class="pill-btn pill-btn-primary btn-sm" id="btn-settings-google-login" style="display: none; text-decoration: none;">Sign in with Google</a>
+                <button type="button" class="pill-btn pill-btn-outline btn-sm" id="btn-settings-google-logout" style="color: #dc2626; border-color: #fecaca; background: #fef2f2;">Log Out</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Performance Section -->
+          <div class="panel-card" id="settings-performance-section">
+            <h3 class="panel-title" style="margin-bottom: 12px;">System Performance &amp; Telemetry</h3>
+            <div class="metrics-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;">
+              <div class="metric-card" style="padding: 12px 14px;">
+                <span class="metric-label">LLM Architecture</span>
+                <div class="metric-value-lg" style="font-size: 18px;">qwen2.5:3b</div>
+                <span class="metric-sub">Local Ollama (Low RAM)</span>
+              </div>
+              <div class="metric-card" style="padding: 12px 14px;">
+                <span class="metric-label">Execution Guardrails</span>
+                <div class="metric-value-lg" style="font-size: 18px;">100% Gated</div>
+                <span class="metric-sub">Zero Unrestricted Shell</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Workspaces Section -->
+        <div class="panel-card" id="settings-workspaces-section">
+          <div class="view-header-bar" style="margin-bottom: 14px;">
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <h3 class="panel-title" style="margin: 0;">File Access &amp; Workspaces</h3>
+              <span class="risk-badge risk-low" id="badge-file-access-mode">ALL FILES ACCESS: ACTIVE</span>
+            </div>
+            <div class="view-header-actions">
+              <button class="pill-btn pill-btn-outline" id="btn-toggle-access-mode" title="Switch between All Files and Sandboxed Workspaces">Mode: All Files</button>
+              <button class="pill-btn pill-btn-dark" id="btn-open-add-ws-modal">+ Add Workspace</button>
+            </div>
+          </div>
+          <div class="workspaces-grid" id="workspaces-list-container">
+            <div class="empty-state">Loading workspaces...</div>
+          </div>
         </div>
       </section>
 
@@ -3036,6 +2990,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=74"></script>
+  <script src="/static/app.js?v=79"></script>
 </body>
 </html>

@@ -1191,10 +1191,11 @@ html, body {
   height: calc(100vh - 58px);
   max-height: calc(100vh - 58px);
   overflow-y: auto;
-  padding: 24px 48px 48px 48px;
-  max-width: 1200px;
-  margin: 0 auto;
+  padding: 16px 24px 24px 24px;
+  max-width: 100%;
+  margin: 0;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .view-pane.active {
@@ -1205,15 +1206,15 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 24px;
+  margin-bottom: 16px;
 }
 
 .view-title {
   font-family: var(--font-heading);
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 700;
   color: #090d16;
-  letter-spacing: -0.5px;
+  letter-spacing: -0.4px;
 }
 
 .view-header-actions {
@@ -2120,8 +2121,8 @@ html, body {
 .metrics-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
 .metric-card {
@@ -2163,8 +2164,8 @@ html, body {
 .tasks-table-card {
   background: #ffffff;
   border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  padding: 24px;
+  border-radius: 14px;
+  padding: 18px 20px;
   box-shadow: var(--shadow-subtle);
 }
 
@@ -4012,8 +4013,8 @@ html, body {
 
 .cal-layout-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
   align-items: start;
 }
 
@@ -4027,8 +4028,8 @@ html, body {
   min-width: 0;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 22px;
+  border-radius: 14px;
+  padding: 16px 18px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   display: flex;
   flex-direction: column;
@@ -4108,11 +4109,11 @@ html, body {
 .cal-event-row {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 14px 18px;
+  gap: 12px;
+  padding: 10px 14px;
   border: 1px solid #f1f5f9;
   background: #ffffff;
-  border-radius: 12px;
+  border-radius: 10px;
   transition: all 0.15s ease;
 }
 
@@ -4128,8 +4129,8 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
+  width: 44px;
+  height: 44px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
@@ -4263,8 +4264,8 @@ html, body {
   box-sizing: border-box;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 20px;
+  border-radius: 14px;
+  padding: 16px 18px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
@@ -6409,10 +6410,11 @@ html, body {
 /* GitHub Subnav Bar */
 .github-subnav-bar {
   display: flex;
-  gap: 10px;
-  margin-bottom: 20px;
+  gap: 6px;
+  margin-bottom: 12px;
   border-bottom: 1px solid var(--border-color, #e2e8f0);
-  padding-bottom: 10px;
+  padding-bottom: 8px;
+  flex-wrap: wrap;
 }
 
 .github-comment-body {
@@ -6426,12 +6428,12 @@ html, body {
 .github-subnav-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 8px;
-  padding: 8px 16px;
-  font-size: 13.5px;
+  padding: 6px 12px;
+  font-size: 13px;
   font-weight: 600;
   color: #64748b;
   cursor: pointer;
@@ -6454,12 +6456,12 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   background: var(--bg-card, #ffffff);
   border: 1px solid var(--border-color, #e2e8f0);
   border-radius: 10px;
-  padding: 12px 18px;
-  margin-bottom: 14px;
+  padding: 8px 14px;
+  margin-bottom: 10px;
   flex-wrap: wrap;
 }
 
@@ -6520,6 +6522,8 @@ html, body {
 #github-chat-active-area {
   display: flex;
   flex-direction: column;
+  height: calc(100vh - 300px);
+  min-height: 280px;
   background: var(--bg-card, #ffffff);
   border: 1px solid var(--border-color, #e2e8f0);
   border-radius: 10px;
@@ -6785,8 +6789,8 @@ html, body {
   background: var(--bg-card, #ffffff);
   border: 1px solid var(--border-color, #e2e8f0);
   border-radius: 8px;
-  padding: 10px 16px;
-  margin-bottom: 12px;
+  padding: 8px 14px;
+  margin-bottom: 10px;
   display: flex;
   align-items: center;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
@@ -7209,8 +7213,8 @@ html, body {
 .tasks-stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 20px;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
 @media (max-width: 960px) {
@@ -7224,12 +7228,12 @@ html, body {
 .tasks-stat-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 16px 20px;
+  border-radius: 12px;
+  padding: 12px 16px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .cal-stat-label,
@@ -7302,6 +7306,7 @@ html, body {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
   flex-shrink: 0;
   transition: all 0.15s ease;
@@ -7781,6 +7786,47 @@ html, body {
 
 .tasks-act-btn.tasks-act-del:hover {
   background: #fef2f2;
+}
+
+.inbox-search-subbar {
+  padding: 12px 24px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+#tab-settings.view-pane {
+  max-width: 100% !important;
+  padding: 24px 32px 36px 32px;
+  box-sizing: border-box;
+}
+
+.settings-top-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.settings-top-grid .panel-card {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.workspaces-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.workspaces-grid .panel-card {
+  padding: 14px 16px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-radius: 12px;
 }
 
 

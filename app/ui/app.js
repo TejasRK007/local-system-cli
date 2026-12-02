@@ -1177,6 +1177,13 @@ function initLlmConfigModal(onActivateLlm) {
     }
   });
 
+  inputGroqKey?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      btnSaveGroq?.click();
+    }
+  });
+
   btnSaveGroq?.addEventListener("click", async () => {
     const key = inputGroqKey?.value.trim();
     let model = inputGroqModel?.value || "llama-3.3-70b-versatile";
@@ -1190,6 +1197,7 @@ function initLlmConfigModal(onActivateLlm) {
         feedbackEl.style.background = "#fef2f2";
         feedbackEl.style.color = "#991b1b";
         feedbackEl.textContent = "Please enter your Groq API key (starts with gsk_).";
+        feedbackEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
       return;
     }
@@ -1199,6 +1207,7 @@ function initLlmConfigModal(onActivateLlm) {
       feedbackEl.style.background = "#eff6ff";
       feedbackEl.style.color = "#1e40af";
       feedbackEl.textContent = `Validating Groq API connection with ${model}...`;
+      feedbackEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
     try {
@@ -1217,15 +1226,20 @@ function initLlmConfigModal(onActivateLlm) {
           feedbackEl.style.background = "#f0fdf4";
           feedbackEl.style.color = "#166534";
           feedbackEl.textContent = `Groq connected successfully (${activeM})! Activating LLM.`;
+          feedbackEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        if (typeof showSystemToast === "function") {
+          showSystemToast(`Groq connected (${activeM})`);
         }
         if (onActivateLlm) onActivateLlm(true);
         fetchLlmStatus();
-        setTimeout(closeLlmConfigModal, 1400);
+        setTimeout(closeLlmConfigModal, 1200);
       } else {
         if (feedbackEl) {
           feedbackEl.style.background = "#fef2f2";
           feedbackEl.style.color = "#991b1b";
           feedbackEl.textContent = data.error || data.detail || `Connection error (HTTP ${res.status})`;
+          feedbackEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
         }
       }
     } catch (e) {
@@ -1233,6 +1247,7 @@ function initLlmConfigModal(onActivateLlm) {
         feedbackEl.style.background = "#fef2f2";
         feedbackEl.style.color = "#991b1b";
         feedbackEl.textContent = "Error: " + e.message;
+        feedbackEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
     } finally {
       btnSaveGroq.disabled = false;
@@ -1507,6 +1522,14 @@ function initNavigation() {
 
   function switchTab(tabId) {
     if (!tabId) return;
+    let scrollTargetId = null;
+    if (tabId === "tab-workspaces") {
+      tabId = "tab-settings";
+      scrollTargetId = "settings-workspaces-section";
+    } else if (tabId === "tab-performance") {
+      tabId = "tab-settings";
+      scrollTargetId = "settings-performance-section";
+    }
     try {
       localStorage.setItem("active_dashboard_tab", tabId);
     } catch (e) {}
@@ -1525,7 +1548,14 @@ function initNavigation() {
       if (breadcrumbCurrent) breadcrumbCurrent.textContent = tabMeta[tabId].label;
     }
 
-    if (tabId === "tab-workspaces") fetchWorkspaces();
+    if (tabId === "tab-settings") {
+      fetchWorkspaces();
+      if (scrollTargetId) {
+        requestAnimationFrame(() => {
+          document.getElementById(scrollTargetId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+    }
     if (tabId === "tab-analytics") fetchAuditLogs();
     if (tabId === "tab-leads") fetchTasksList();
     if (tabId === "tab-calendar") {
@@ -1537,12 +1567,7 @@ function initNavigation() {
     if (tabId === "tab-mail-storage") fetchMailStorageSummary();
     if (tabId === "tab-github") loadGithubStatus();
     if (tabId === "tab-inbox") {
-      document.getElementById("header-chat-tools")?.classList.add("hidden");
-      document.getElementById("header-inbox-search-wrap")?.classList.remove("hidden");
       fetchEmailInbox();
-    } else {
-      document.getElementById("header-chat-tools")?.classList.remove("hidden");
-      document.getElementById("header-inbox-search-wrap")?.classList.add("hidden");
     }
 
     if (tabId === "tab-ask-ai") {
@@ -3880,6 +3905,14 @@ function initEmailCopilot() {
     topGooglePopover?.classList.toggle("hidden");
   });
 
+  document.getElementById("btn-settings-manage-mail")?.addEventListener("click", () => {
+    document.getElementById("btn-open-link-account")?.click();
+  });
+
+  document.getElementById("btn-settings-google-logout")?.addEventListener("click", () => {
+    btnTopLogout?.click();
+  });
+
   document.addEventListener("click", (e) => {
     if (!e.target.closest("#top-user-pill-wrap")) {
       topGooglePopover?.classList.add("hidden");
@@ -4769,6 +4802,11 @@ async function fetchEmailAccount() {
       const topInitials = document.getElementById("top-user-avatar-initials");
       const btnTopLogin = document.getElementById("btn-top-google-login");
       const btnTopLogout = document.getElementById("btn-top-google-logout");
+      const btnSettingsLogin = document.getElementById("btn-settings-google-login");
+      const btnSettingsLogout = document.getElementById("btn-settings-google-logout");
+
+      if (btnSettingsLogin) btnSettingsLogin.style.display = isGoogleOAuth ? "none" : "inline-flex";
+      if (btnSettingsLogout) btnSettingsLogout.style.display = isGoogleOAuth ? "inline-flex" : "none";
 
       if (isGoogleOAuth) {
         const fullEmail = data.email || "";
@@ -6602,7 +6640,7 @@ async function fetchWorkspaces() {
           </div>
           <span class="risk-badge ${ws.enabled ? "risk-low" : "risk-high"}">${ws.enabled ? "ENABLED" : "DISABLED"}</span>
         </div>
-        <p style="font-family:var(--font-mono); font-size:12px; color:#475569; word-break:break-all; background:#f8fafc; padding:8px 10px; border-radius:6px; border:1px solid #f1f5f9; margin-bottom:12px;">${ws.path}</p>
+        <p title="${escapeHtml(ws.path || "")}" style="font-family:var(--font-mono); font-size:11.5px; color:#475569; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:#f8fafc; padding:6px 9px; border-radius:6px; border:1px solid #f1f5f9; margin-bottom:10px;">${escapeHtml(ws.path || "")}</p>
         <div style="display:flex; justify-content:flex-end; gap:8px; border-top:1px solid #f1f5f9; padding-top:10px;">
           <button type="button" class="pill-btn pill-btn-outline btn-sm btn-toggle-ws" data-ws-id="${ws.workspace_id || ws.name}" style="font-size:11.5px; padding:4px 10px;">
             ${ws.enabled ? "Disable" : "Enable"}

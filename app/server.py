@@ -1201,6 +1201,24 @@ def api_llm_config(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     env_path.write_text("\n".join(env_lines) + "\n", encoding="utf-8")
 
+    # Reset cached LLM singletons so the new API key / provider takes effect immediately
+    try:
+        import app.agent as _agent_mod
+        _agent_mod.llm = None
+        _agent_mod.llm_with_tools = None
+    except Exception:
+        pass
+    try:
+        import app.tasks.goal_planner as _gp_mod
+        _gp_mod.llm = None  # type: ignore[attr-defined]
+    except Exception:
+        pass
+    try:
+        import app.tasks.planner as _pl_mod
+        _pl_mod.llm = None  # type: ignore[attr-defined]
+    except Exception:
+        pass
+
     from app.llm import is_ollama_online
 
     active_prov = os.getenv("LLM_PROVIDER", "ollama")

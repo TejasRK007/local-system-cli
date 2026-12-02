@@ -28,16 +28,28 @@ from typing import Any, Optional
 import app.database as db
 
 
+_INITIALIZED_EMAIL_DBS: set[str] = set()
+
+
 def _get_db_connection() -> sqlite3.Connection:
     db_path = Path(db.DB_PATH)
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(db_path))
+    conn = sqlite3.connect(str(db_path), timeout=15.0)
     conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+    except Exception:
+        pass
     return conn
 
 
 def _ensure_email_tables() -> None:
-    """Ensure tables for staging email drafts, inboxes, account states, senders, and trash exist."""
+    """Ensure tables and indexes for email drafts, inboxes, account states, senders, and trash exist."""
+    db_p = Path(db.DB_PATH)
+    db_key = str(db_p.resolve())
+    if db_key in _INITIALIZED_EMAIL_DBS and db_p.exists() and db_p.stat().st_size > 0:
+        return
     conn = _get_db_connection()
     try:
         with conn:
@@ -198,6 +210,13 @@ def _ensure_email_tables() -> None:
                 conn.execute("ALTER TABLE email_accounts ADD COLUMN refresh_token TEXT")
             if "token_expiry" not in account_cols:
                 conn.execute("ALTER TABLE email_accounts ADD COLUMN token_expiry TEXT")
+
+            # Indexes for fast real-time inbox filtering, thread grouping, and sync checks
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_email_inbox_active_received ON email_inbox(is_deleted, received_at DESC)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_email_inbox_cat ON email_inbox(is_deleted, classification_category, category)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_email_inbox_thread ON email_inbox(is_deleted, thread_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_email_inbox_read ON email_inbox(is_deleted, is_read)")
+        _INITIALIZED_EMAIL_DBS.add(db_key)
     finally:
         conn.close()
 
@@ -933,7 +952,8 @@ def email_search(
         total_count = int(cur.fetchone()["total"])
 
         sql = f"""
-            SELECT id, sender, subject, body, received_at, category, priority, is_read, raw_html,
+            SELECT id, sender, subject, SUBSTR(COALESCE(body, ''), 1, 160) AS body_snippet,
+                   received_at, category, priority, is_read,
                    classification_category, classification_confidence, classification_reason,
                    is_flagged_review, manually_classified, is_starred, has_attachments, thread_id
             FROM email_inbox
@@ -946,7 +966,9 @@ def email_search(
         rows = []
         for r in cur.fetchall():
             d = dict(r)
-            d["body_preview"] = (d.get("body") or "")[:110].replace("\n", " ").strip()
+            snippet = d.pop("body_snippet", "") or ""
+            d["body_preview"] = snippet[:110].replace("\n", " ").strip()
+            d["body"] = snippet
             rows.append(d)
 
         acct_email = (acc.get("email") or "").strip().lower()
@@ -1747,18 +1769,71 @@ def _sync_gmail_api_emails(
                 "Authorization": f"Bearer {access_token}",
                 "Accept": "application/json",
             }
-            with httpx.Client(headers=auth_headers, timeout=12.0) as client:
-                def _fetch_detail(mid: str) -> tuple[str, Optional[dict[str, Any]]]:
-                    url = f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{mid}?format=full"
-                    r = client.get(url)
-                    if r.status_code == 200:
-                        return mid, r.json()
-                    return mid, None
+            with httpx.Client(headers=auth_headers, timeout=15.0) as client:
+                # Try Gmail Batch API first (fetches up to 45 full messages in a single HTTP round-trip)
+                batch_chunks = [pending_ids[i:i + 45] for i in range(0, len(pending_ids), 45)]
 
-                with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
-                    for mid, payload_json in pool.map(_fetch_detail, pending_ids):
-                        if payload_json is not None:
-                            detail_results[mid] = payload_json
+                def _fetch_batch_full(chunk: list[str]) -> list[dict[str, Any]]:
+                    boundary = "batch_gmail_sync_boundary"
+                    parts = []
+                    for idx, mid in enumerate(chunk):
+                        parts.append(
+                            f"--{boundary}\r\n"
+                            f"Content-Type: application/http\r\n"
+                            f"Content-ID: <item-{idx}>\r\n\r\n"
+                            f"GET /gmail/v1/users/me/messages/{mid}?format=full\r\n\r\n"
+                        )
+                    body_str = "".join(parts) + f"--{boundary}--\r\n"
+                    r = client.post(
+                        "https://www.googleapis.com/batch/gmail/v1",
+                        headers={
+                            "Authorization": f"Bearer {access_token}",
+                            "Content-Type": f"multipart/mixed; boundary={boundary}",
+                        },
+                        content=body_str.encode("utf-8"),
+                    )
+                    if r.status_code != 200:
+                        return []
+                    resp_ct = r.headers.get("content-type", "")
+                    b_match = re.search(r"boundary=([^\s;\"']+)", resp_ct)
+                    resp_boundary = b_match.group(1) if b_match else boundary
+                    parsed: list[dict[str, Any]] = []
+                    for part in r.text.split(f"--{resp_boundary}"):
+                        json_start = part.find("{")
+                        if json_start == -1:
+                            continue
+                        try:
+                            obj = json.loads(part[json_start:].strip())
+                            if isinstance(obj, dict) and obj.get("id"):
+                                parsed.append(obj)
+                        except Exception:
+                            continue
+                    return parsed
+
+                try:
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                        for parsed_list in pool.map(_fetch_batch_full, batch_chunks):
+                            for payload_json in parsed_list:
+                                mid = payload_json.get("id")
+                                if mid:
+                                    detail_results[mid] = payload_json
+                except Exception:
+                    pass
+
+                # Fallback for any IDs missed by batch
+                missing_ids = [mid for mid in pending_ids if mid not in detail_results]
+                if missing_ids:
+                    def _fetch_detail(mid: str) -> tuple[str, Optional[dict[str, Any]]]:
+                        url = f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{mid}?format=full"
+                        r = client.get(url)
+                        if r.status_code == 200:
+                            return mid, r.json()
+                        return mid, None
+
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
+                        for mid, fb_payload in pool.map(_fetch_detail, missing_ids):
+                            if fb_payload is not None:
+                                detail_results[mid] = fb_payload
 
         new_messages = []
         for msg_id in pending_ids:
@@ -1833,15 +1908,14 @@ def _sync_gmail_api_emails(
             try:
                 with conn:
                     conn.execute("DELETE FROM email_inbox WHERE id LIKE 'msg-%'")
-                    for msg in new_messages:
-                        conn.execute(
-                            """
-                            INSERT OR REPLACE INTO email_inbox
-                            (id, sender, subject, body, received_at, category, priority, is_read, raw_html, thread_id, headers_json, is_starred, has_attachments, size_bytes)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """,
-                            msg,
-                        )
+                    conn.executemany(
+                        """
+                        INSERT OR REPLACE INTO email_inbox
+                        (id, sender, subject, body, received_at, category, priority, is_read, raw_html, thread_id, headers_json, is_starred, has_attachments, size_bytes)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        new_messages,
+                    )
             finally:
                 conn.close()
 
