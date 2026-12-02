@@ -400,3 +400,55 @@ def test_step_executor_m8_flow(tmp_path):
     assert executed_task.status == TaskStatus.COMPLETED
     assert executed_task.steps[0].status == StepStatus.SUCCESS
     assert executed_task.steps[1].status == StepStatus.SUCCESS
+
+
+def test_calendar_recurring_events_and_delete_series():
+    from app.tools.calendar_tools import (
+        calendar_create_recurring_events,
+        calendar_delete_series,
+    )
+
+    # Create standalone event that must survive series deletion
+    single = calendar_create_event(
+        title="Standalone Review",
+        start_time="2026-12-03T15:00:00",
+        end_time="2026-12-03T16:00:00",
+    )
+    assert single["success"] is True
+
+    # Weekends over 28 days starting Wed Dec 2 -> 8 weekend dates (Dec 5,6,12,13,19,20,26,27)
+    wknd_res = calendar_create_recurring_events(
+        title="Weekends (Sat-Sun)",
+        start_time="2026-12-02T00:00:00",
+        end_time="2026-12-02T01:00:00",
+        recurrence="weekends",
+    )
+    assert wknd_res["success"] is True
+    assert wknd_res["created_count"] == 8
+    series_id = wknd_res["series_id"]
+
+    # Monthly clamping check (Jan 31 -> Feb 28)
+    monthly_res = calendar_create_recurring_events(
+        title="Month-End Check",
+        start_time="2026-01-31T09:00:00",
+        end_time="2026-01-31T09:30:00",
+        recurrence="monthly",
+    )
+    assert monthly_res["success"] is True
+    assert monthly_res["created_count"] == 6
+    assert monthly_res["events"][1]["start_time"].startswith("2026-02-28T09:00:00")
+
+    listed = calendar_list_events()["events"]
+    weekend_rows = [e for e in listed if e.get("series_id") == series_id]
+    assert len(weekend_rows) == 8
+    assert all(e.get("source") == "local" for e in weekend_rows)
+
+    # Delete only the weekend series
+    del_res = calendar_delete_series(series_id)
+    assert del_res["success"] is True
+    assert del_res["deleted_count"] == 8
+
+    remaining_titles = [e["title"] for e in calendar_list_events()["events"]]
+    assert "Standalone Review" in remaining_titles
+    assert "Month-End Check" in remaining_titles
+    assert "Weekends (Sat-Sun)" not in remaining_titles

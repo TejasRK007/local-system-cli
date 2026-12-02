@@ -926,3 +926,117 @@ def test_canvas_fp_allows_different_devices() -> None:
     # End session
     client.post("/api/attendance/session/end")
 
+
+def test_ui_contains_calendar_stats_and_tasks_dashboard() -> None:
+    """Verify upgraded Multi-calendar and Manage Tasks UI controls are served cleanly."""
+    response = client.get("/")
+    assert response.status_code == 200
+    html = response.text
+    for expected in (
+        "TOTAL EVENTS",
+        "UPCOMING (7 DAYS)",
+        "GOOGLE / LOCAL",
+        "cal-recurrence",
+        "Weekends (Sat",
+        "Weekly (Select Days)",
+        "TOTAL TASKS",
+        "PENDING / RUNNING",
+        "Plan &amp; Run Task",
+        "Search tasks by ID or goal...",
+    ):
+        assert expected in html
+
+
+def test_calendar_recurring_series_endpoints(tmp_path, monkeypatch) -> None:
+    """Verify recurring event creation and series deletion API endpoints."""
+    import app.database as db
+
+    test_db = tmp_path / "test_cal_series_ui.db"
+    monkeypatch.setattr(db, "DB_PATH", test_db)
+    monkeypatch.setenv("AGENT_DB_PATH", str(test_db))
+    db.init_db(test_db)
+
+    res = client.post(
+        "/api/calendar/create",
+        json={
+            "title": "Team Weekly Sync",
+            "start_time": "2026-12-02T10:00:00",
+            "end_time": "2026-12-02T11:00:00",
+            "description": "Recurring check-in",
+            "recurrence": "weekly",
+            "custom_days": [0, 2],
+        },
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["success"] is True
+    assert data["created_count"] == 16
+    series_id = data["series_id"]
+
+    ev_res = client.get("/api/calendar/events")
+    assert ev_res.status_code == 200
+    events = ev_res.json()["events"]
+    assert len(events) == 16
+    assert events[0]["series_id"] == series_id
+    assert events[0]["source"] == "local"
+
+    del_res = client.delete(f"/api/calendar/series/{series_id}")
+    assert del_res.status_code == 200
+    assert del_res.json()["deleted_count"] == 16
+    assert client.get("/api/calendar/events").json()["events"] == []
+
+
+def test_tasks_manage_endpoints_lifecycle(tmp_path, monkeypatch) -> None:
+    """Verify /api/tasks/create, /api/tasks/{id}/run, and DELETE /api/tasks/{id}."""
+    from unittest.mock import patch
+    import app.database as db
+    from app.tasks.goal_planner import GoalPlan
+
+    test_db = tmp_path / "test_tasks_manage_ui.db"
+    monkeypatch.setattr(db, "DB_PATH", test_db)
+    monkeypatch.setenv("AGENT_DB_PATH", str(test_db))
+    db.init_db(test_db)
+
+    ws_dir = tmp_path / "TasksUiWs"
+    ws_dir.mkdir()
+    WorkspaceManager.add_workspace(ws_dir, name="TasksUiWs", permissions=["READ", "WRITE"])
+    doc = ws_dir / "summary.txt"
+    doc.write_text("Quarterly check passed.", encoding="utf-8")
+
+    # Create pending task cleanly without requiring external LLM
+    create_res = client.post(
+        "/api/tasks/create",
+        json={"goal": "Read project summary", "auto_plan": False},
+    )
+    assert create_res.status_code == 200
+    created = create_res.json()
+    assert created["success"] is True
+    task_id = created["task_id"]
+
+    listed = client.get("/api/tasks").json()
+    assert any(t["task_id"] == task_id and t["goal"] == "Read project summary" for t in listed)
+
+    fake_plan = GoalPlan(
+        goal="Read project summary",
+        target_workspace=None,
+        discovered_files=[],
+        steps=[{"step_order": 1, "action": "read_document", "arguments": {"path": str(doc)}}],
+        cumulative_risk="low",
+        requires_approval=False,
+        summary="Read summary.txt",
+    )
+    with patch("app.server.GoalPlanner.plan_goal", return_value=fake_plan):
+        run_res = client.post(f"/api/tasks/{task_id}/run", json={"approved": True})
+        assert run_res.status_code == 200
+        run_data = run_res.json()
+        assert run_data["success"] is True
+        assert run_data["status"] == "COMPLETED"
+        assert len(run_data["steps"]) == 1
+
+    del_res = client.delete(f"/api/tasks/{task_id}")
+    assert del_res.status_code == 200
+    assert del_res.json()["success"] is True
+
+    after = client.get("/api/tasks").json()
+    assert not any(t["task_id"] == task_id for t in after)
+

@@ -35,6 +35,8 @@ def _ensure_calendar_table() -> None:
                     description TEXT,
                     source TEXT DEFAULT 'local',
                     external_id TEXT,
+                    series_id TEXT,
+                    recurrence_rule TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
                 """
@@ -45,6 +47,10 @@ def _ensure_calendar_table() -> None:
                 conn.execute("ALTER TABLE calendar_events ADD COLUMN source TEXT DEFAULT 'local'")
             if "external_id" not in cols:
                 conn.execute("ALTER TABLE calendar_events ADD COLUMN external_id TEXT")
+            if "series_id" not in cols:
+                conn.execute("ALTER TABLE calendar_events ADD COLUMN series_id TEXT")
+            if "recurrence_rule" not in cols:
+                conn.execute("ALTER TABLE calendar_events ADD COLUMN recurrence_rule TEXT")
     finally:
         conn.close()
 
@@ -92,21 +98,25 @@ def calendar_list_events(
     conn = _get_db_connection()
     try:
         cur = conn.cursor()
+        select_cols = (
+            "id, title, start_time, end_time, description, "
+            "COALESCE(source, 'local') AS source, series_id, recurrence_rule"
+        )
         if start_date and end_date:
             cur.execute(
-                "SELECT id, title, start_time, end_time, description FROM calendar_events "
+                f"SELECT {select_cols} FROM calendar_events "
                 "WHERE start_time >= ? AND start_time <= ? ORDER BY start_time ASC",
                 (start_date, end_date),
             )
         elif start_date:
             cur.execute(
-                "SELECT id, title, start_time, end_time, description FROM calendar_events "
+                f"SELECT {select_cols} FROM calendar_events "
                 "WHERE start_time >= ? ORDER BY start_time ASC",
                 (start_date,),
             )
         else:
             cur.execute(
-                "SELECT id, title, start_time, end_time, description "
+                f"SELECT {select_cols} "
                 "FROM calendar_events ORDER BY start_time ASC"
             )
         rows = [dict(r) for r in cur.fetchall()]
@@ -160,7 +170,13 @@ def calendar_check_conflict(start_time: str, end_time: str) -> dict[str, Any]:
 
 
 def calendar_create_event(
-    title: str, start_time: str, end_time: str, description: str = ""
+    title: str,
+    start_time: str,
+    end_time: str,
+    description: str = "",
+    source: str = "local",
+    series_id: Optional[str] = None,
+    recurrence_rule: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Create a new calendar appointment (MEDIUM risk; requires human approval).
@@ -176,13 +192,24 @@ def calendar_create_event(
     conn = _get_db_connection()
     try:
         cur = conn.cursor()
+        clean_source = (source or "local").strip() or "local"
         with conn:
             cur.execute(
                 """
-                INSERT INTO calendar_events (title, start_time, end_time, description)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO calendar_events (
+                    title, start_time, end_time, description, source, series_id, recurrence_rule
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                (title.strip(), start_time.strip(), end_time.strip(), description.strip()),
+                (
+                    title.strip(),
+                    start_time.strip(),
+                    end_time.strip(),
+                    description.strip(),
+                    clean_source,
+                    series_id,
+                    recurrence_rule,
+                ),
             )
             event_id = cur.lastrowid
 
@@ -192,6 +219,8 @@ def calendar_create_event(
             "title": title,
             "start_time": start_time,
             "end_time": end_time,
+            "source": clean_source,
+            "series_id": series_id,
             "status": "EVENT_CREATED",
         }
     except Exception as e:
@@ -215,6 +244,33 @@ def calendar_delete_event(event_id: int) -> dict[str, Any]:
         return {"success": True, "event_id": event_id}
     except Exception as e:
         return {"success": False, "error": str(e)}
+    finally:
+        conn.close()
+
+
+def calendar_delete_series(series_id: str) -> dict[str, Any]:
+    """Delete all calendar events sharing the same recurrence series_id."""
+    clean_series = (series_id or "").strip()
+    if not clean_series:
+        return {
+            "success": False,
+            "error": "Series ID cannot be empty",
+            "status": "VALIDATION_FAILURE",
+        }
+    _ensure_calendar_table()
+    conn = _get_db_connection()
+    try:
+        cur = conn.cursor()
+        with conn:
+            cur.execute("DELETE FROM calendar_events WHERE series_id = ?", (clean_series,))
+            deleted_count = cur.rowcount
+        return {
+            "success": True,
+            "series_id": clean_series,
+            "deleted_count": deleted_count,
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e), "status": "EXECUTION_FAILURE"}
     finally:
         conn.close()
 
@@ -720,3 +776,168 @@ def calendar_create_google_event(
             "provide a Google OAuth access token."
         )
     return local_res
+
+
+def _generate_recurrence_starts(
+    start_dt: Any,
+    rule: str,
+    custom_days: Optional[list[int]] = None,
+) -> list[Any]:
+    """Generate occurrence start datetimes for supported recurrence rules."""
+    import calendar as pycal
+    from datetime import timedelta
+
+    if rule == "daily":
+        return [start_dt + timedelta(days=i) for i in range(14)]
+
+    if rule == "weekdays":
+        return [
+            start_dt + timedelta(days=d)
+            for d in range(28)
+            if (start_dt + timedelta(days=d)).weekday() in (0, 1, 2, 3, 4)
+        ]
+
+    if rule == "weekends":
+        return [
+            start_dt + timedelta(days=d)
+            for d in range(28)
+            if (start_dt + timedelta(days=d)).weekday() in (5, 6)
+        ]
+
+    if rule == "weekly":
+        valid_days = {
+            int(d) for d in (custom_days or []) if isinstance(d, int) or str(d).isdigit()
+        }
+        valid_days = {d for d in valid_days if 0 <= d <= 6} or {start_dt.weekday()}
+        slots = [
+            start_dt + timedelta(days=d)
+            for d in range(56)
+            if (start_dt + timedelta(days=d)).weekday() in valid_days
+        ]
+        return slots[:16]
+
+    if rule == "monthly":
+        slots = []
+        for m_offset in range(6):
+            total_months = (start_dt.month - 1) + m_offset
+            year = start_dt.year + (total_months // 12)
+            month = (total_months % 12) + 1
+            max_day = pycal.monthrange(year, month)[1]
+            day = min(start_dt.day, max_day)
+            slots.append(start_dt.replace(year=year, month=month, day=day))
+        return slots
+
+    return [start_dt]
+
+
+def calendar_create_recurring_events(
+    title: str,
+    start_time: str,
+    end_time: str,
+    description: str = "",
+    recurrence: str = "none",
+    custom_days: Optional[list[int]] = None,
+    sync_to_google: bool = False,
+    calendar_id: str = "primary",
+    access_token: Optional[str] = None,
+) -> dict[str, Any]:
+    """Create a recurring series of calendar events sharing a series_id."""
+    import uuid
+    from datetime import datetime, timedelta
+
+    if not title or not title.strip():
+        return {
+            "success": False,
+            "error": "Event title cannot be empty",
+            "status": "VALIDATION_FAILURE",
+        }
+
+    rule = (recurrence or "none").strip().lower()
+    if rule in ("", "none", "once"):
+        if sync_to_google:
+            return calendar_create_google_event(
+                title, start_time, end_time, description, calendar_id=calendar_id, access_token=access_token
+            )
+        return calendar_create_event(title, start_time, end_time, description)
+
+    supported = {"daily", "weekdays", "weekends", "weekly", "monthly"}
+    if rule not in supported:
+        return {
+            "success": False,
+            "error": f"Unsupported recurrence rule '{recurrence}'.",
+            "status": "VALIDATION_FAILURE",
+        }
+
+    def _parse_dt(raw: str) -> datetime:
+        cleaned = raw.strip()
+        if len(cleaned) == 16:
+            cleaned += ":00"
+        return datetime.fromisoformat(cleaned)
+
+    try:
+        start_dt = _parse_dt(start_time)
+        end_dt = _parse_dt(end_time)
+    except Exception as exc:
+        return {
+            "success": False,
+            "error": f"Invalid event datetime format: {exc}",
+            "status": "VALIDATION_FAILURE",
+        }
+
+    duration = end_dt - start_dt
+    if duration.total_seconds() <= 0:
+        duration = timedelta(hours=1)
+
+    start_slots = _generate_recurrence_starts(start_dt, rule, custom_days=custom_days)
+    if not start_slots:
+        return {
+            "success": False,
+            "error": "No valid dates matched the selected recurrence rule.",
+            "status": "VALIDATION_FAILURE",
+        }
+
+    _ensure_calendar_table()
+    series_id = f"series_{uuid.uuid4().hex[:8]}"
+    created: list[dict[str, Any]] = []
+    clean_title = title.strip()
+    clean_desc = description.strip()
+
+    conn = _get_db_connection()
+    try:
+        cur = conn.cursor()
+        with conn:
+            for slot_start in start_slots:
+                slot_end = slot_start + duration
+                s_iso = slot_start.strftime("%Y-%m-%dT%H:%M:%S")
+                e_iso = slot_end.strftime("%Y-%m-%dT%H:%M:%S")
+                cur.execute(
+                    """
+                    INSERT INTO calendar_events (
+                        title, start_time, end_time, description, source, series_id, recurrence_rule
+                    )
+                    VALUES (?, ?, ?, ?, 'local', ?, ?)
+                    """,
+                    (clean_title, s_iso, e_iso, clean_desc, series_id, rule),
+                )
+                created.append({
+                    "event_id": cur.lastrowid,
+                    "title": clean_title,
+                    "start_time": s_iso,
+                    "end_time": e_iso,
+                    "source": "local",
+                    "series_id": series_id,
+                    "recurrence_rule": rule,
+                })
+        return {
+            "success": True,
+            "series_id": series_id,
+            "recurrence": rule,
+            "created_count": len(created),
+            "event_id": created[0]["event_id"],
+            "events": created,
+            "status": "RECURRING_EVENTS_CREATED",
+        }
+    except Exception as exc:
+        return {"success": False, "error": str(exc), "status": "EXECUTION_FAILURE"}
+    finally:
+        conn.close()
