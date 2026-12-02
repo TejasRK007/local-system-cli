@@ -27,9 +27,11 @@ from app.tools.attendance_tools import (
     attendance_checkin,
     attendance_end_session,
     attendance_export_csv,
+    attendance_export_matrix_csv,
     attendance_get_active_session,
     attendance_rotate_token,
     attendance_start_session,
+    attendance_update_student_name,
     get_local_ip,
 )
 from app.tools.browser_tools import browser_fetch_page
@@ -37,6 +39,7 @@ from app.tools.calendar_tools import (
     calendar_create_event,
     calendar_delete_event,
     calendar_list_events,
+    calendar_sync_google,
 )
 from app.tools.document_tools import (
     _extract_text_from_file,
@@ -153,12 +156,15 @@ server_app.add_middleware(
 ALLOWED_EXTERNAL_PREFIXES = (
     "/attendance/",
     "/static/",
+    "/ui/assets/",
     "/favicon.ico",
 )
 
 ALLOWED_EXTERNAL_EXACT = (
     "/api/attendance/checkin",
     "/api/attendance/session/active",
+    "/manifest.json",
+    "/sw.js",
 )
 
 
@@ -435,6 +441,13 @@ class AttendanceCheckinRequest(BaseModel):
 class AttendanceRotateRequest(BaseModel):
     session_id: str
     host_url: Optional[str] = None
+
+
+class StudentNameUpdateRequest(BaseModel):
+    course_name: str
+    section: Optional[str] = "Section A"
+    student_id: str
+    new_name: str
 
 
 def _extract_request_host(request: Optional[Request] = None) -> str:
@@ -2652,7 +2665,20 @@ def api_auth_google_callback(
         except Exception:
             pass
 
-        return RedirectResponse(url=f"/?google_auth=success&email={urllib.parse.quote(email_address)}#email", status_code=302)
+        cal_params = ""
+        try:
+            cal_res = calendar_sync_google("primary", access_token=access_token)
+            if cal_res.get("success"):
+                cal_params = f"&cal_synced=1&cal_count={int(cal_res.get('synced_count', 0))}"
+            elif cal_res.get("error"):
+                cal_params = f"&cal_warning={urllib.parse.quote(str(cal_res['error']))}"
+        except Exception as cal_exc:
+            cal_params = f"&cal_warning={urllib.parse.quote(str(cal_exc))}"
+
+        return RedirectResponse(
+            url=f"/?google_auth=success&email={urllib.parse.quote(email_address)}{cal_params}#email",
+            status_code=302,
+        )
     except Exception as exc:
         err_msg = urllib.parse.quote(str(exc))
         return RedirectResponse(url=f"/?google_error={err_msg}#email", status_code=302)
@@ -3584,6 +3610,31 @@ def api_attendance_export(session_id: str) -> Response:
     )
 
 
+@server_app.post("/api/attendance/student/update-name")
+def api_attendance_update_name(req: StudentNameUpdateRequest) -> Dict[str, Any]:
+    """Allows lecturer to edit/correct a student's name in master roster and past records."""
+    return attendance_update_student_name(
+        course_name=req.course_name,
+        section=req.section or "Section A",
+        student_id=req.student_id,
+        new_name=req.new_name,
+    )
+
+
+@server_app.get("/api/attendance/export/matrix")
+def api_attendance_export_matrix(course_name: str, section: str = "Section A") -> Response:
+    """Exports multi-session attendance matrix for a course/subject as an Excel-compatible CSV."""
+    csv_data = attendance_export_matrix_csv(course_name=course_name, section=section)
+    clean_course = re.sub(r"[^a-zA-Z0-9_-]", "_", course_name)
+    clean_section = re.sub(r"[^a-zA-Z0-9_-]", "_", section)
+    filename = f"attendance_matrix_{clean_course}_{clean_section}.csv"
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @server_app.post("/api/attendance/simulate_scan")
 def api_attendance_simulate_scan(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Helper for instructor testing: simulates an instant student scan with the active token."""
@@ -3641,6 +3692,55 @@ def serve_student_scanner():
 # -----------------------------------------------------------------------------
 if UI_DIR.exists():
     server_app.mount("/static", StaticFiles(directory=str(UI_DIR)), name="static")
+    # Serve ui/assets (PWA icons, etc.) at /ui/assets/
+    assets_dir = UI_DIR / "assets"
+    if assets_dir.exists():
+        server_app.mount("/ui/assets", StaticFiles(directory=str(assets_dir)), name="ui-assets")
+
+
+# -----------------------------------------------------------------------------
+# PWA Manifest and Service Worker
+# Must be served from root paths so the Service Worker scope covers /attendance/
+# -----------------------------------------------------------------------------
+
+@server_app.get("/manifest.json")
+def serve_pwa_manifest(request: Request) -> Response:
+    """Serve the PWA web manifest for the attendance check-in app."""
+    manifest_file = UI_DIR / "manifest.json"
+    if manifest_file.exists():
+        return FileResponse(
+            str(manifest_file),
+            media_type="application/manifest+json",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+    return JSONResponse(
+        status_code=404,
+        content={"detail": "PWA manifest not found."},
+    )
+
+
+@server_app.get("/sw.js")
+def serve_service_worker(request: Request) -> Response:
+    """
+    Serve the PWA Service Worker from the root path.
+    Service Workers must be served from the root (or a parent path) of the pages
+    they control. Serving from /ui/sw.js would not grant scope over /attendance/.
+    """
+    sw_file = UI_DIR / "sw.js"
+    if sw_file.exists():
+        return FileResponse(
+            str(sw_file),
+            media_type="application/javascript",
+            headers={
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Service-Worker-Allowed": "/attendance/",
+            },
+        )
+    return Response(
+        content="// Service worker not found",
+        media_type="application/javascript",
+        status_code=404,
+    )
 
 
 @server_app.get("/", response_class=HTMLResponse)

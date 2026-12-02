@@ -127,6 +127,19 @@ def _ensure_attendance_tables() -> None:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS course_students (
+                    course_name TEXT NOT NULL,
+                    section TEXT NOT NULL,
+                    student_id TEXT NOT NULL,
+                    student_name TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY(course_name, section, student_id)
+                )
+                """
+            )
             # Migration check: add device_id column if not exists
             cur = conn.cursor()
             cur.execute("PRAGMA table_info(attendance_records)")
@@ -193,7 +206,13 @@ def attendance_start_session(
         try:
             from app.tunnel import find_cloudflared_binary, is_tunnel_running, start_cloudflare_tunnel
             if find_cloudflared_binary() and not is_tunnel_running():
-                start_cloudflare_tunnel(port=8000, timeout=12.0)
+                parsed_port = 8000
+                is_https_mode = False
+                if host_url:
+                    if "8443" in host_url or host_url.startswith("https://"):
+                        parsed_port = 8443
+                        is_https_mode = True
+                start_cloudflare_tunnel(port=parsed_port, timeout=12.0, is_https=is_https_mode)
         except Exception:
             pass
 
@@ -518,7 +537,7 @@ def attendance_checkin(
         cur = conn.cursor()
         cur.execute(
             """
-            SELECT id, course_name, is_active, rotation_interval
+            SELECT id, course_name, section, is_active, rotation_interval
             FROM attendance_sessions WHERE id = ?
             """,
             (session_id,),
@@ -528,6 +547,31 @@ def attendance_checkin(
             return {"success": False, "error": "Invalid session ID."}
         if not sess["is_active"]:
             return {"success": False, "error": "This attendance session has ended."}
+
+        course_name = sess["course_name"]
+        section = sess["section"] if "section" in sess.keys() and sess["section"] else "Section A"
+
+        # Check master roster (course_students): lock USN and Name after first registration
+        cur.execute(
+            """
+            SELECT student_name FROM course_students
+            WHERE course_name = ? AND section = ? AND student_id = ?
+            """,
+            (course_name, section, s_id),
+        )
+        roster_entry = cur.fetchone()
+        if roster_entry and roster_entry["student_name"]:
+            # Student already registered in roster -> lock to their canonical stored name
+            s_name = roster_entry["student_name"]
+        else:
+            # First-time scan: Register student USN (in caps) and Name in master roster
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO course_students (course_name, section, student_id, student_name)
+                VALUES (?, ?, ?, ?)
+                """,
+                (course_name, section, s_id, s_name),
+            )
 
         now_ts = time.time()
 
@@ -661,6 +705,162 @@ def attendance_export_csv(session_id: str) -> str:
                     r["device_info"],
                 ]
             )
+
+        return output.getvalue()
+    finally:
+        conn.close()
+
+
+def attendance_update_student_name(
+    course_name: str,
+    section: str,
+    student_id: str,
+    new_name: str,
+) -> Dict[str, Any]:
+    """
+    Allow lecturer to correct/edit a student's name in the master roster and past records.
+    """
+    _ensure_attendance_tables()
+    s_id = student_id.strip().upper()
+    c_name = course_name.strip()
+    sec = section.strip() if section else "Section A"
+    clean_name = new_name.strip()
+
+    if not s_id:
+        return {"success": False, "error": "Student ID (USN) is required."}
+    if not clean_name:
+        return {"success": False, "error": "Student name cannot be empty."}
+
+    conn = _get_db_connection()
+    try:
+        with conn:
+            # Upsert into course_students
+            conn.execute(
+                """
+                INSERT INTO course_students (course_name, section, student_id, student_name)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(course_name, section, student_id)
+                DO UPDATE SET student_name = excluded.student_name, updated_at = CURRENT_TIMESTAMP
+                """,
+                (c_name, sec, s_id, clean_name),
+            )
+            # Update records across all sessions of this course and section
+            conn.execute(
+                """
+                UPDATE attendance_records
+                SET student_name = ?
+                WHERE student_id = ? AND session_id IN (
+                    SELECT id FROM attendance_sessions WHERE course_name = ? AND section = ?
+                )
+                """,
+                (clean_name, s_id, c_name, sec),
+            )
+        return {
+            "success": True,
+            "message": f"Successfully updated name for {s_id} to '{clean_name}'.",
+            "student_id": s_id,
+            "student_name": clean_name,
+            "course_name": c_name,
+            "section": sec,
+        }
+    finally:
+        conn.close()
+
+
+def attendance_export_matrix_csv(
+    course_name: str,
+    section: str = "Section A",
+) -> str:
+    """
+    Export cumulative multi-session attendance matrix for a subject and section.
+    Rows: Students sorted alphabetically by USN.
+    Columns: USN, Student Name, Day 1 Date, Day 2 Date, ..., Attended, Total, %
+    """
+    _ensure_attendance_tables()
+    conn = _get_db_connection()
+    try:
+        cur = conn.cursor()
+        c_name = course_name.strip()
+        sec = section.strip() if section else "Section A"
+
+        # 1. Fetch sessions
+        cur.execute(
+            """
+            SELECT id, created_at FROM attendance_sessions
+            WHERE course_name = ? AND section = ?
+            ORDER BY created_at ASC
+            """,
+            (c_name, sec),
+        )
+        sessions = cur.fetchall()
+
+        # 2. Fetch master roster sorted by USN
+        cur.execute(
+            """
+            SELECT student_id, student_name FROM course_students
+            WHERE course_name = ? AND section = ?
+            ORDER BY student_id ASC
+            """,
+            (c_name, sec),
+        )
+        students = cur.fetchall()
+
+        if not students:
+            # Fallback to distinct records if course_students was empty
+            cur.execute(
+                """
+                SELECT DISTINCT student_id, student_name FROM attendance_records
+                WHERE session_id IN (
+                    SELECT id FROM attendance_sessions WHERE course_name = ? AND section = ?
+                )
+                ORDER BY student_id ASC
+                """,
+                (c_name, sec),
+            )
+            students = cur.fetchall()
+
+        # 3. Check-ins map: session_id -> set of student_ids
+        session_ids = [s["id"] for s in sessions]
+        checkins_by_session: Dict[str, set] = {s["id"]: set() for s in sessions}
+        if session_ids:
+            placeholders = ",".join("?" for _ in session_ids)
+            cur.execute(
+                f"""
+                SELECT session_id, student_id FROM attendance_records
+                WHERE session_id IN ({placeholders})
+                """,
+                session_ids,
+            )
+            for r in cur.fetchall():
+                checkins_by_session[r["session_id"]].add(r["student_id"])
+
+        total_sessions = len(sessions)
+
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["# Attendance Subject Matrix Report", f"Course: {c_name}", f"Section: {sec}"])
+
+        session_headers = []
+        for idx, s in enumerate(sessions):
+            dt_str = _format_ist_timestamp(s["created_at"])
+            session_headers.append(f"Class {idx+1} ({dt_str})")
+
+        writer.writerow(["USN", "Student Name"] + session_headers + ["Attended Classes", "Total Classes", "Attendance %"])
+
+        for st in students:
+            s_id = st["student_id"]
+            s_name = st["student_name"]
+            attended = 0
+            marks = []
+            for s in sessions:
+                if s_id in checkins_by_session[s["id"]]:
+                    marks.append("P")
+                    attended += 1
+                else:
+                    marks.append("A")
+
+            pct = f"{(attended / total_sessions * 100):.1f}%" if total_sessions > 0 else "0.0%"
+            writer.writerow([s_id, s_name] + marks + [attended, total_sessions, pct])
 
         return output.getvalue()
     finally:

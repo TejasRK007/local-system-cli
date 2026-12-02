@@ -4,6 +4,26 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Student Attendance Scanner - Live Dynamic Verification</title>
+
+  <!-- PWA Manifest & Theme -->
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Attendance">
+  <link rel="apple-touch-icon" href="/ui/assets/icon-192.png">
+
+  <!-- Service Worker Registration -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js', { scope: '/attendance/' })
+          .catch(function() { /* SW registration optional */ });
+      });
+    }
+  </script>
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -767,6 +787,7 @@
       savedProfileView.style.display = "flex";
       btnEditProfile.style.display = "block";
       btnOpenScanner.disabled = false;
+      startCamera();
     });
 
     btnEditProfile.addEventListener("click", () => {
@@ -779,6 +800,9 @@
     async function startCamera() {
       scannerPanel.style.display = "block";
       btnOpenScanner.style.display = "none";
+      try {
+        scannerPanel.scrollIntoView({ behavior: "smooth", block: "center" });
+      } catch (e) {}
 
       const constraints = {
         video: {
@@ -976,6 +1000,69 @@
       showError("Invalid QR Code", "The scanned QR code is not recognized as a valid classroom attendance code.");
     }
 
+    // Hardware-bound Canvas Fingerprint
+    async function getCanvasFingerprint() {
+      const CACHE_KEY = "attendance_canvas_fp_v1";
+      const cached = localStorage.getItem(CACHE_KEY);
+      if (cached && cached.length === 64) return cached;
+
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 240;
+        canvas.height = 60;
+        const ctx = canvas.getContext("2d");
+
+        ctx.fillStyle = "#f0f4ff";
+        ctx.fillRect(0, 0, 240, 60);
+
+        ctx.fillStyle = "#1e3a8a";
+        ctx.font = "bold 14px Arial, sans-serif";
+        ctx.fillText("AttendanceFP::CheckIn Aa#01", 8, 24);
+
+        ctx.fillStyle = "#7c3aed";
+        ctx.font = '11px "Courier New", monospace';
+        ctx.fillText("device-verify-2025", 8, 44);
+
+        ctx.beginPath();
+        ctx.arc(210, 30, 18, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(37, 99, 235, 0.15)";
+        ctx.fill();
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        const grad = ctx.createLinearGradient(0, 50, 240, 60);
+        grad.addColorStop(0, "#2563eb");
+        grad.addColorStop(1, "#7c3aed");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 54, 240, 6);
+
+        const rawPixels = canvas.toDataURL("image/png");
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+        const lang = navigator.language || "";
+        const screen_sig = `${screen.width}x${screen.height}x${screen.colorDepth}`;
+        const combined = rawPixels + "|" + tz + "|" + lang + "|" + screen_sig;
+
+        const encoder = new TextEncoder();
+        const data = encoder.encode(combined);
+        const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        const fp = hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
+
+        try { localStorage.setItem(CACHE_KEY, fp); } catch(e) {}
+        return fp;
+      } catch (err) {
+        const FB_KEY = "attendance_fp_fallback";
+        let fb = localStorage.getItem(FB_KEY);
+        if (!fb) {
+          fb = crypto.randomUUID ? crypto.randomUUID()
+            : "fb-" + Date.now() + "-" + Math.random().toString(36).substring(2);
+          try { localStorage.setItem(FB_KEY, fb); } catch(e) {}
+        }
+        return fb;
+      }
+    }
+
     async function submitAttendance(urlOrData) {
       const sName = inputName.value.trim() || displayProfileName.textContent;
       const sId   = inputId.value.trim()   || displayProfileId.textContent.replace("ID: ", "");
@@ -987,16 +1074,10 @@
         sessionId = u.searchParams.get("session_id") || "";
         token     = u.searchParams.get("token")      || "";
       } catch (e) {
-      let devId = localStorage.getItem("attendance_device_uuid");
-      if (!devId) {
-        devId = (typeof crypto !== "undefined" && crypto.randomUUID) 
-          ? crypto.randomUUID() 
-          : "dev-" + Date.now() + "-" + Math.random().toString(36).substring(2, 10);
-        try {
-          localStorage.setItem("attendance_device_uuid", devId);
-          document.cookie = `device_id=${devId}; path=/; max-age=31536000; SameSite=Lax`;
-        } catch(e) {}
+        token = urlOrData;
       }
+
+      const devId = await getCanvasFingerprint();
 
       try {
         const res = await fetch("/api/attendance/checkin", {
