@@ -58,3 +58,9 @@ android-app/**/build/
 *.jks
 
 
+# Google Cloud OAuth credentials & tokens
+credentials.json
+client_secret*.json
+token.json
+
+

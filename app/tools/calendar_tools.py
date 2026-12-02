@@ -6,13 +6,16 @@ and event creation (MEDIUM risk requiring human approval).
 """
 
 import sqlite3
+from pathlib import Path
 from typing import Any, Optional
 
 import app.database as db
 
 
 def _get_db_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(db.DB_PATH)
+    db_path = Path(db.DB_PATH)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -36,6 +39,26 @@ def _ensure_calendar_table() -> None:
             )
     finally:
         conn.close()
+
+
+def _get_active_google_access_token() -> str:
+    """Retrieve active Google OAuth access token if user authenticated via Google OAuth."""
+    try:
+        from app.tools.email_tools import _refresh_google_token_if_needed
+        conn = _get_db_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT * FROM email_accounts WHERE account_type = 'google_oauth' AND is_connected = 1 ORDER BY id DESC LIMIT 1"
+            )
+            row = cur.fetchone()
+            if row:
+                return _refresh_google_token_if_needed(dict(row))
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return ""
 
 
 def calendar_list_events(
@@ -318,7 +341,7 @@ def calendar_sync_google(
         }
 
     resolved_api_key = api_key or os.getenv("GOOGLE_CALENDAR_API_KEY")
-    resolved_token = access_token or os.getenv("GOOGLE_ACCESS_TOKEN")
+    resolved_token = access_token or os.getenv("GOOGLE_ACCESS_TOKEN") or _get_active_google_access_token()
 
     parsed_events: list[dict[str, str]] = []
 
@@ -474,7 +497,7 @@ def calendar_create_google_event(
     import urllib.parse
     import urllib.request
 
-    resolved_token = access_token or os.getenv("GOOGLE_ACCESS_TOKEN")
+    resolved_token = access_token or os.getenv("GOOGLE_ACCESS_TOKEN") or _get_active_google_access_token()
     google_event_id = None
     api_synced = False
 
