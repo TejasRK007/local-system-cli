@@ -1,6 +1,7 @@
 """Tests for the Local Agent Web UI FastAPI server endpoints."""
 
 from fastapi.testclient import TestClient
+import uuid
 
 from app.server import app
 from app.workspaces import WorkspaceManager
@@ -561,4 +562,481 @@ def test_external_student_route_restrictions():
 
     scan_alias = client.get("/attendance/scan", headers=external_headers)
     assert scan_alias.status_code == 200
+
+
+# =============================================================================
+# M10: PWA + Canvas Fingerprint Anti-Proxy Tests
+# =============================================================================
+
+
+def test_pwa_manifest_served() -> None:
+    """Ensure /manifest.json is served with correct content and display mode."""
+    response = client.get("/manifest.json")
+    assert response.status_code == 200
+    assert "application/manifest" in response.headers.get("content-type", "")
+    data = response.json()
+    assert data["display"] == "standalone"
+    assert data["name"] == "Attendance Check-in"
+    assert data["short_name"] == "Attendance"
+    assert "/attendance/student" in data["start_url"]
+    assert len(data["icons"]) >= 2
+    sizes = {icon["sizes"] for icon in data["icons"]}
+    assert "192x192" in sizes
+    assert "512x512" in sizes
+
+
+def test_pwa_manifest_accessible_externally() -> None:
+    """Ensure /manifest.json is accessible from external (student) requests."""
+    external_headers = {"host": "random.trycloudflare.com"}
+    response = client.get("/manifest.json", headers=external_headers)
+    assert response.status_code == 200
+
+
+def test_service_worker_served() -> None:
+    """Ensure /sw.js is served from root with correct JS content-type and SW headers."""
+    response = client.get("/sw.js")
+    assert response.status_code == 200
+    content_type = response.headers.get("content-type", "")
+    assert "javascript" in content_type
+    # Must declare the attendance scope
+    assert "/attendance/" in response.headers.get("service-worker-allowed", "")
+    # SW content must include event listeners
+    assert "install" in response.text
+    assert "fetch" in response.text
+
+
+def test_service_worker_accessible_externally() -> None:
+    """Ensure /sw.js is accessible from external (student) requests."""
+    external_headers = {"host": "random.trycloudflare.com"}
+    response = client.get("/sw.js", headers=external_headers)
+    assert response.status_code == 200
+
+
+def test_pwa_icons_accessible() -> None:
+    """Ensure PWA icons are served at the /ui/assets/ path."""
+    for size in [192, 512]:
+        response = client.get(f"/ui/assets/icon-{size}.png")
+        assert response.status_code == 200, f"icon-{size}.png not accessible"
+        assert "image" in response.headers.get("content-type", "")
+
+
+def test_checkin_html_has_pwa_meta_tags() -> None:
+    """Ensure student_checkin.html includes PWA manifest link, theme-color, and SW registration."""
+    response = client.get("/attendance/checkin?session_id=test&token=test")
+    assert response.status_code == 200
+    html = response.text
+    assert 'rel="manifest"' in html
+    assert 'href="/manifest.json"' in html
+    assert 'name="theme-color"' in html
+    assert 'apple-mobile-web-app-capable' in html
+    assert "serviceWorker" in html
+    assert "sw.js" in html
+
+
+def test_checkin_html_has_pwa_install_wall() -> None:
+    """Ensure student_checkin.html includes the PWA install wall element."""
+    response = client.get("/attendance/checkin?session_id=test&token=test")
+    assert response.status_code == 200
+    html = response.text
+    assert 'id="pwa-install-wall"' in html
+    assert "Install the Attendance App" in html
+    assert "Add to Home Screen" in html
+    assert "display-mode: standalone" in html
+
+
+def test_checkin_html_uses_canvas_fingerprint() -> None:
+    """Ensure student_checkin.html uses canvas fingerprinting instead of localStorage UUID."""
+    response = client.get("/attendance/checkin?session_id=test&token=test")
+    assert response.status_code == 200
+    html = response.text
+    # Canvas fingerprint function must be present
+    assert "getCanvasFingerprint" in html
+    assert "crypto.subtle.digest" in html
+    assert "SHA-256" in html
+    # Old localStorage-only UUID approach must be replaced
+    assert "getOrCreateDeviceId" not in html
+    assert "attendance_device_uuid" not in html
+
+
+def test_canvas_fp_blocks_duplicate_device() -> None:
+    """
+    Submitting check-in twice with the same canvas fingerprint (device_id)
+    must block the second student — simulates proxy attempt from same device.
+    """
+    import time
+
+    course = "FP Test Course"
+    start_res = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": "FP-A", "rotation_interval_seconds": 30},
+    )
+    assert start_res.status_code == 200
+    sess = start_res.json()
+    session_id = sess["session_id"]
+    token = sess["current_token"]
+
+    canvas_fp = "a" * 64  # Simulated SHA-256 canvas fingerprint (64 hex chars)
+
+    # First student checks in
+    r1 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": session_id,
+            "token": token,
+            "student_id": "FP001",
+            "student_name": "Student Alpha",
+            "device_id": canvas_fp,
+        },
+    )
+    assert r1.status_code == 200
+    assert r1.json()["success"] is True
+
+    # Second student tries from the SAME device (same canvas fingerprint)
+    r2 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": session_id,
+            "token": token,
+            "student_id": "FP002",
+            "student_name": "Student Beta",
+            "device_id": canvas_fp,
+        },
+    )
+    assert r2.status_code == 200
+    data2 = r2.json()
+    assert data2["success"] is False
+    assert data2.get("device_already_used") is True
+    assert "Proxy" in data2["error"] or "device" in data2["error"].lower()
+
+    # End session
+    client.post("/api/attendance/session/end")
+
+
+def test_self_registering_roster_and_name_lock() -> None:
+    """
+    Ensure first scan registers USN (in caps) and Name in master roster.
+    Subsequent scans with same USN retain canonical name, ignoring altered names.
+    """
+    course = "Operating Systems"
+    sec = "Section A"
+
+    # Session 1 (Day 1)
+    s1 = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    # Student checks in for the first time
+    checkin1 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s1["session_id"],
+            "token": s1["current_token"],
+            "student_id": "1ms21cs042",  # lowercase USN
+            "student_name": "Alex Rivera",
+            "device_id": "dev1_" + ("1" * 59),
+        },
+    ).json()
+    assert checkin1["success"] is True
+    assert checkin1["student_id"] == "1MS21CS042"  # converted to uppercase
+    assert checkin1["student_name"] == "Alex Rivera"
+
+    # End Session 1
+    client.post("/api/attendance/session/end")
+
+    # Session 2 (Day 2)
+    s2 = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    # Same student checks in on Day 2, but types a typo name "Alex R."
+    checkin2 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s2["session_id"],
+            "token": s2["current_token"],
+            "student_id": "1MS21CS042",
+            "student_name": "Alex R.",  # Modified name
+            "device_id": "dev1_" + ("1" * 59),
+        },
+    ).json()
+    assert checkin2["success"] is True
+    # Name must remain locked to the registered canonical name "Alex Rivera"
+    assert checkin2["student_name"] == "Alex Rivera"
+
+    # End Session 2
+    client.post("/api/attendance/session/end")
+
+
+def test_lecturer_update_student_name() -> None:
+    """Ensure lecturer can edit a student's name in master roster and past records."""
+    course = "Database Management"
+    sec = "Section B"
+
+    # Start session and register a student with typo
+    s = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s["session_id"],
+            "token": s["current_token"],
+            "student_id": "1MS21CS099",
+            "student_name": "Alx Rivra",  # Typo
+            "device_id": "dev_typo_" + ("9" * 55),
+        },
+    )
+
+    # Lecturer edits the name
+    edit_res = client.post(
+        "/api/attendance/student/update-name",
+        json={
+            "course_name": course,
+            "section": sec,
+            "student_id": "1ms21cs099",
+            "new_name": "Alex Rivera",
+        },
+    )
+    assert edit_res.status_code == 200
+    data = edit_res.json()
+    assert data["success"] is True
+    assert data["student_name"] == "Alex Rivera"
+
+    # End session and verify roster export reflects corrected name
+    client.post("/api/attendance/session/end")
+    export_res = client.get(f"/api/attendance/export?session_id={s['session_id']}")
+    assert export_res.status_code == 200
+    assert "Alex Rivera" in export_res.text
+    assert "Alx Rivra" not in export_res.text
+
+
+def test_attendance_matrix_export() -> None:
+    """Ensure cumulative matrix export formats students vs dates correctly with P and A marks."""
+    course = f"Net_{uuid.uuid4().hex[:8]}"
+    sec = "Section C"
+
+    # Class 1
+    s1 = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    # Student 1 present, Student 2 present
+    client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s1["session_id"],
+            "token": s1["current_token"],
+            "student_id": "1MS21CS001",
+            "student_name": "Student One",
+            "device_id": "d1_" + ("1" * 61),
+        },
+    )
+    client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s1["session_id"],
+            "token": s1["current_token"],
+            "student_id": "1MS21CS002",
+            "student_name": "Student Two",
+            "device_id": "d2_" + ("2" * 61),
+        },
+    )
+    client.post("/api/attendance/session/end")
+
+    # Class 2
+    s2 = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": course, "section": sec, "rotation_interval_seconds": 30},
+    ).json()
+
+    # Only Student 1 present (Student 2 absent)
+    client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": s2["session_id"],
+            "token": s2["current_token"],
+            "student_id": "1MS21CS001",
+            "student_name": "Student One",
+            "device_id": "d1_" + ("1" * 61),
+        },
+    )
+    client.post("/api/attendance/session/end")
+
+    # Download Matrix CSV
+    matrix_res = client.get(f"/api/attendance/export/matrix?course_name={course}&section={sec}")
+    assert matrix_res.status_code == 200
+    assert "text/csv" in matrix_res.headers["content-type"]
+    csv_text = matrix_res.text
+
+    assert "USN,Student Name" in csv_text
+    assert "Attended Classes,Total Classes,Attendance %" in csv_text
+    # Student 1 attended 2/2 -> 100.0%
+    assert "1MS21CS001,Student One,P,P,2,2,100.0%" in csv_text
+    # Student 2 attended 1/2 -> 50.0% (P for class 1, A for class 2)
+    assert "1MS21CS002,Student Two,P,A,1,2,50.0%" in csv_text
+
+
+def test_canvas_fp_allows_different_devices() -> None:
+    """
+    Two students with different canvas fingerprints (different devices)
+    must both be allowed to check in successfully.
+    """
+    start_res = client.post(
+        "/api/attendance/session/start",
+        json={"course_name": "FP Multi Device", "section": "FP-B", "rotation_interval_seconds": 30},
+    )
+    assert start_res.status_code == 200
+    sess = start_res.json()
+    session_id = sess["session_id"]
+    token = sess["current_token"]
+
+    # Student 1 — Device A fingerprint
+    r1 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": session_id,
+            "token": token,
+            "student_id": "FP101",
+            "student_name": "Device A Student",
+            "device_id": "b" * 64,  # Canvas FP from device A
+        },
+    )
+    assert r1.status_code == 200
+    assert r1.json()["success"] is True
+
+    # Student 2 — Device B fingerprint (different device)
+    r2 = client.post(
+        "/api/attendance/checkin",
+        json={
+            "session_id": session_id,
+            "token": token,
+            "student_id": "FP102",
+            "student_name": "Device B Student",
+            "device_id": "c" * 64,  # Canvas FP from device B
+        },
+    )
+    assert r2.status_code == 200
+    assert r2.json()["success"] is True
+
+    # End session
+    client.post("/api/attendance/session/end")
+
+
+def test_ui_contains_calendar_stats_and_tasks_dashboard() -> None:
+    """Verify upgraded Multi-calendar and Manage Tasks UI controls are served cleanly."""
+    response = client.get("/")
+    assert response.status_code == 200
+    html = response.text
+    for expected in (
+        "TOTAL EVENTS",
+        "UPCOMING (7 DAYS)",
+        "GOOGLE / LOCAL",
+        "cal-recurrence",
+        "Weekends (Sat",
+        "Weekly (Select Days)",
+        "TOTAL TASKS",
+        "PENDING / RUNNING",
+        "Plan &amp; Run Task",
+        "Search tasks by ID or goal...",
+    ):
+        assert expected in html
+
+
+def test_calendar_recurring_series_endpoints(tmp_path, monkeypatch) -> None:
+    """Verify recurring event creation and series deletion API endpoints."""
+    import app.database as db
+
+    test_db = tmp_path / "test_cal_series_ui.db"
+    monkeypatch.setattr(db, "DB_PATH", test_db)
+    monkeypatch.setenv("AGENT_DB_PATH", str(test_db))
+    db.init_db(test_db)
+
+    res = client.post(
+        "/api/calendar/create",
+        json={
+            "title": "Team Weekly Sync",
+            "start_time": "2026-12-02T10:00:00",
+            "end_time": "2026-12-02T11:00:00",
+            "description": "Recurring check-in",
+            "recurrence": "weekly",
+            "custom_days": [0, 2],
+        },
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["success"] is True
+    assert data["created_count"] == 16
+    series_id = data["series_id"]
+
+    ev_res = client.get("/api/calendar/events")
+    assert ev_res.status_code == 200
+    events = ev_res.json()["events"]
+    assert len(events) == 16
+    assert events[0]["series_id"] == series_id
+    assert events[0]["source"] == "local"
+
+    del_res = client.delete(f"/api/calendar/series/{series_id}")
+    assert del_res.status_code == 200
+    assert del_res.json()["deleted_count"] == 16
+    assert client.get("/api/calendar/events").json()["events"] == []
+
+
+def test_tasks_manage_endpoints_lifecycle(tmp_path, monkeypatch) -> None:
+    """Verify /api/tasks/create, /api/tasks/{id}/run, and DELETE /api/tasks/{id}."""
+    from unittest.mock import patch
+    import app.database as db
+    from app.tasks.goal_planner import GoalPlan
+
+    test_db = tmp_path / "test_tasks_manage_ui.db"
+    monkeypatch.setattr(db, "DB_PATH", test_db)
+    monkeypatch.setenv("AGENT_DB_PATH", str(test_db))
+    db.init_db(test_db)
+
+    ws_dir = tmp_path / "TasksUiWs"
+    ws_dir.mkdir()
+    WorkspaceManager.add_workspace(ws_dir, name="TasksUiWs", permissions=["READ", "WRITE"])
+    doc = ws_dir / "summary.txt"
+    doc.write_text("Quarterly check passed.", encoding="utf-8")
+
+    # Create pending task cleanly without requiring external LLM
+    create_res = client.post(
+        "/api/tasks/create",
+        json={"goal": "Read project summary", "auto_plan": False},
+    )
+    assert create_res.status_code == 200
+    created = create_res.json()
+    assert created["success"] is True
+    task_id = created["task_id"]
+
+    listed = client.get("/api/tasks").json()
+    assert any(t["task_id"] == task_id and t["goal"] == "Read project summary" for t in listed)
+
+    fake_plan = GoalPlan(
+        goal="Read project summary",
+        target_workspace=None,
+        discovered_files=[],
+        steps=[{"step_order": 1, "action": "read_document", "arguments": {"path": str(doc)}}],
+        cumulative_risk="low",
+        requires_approval=False,
+        summary="Read summary.txt",
+    )
+    with patch("app.server.GoalPlanner.plan_goal", return_value=fake_plan):
+        run_res = client.post(f"/api/tasks/{task_id}/run", json={"approved": True})
+        assert run_res.status_code == 200
+        run_data = run_res.json()
+        assert run_data["success"] is True
+        assert run_data["status"] == "COMPLETED"
+        assert len(run_data["steps"]) == 1
+
+    del_res = client.delete(f"/api/tasks/{task_id}")
+    assert del_res.status_code == 200
+    assert del_res.json()["success"] is True
+
+    after = client.get("/api/tasks").json()
+    assert not any(t["task_id"] == task_id for t in after)
 

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/index.css?v=37">
+  <link rel="stylesheet" href="/static/index.css?v=38">
 </head>
 <body>
   <div class="layout-container">
@@ -522,6 +522,16 @@
                 </svg>
                 <span id="btn-export-attendance-label">Export CSV</span>
               </button>
+              <button class="pill-btn pill-btn-outline" id="btn-export-matrix" disabled title="Export multi-session attendance matrix (Students vs Dates) as CSV">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                  <line x1="3" y1="9" x2="21" y2="9"></line>
+                  <line x1="3" y1="15" x2="21" y2="15"></line>
+                  <line x1="9" y1="3" x2="9" y2="21"></line>
+                  <line x1="15" y1="3" x2="15" y2="21"></line>
+                </svg>
+                <span>Subject Matrix</span>
+              </button>
               <button class="pill-btn pill-btn-outline" id="btn-projector-mode" disabled title="Open large classroom projector view">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
@@ -644,10 +654,11 @@
                       <th>Student Name</th>
                       <th>Time (IST)</th>
                       <th>Status</th>
+                      <th style="width: 70px;">Action</th>
                     </tr>
                   </thead>
                   <tbody id="att-roster-tbody">
-                    <tr><td colspan="5" class="att-empty-row">No students checked in yet. Start a session and display the QR code.</td></tr>
+                    <tr><td colspan="6" class="att-empty-row">No students checked in yet. Start a session and display the QR code.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -1166,70 +1177,69 @@
 
       <!-- TAB 4: TASKS -->
       <section class="view-pane" id="tab-leads">
-        <div class="view-header-bar">
+        <div class="tasks-view-header">
           <div>
-            <h1 class="view-title" style="margin-bottom:4px;">Manage Tasks &amp; Automations</h1>
-            <p style="font-size:13px; color:#64748b; margin:0;">Monitor multi-step agent executions, inspect step logs, and manage task records.</p>
+            <h1 class="view-title" style="margin-bottom: 4px;">Manage Tasks &amp; Automations</h1>
+            <p class="panel-desc" style="margin: 0; font-size: 13px; color: #64748b;">
+              Monitor multi-step agent executions, inspect step logs, and manage task records.
+            </p>
           </div>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <button class="pill-btn pill-btn-outline" id="btn-tasks-refresh">Refresh</button>
-            <button class="pill-btn pill-btn-dark" id="btn-tasks-new-trigger">+ New Task</button>
-          </div>
-        </div>
-
-        <!-- Tasks KPI Strip -->
-        <div class="storage-kpi-grid" style="margin-bottom:16px;">
-          <div class="storage-kpi-card">
-            <div class="storage-kpi-label">Total Tasks</div>
-            <div class="storage-kpi-value" id="tasks-kpi-total">0</div>
-          </div>
-          <div class="storage-kpi-card">
-            <div class="storage-kpi-label">Completed</div>
-            <div class="storage-kpi-value" id="tasks-kpi-completed" style="color:#059669;">0</div>
-          </div>
-          <div class="storage-kpi-card">
-            <div class="storage-kpi-label">Pending / Running</div>
-            <div class="storage-kpi-value" id="tasks-kpi-pending" style="color:#d97706;">0</div>
-          </div>
-          <div class="storage-kpi-card">
-            <div class="storage-kpi-label">Failed</div>
-            <div class="storage-kpi-value" id="tasks-kpi-failed" style="color:#dc2626;">0</div>
+          <div class="tasks-header-actions">
+            <button class="pill-btn pill-btn-outline" id="btn-refresh-tasks" title="Refresh Tasks">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+              <span>Refresh</span>
+            </button>
+            <button class="pill-btn pill-btn-dark" id="btn-focus-new-task">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>New Task</span>
+            </button>
           </div>
         </div>
 
-        <!-- Quick Task Creator & Runner -->
-        <div class="storage-controls-bar" style="margin-bottom:14px; background:#f8fafc;">
-          <input type="text" id="tasks-quick-goal-input" class="storage-select" placeholder="Enter a task or automation goal (e.g. Finish report, Inspect workspace files)..." style="flex:1; min-width:260px; cursor:text; padding:8px 12px;">
-          <button class="pill-btn pill-btn-outline" id="btn-tasks-quick-add" title="Add directly as a tracked task">+ Add Task</button>
-          <button class="pill-btn pill-btn-dark" id="btn-tasks-quick-run" title="Generate AI execution steps and run">Plan &amp; Run Task</button>
+        <div class="tasks-stats-grid" id="tasks-stats-grid">
+          <div class="tasks-stat-card">
+            <span class="tasks-stat-label">TOTAL TASKS</span>
+            <span class="tasks-stat-value" id="tasks-stat-total">0</span>
+          </div>
+          <div class="tasks-stat-card">
+            <span class="tasks-stat-label">COMPLETED</span>
+            <span class="tasks-stat-value tasks-stat-green" id="tasks-stat-completed">0</span>
+          </div>
+          <div class="tasks-stat-card">
+            <span class="tasks-stat-label">PENDING / RUNNING</span>
+            <span class="tasks-stat-value tasks-stat-amber" id="tasks-stat-pending">0</span>
+          </div>
+          <div class="tasks-stat-card">
+            <span class="tasks-stat-label">FAILED</span>
+            <span class="tasks-stat-value tasks-stat-red" id="tasks-stat-failed">0</span>
+          </div>
         </div>
 
-        <!-- Inline Plan Preview & Execution Box (Hidden unless planning) -->
-        <div class="storage-summary-banner hidden" id="tasks-plan-preview" style="background:#ffffff; border-color:#cbd5e1; color:#0f172a; margin-bottom:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
-            <strong id="tasks-plan-title" style="font-size:13.5px;">Task Plan Preview</strong>
-            <div style="display:flex; gap:8px;">
-              <button class="pill-btn pill-btn-outline btn-sm" id="btn-tasks-plan-cancel">Dismiss</button>
-              <button class="pill-btn pill-btn-primary btn-sm" id="btn-tasks-plan-execute">Approve &amp; Execute</button>
-            </div>
-          </div>
-          <div id="tasks-plan-body" style="font-size:12.5px; color:#334155;"></div>
-        </div>
-
-        <!-- Filter & Search Bar -->
-        <div class="storage-controls-bar" style="margin-bottom:14px;">
-          <div class="storage-filter-pills" id="tasks-filter-pills">
-            <button class="storage-pill active" data-task-filter="all">All Tasks</button>
-            <button class="storage-pill" data-task-filter="COMPLETED">Completed</button>
-            <button class="storage-pill" data-task-filter="PENDING">Pending / Running</button>
-            <button class="storage-pill" data-task-filter="FAILED">Failed</button>
-          </div>
-          <div class="storage-sort-controls">
-            <input type="text" id="tasks-search-input" class="storage-select" placeholder="Search tasks by ID or goal..." style="min-width:220px; cursor:text;">
-          </div>
+        <div class="tasks-goal-card">
+          <input type="text" id="task-goal-input" placeholder="Enter a task or automation goal (e.g. Finish report, Inspect workspace files)...">
+          <button class="pill-btn pill-btn-outline" id="btn-add-task-record">+ Add Task</button>
+          <button class="pill-btn pill-btn-dark" id="btn-plan-run-task">Plan &amp; Run Task</button>
         </div>
 
         <div class="tasks-table-card">
+          <div class="tasks-toolbar">
+            <div class="tasks-filter-pills">
+              <button type="button" class="tasks-pill active" data-task-filter="all">All Tasks</button>
+              <button type="button" class="tasks-pill" data-task-filter="completed">Completed</button>
+              <button type="button" class="tasks-pill" data-task-filter="pending">Pending / Running</button>
+              <button type="button" class="tasks-pill" data-task-filter="failed">Failed</button>
+            </div>
+            <div class="tasks-search-box">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input type="text" id="tasks-search-input" placeholder="Search tasks by ID or goal...">
+            </div>
+          </div>
           <table class="modern-table" id="tasks-records-table">
             <thead>
               <tr>
@@ -1238,7 +1248,7 @@
                 <th>Steps</th>
                 <th>Status</th>
                 <th>Created At</th>
-                <th style="text-align:right;">Actions</th>
+                <th style="text-align: right;">Actions</th>
               </tr>
             </thead>
             <tbody id="tasks-table-body">
@@ -1254,6 +1264,7 @@
           <div class="cal-view-header-left">
             <h1 class="view-title">Multi-calendar Scheduler</h1>
             <span class="cal-total-badge" id="cal-total-count">0 Events</span>
+            <span id="cal-google-status-badge" style="display: none; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: #166534; background: #dcfce7; border: 1px solid #bbf7d0; padding: 3px 9px; border-radius: 999px;">Google Calendar Connected</span>
           </div>
           <div class="cal-view-header-actions">
             <button class="pill-btn pill-btn-outline" id="btn-open-gcal-sync" title="Sync Google Calendar (1-click OAuth or iCal)">
@@ -1280,23 +1291,22 @@
           </div>
         </div>
 
-        <!-- Calendar Summary Strip -->
-        <div class="storage-kpi-grid" style="margin-bottom:16px;">
-          <div class="storage-kpi-card">
-            <div class="storage-kpi-label">Total Events</div>
-            <div class="storage-kpi-value" id="cal-kpi-total">0</div>
+        <div class="cal-stats-grid" id="cal-stats-grid">
+          <div class="cal-stat-card">
+            <span class="cal-stat-label">TOTAL EVENTS</span>
+            <span class="cal-stat-value" id="cal-stat-total">0</span>
           </div>
-          <div class="storage-kpi-card">
-            <div class="storage-kpi-label">Today</div>
-            <div class="storage-kpi-value" id="cal-kpi-today" style="color:#2563eb;">0</div>
+          <div class="cal-stat-card">
+            <span class="cal-stat-label">TODAY</span>
+            <span class="cal-stat-value cal-stat-blue" id="cal-stat-today">0</span>
           </div>
-          <div class="storage-kpi-card">
-            <div class="storage-kpi-label">Upcoming (7 Days)</div>
-            <div class="storage-kpi-value" id="cal-kpi-upcoming" style="color:#059669;">0</div>
+          <div class="cal-stat-card">
+            <span class="cal-stat-label">UPCOMING (7 DAYS)</span>
+            <span class="cal-stat-value cal-stat-green" id="cal-stat-upcoming-7d">0</span>
           </div>
-          <div class="storage-kpi-card">
-            <div class="storage-kpi-label">Google / Local</div>
-            <div class="storage-kpi-value" id="cal-kpi-sources" style="font-size:18px; padding-top:4px;">0 / 0</div>
+          <div class="cal-stat-card">
+            <span class="cal-stat-label">GOOGLE / LOCAL</span>
+            <span class="cal-stat-value" id="cal-stat-source-split">0 / 0</span>
           </div>
         </div>
 
@@ -1355,8 +1365,8 @@
             </div>
 
             <div class="form-group">
-              <label for="cal-frequency">Repeat / Frequency</label>
-              <select id="cal-frequency" class="storage-select" style="width:100%; padding:8px 10px;">
+              <label for="cal-recurrence">Repeat / Frequency</label>
+              <select id="cal-recurrence" class="cal-select-input">
                 <option value="none">Does not repeat</option>
                 <option value="daily">Daily</option>
                 <option value="weekdays">Weekdays (Mon – Fri)</option>
@@ -1366,24 +1376,18 @@
               </select>
             </div>
 
-            <div class="form-group hidden" id="cal-weekdays-wrap">
-              <label>Repeat On</label>
-              <div class="cal-weekdays-row" id="cal-weekdays-row">
-                <button type="button" class="cal-day-chip" data-day="MO">Mon</button>
-                <button type="button" class="cal-day-chip" data-day="TU">Tue</button>
-                <button type="button" class="cal-day-chip" data-day="WE">Wed</button>
-                <button type="button" class="cal-day-chip" data-day="TH">Thu</button>
-                <button type="button" class="cal-day-chip" data-day="FR">Fri</button>
-                <button type="button" class="cal-day-chip" data-day="SA">Sat</button>
-                <button type="button" class="cal-day-chip" data-day="SU">Sun</button>
+            <div class="form-group hidden" id="cal-weekly-days-group">
+              <label>Select Repeat Days</label>
+              <div class="cal-weekdays-picker" id="cal-weekly-days-picker">
+                <button type="button" class="cal-weekday-chip" data-day="0">Mon</button>
+                <button type="button" class="cal-weekday-chip" data-day="1">Tue</button>
+                <button type="button" class="cal-weekday-chip" data-day="2">Wed</button>
+                <button type="button" class="cal-weekday-chip" data-day="3">Thu</button>
+                <button type="button" class="cal-weekday-chip" data-day="4">Fri</button>
+                <button type="button" class="cal-weekday-chip" data-day="5">Sat</button>
+                <button type="button" class="cal-weekday-chip" data-day="6">Sun</button>
               </div>
             </div>
-
-            <div class="form-group hidden" id="cal-repeat-until-wrap">
-              <label for="cal-repeat-until">Repeat Until (End Date)</label>
-              <input type="date" id="cal-repeat-until" class="storage-select" style="width:100%; padding:8px 10px;">
-            </div>
-
             <div class="form-group">
               <label for="cal-desc">Description / Notes (Optional)</label>
               <input type="text" id="cal-desc" placeholder="Add location, notes, or agenda...">
@@ -2419,6 +2423,10 @@
 
       <!-- REST API v3 Section -->
       <div id="gcal-section-rest" style="display: none;">
+        <div id="gcal-oauth-connected-banner" style="display: none; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; line-height: 1.45;">
+          <strong>Google Account Connected:</strong> <span id="gcal-oauth-banner-email"></span><br>
+          Your Google OAuth login will be used automatically &mdash; leave API Key and OAuth Token blank to sync your primary calendar.
+        </div>
         <div class="form-group" style="margin-bottom: 12px;">
           <label for="gcal-input-calid" style="font-size: 12px; font-weight: 600; color: #334155;">Calendar ID</label>
           <input type="text" id="gcal-input-calid" value="primary" placeholder="primary or your-email@gmail.com" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:12.5px; font-family:var(--font-mono);">
@@ -2729,7 +2737,7 @@
               Google Cloud OAuth 2.0 Authentication
             </div>
             <div style="font-size: 12px; color: #2563eb; margin-top: 3px; line-height: 1.5;">
-              Authenticate your Google Account securely with OAuth 2.0. Reads and sends emails directly through Google's Gmail API.
+              Authenticate your Google Account securely with OAuth 2.0. Reads and sends emails via Gmail API and syncs events from Google Calendar.
             </div>
           </div>
 
@@ -3007,6 +3015,27 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=73"></script>
+  <!-- TASK STEP INSPECTION MODAL -->
+  <div class="modal-backdrop hidden" id="task-inspect-modal">
+    <div class="modern-modal-card" style="max-width: 640px; max-height: calc(100vh - 48px); overflow-y: auto;">
+      <div style="display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 12px;">
+        <div>
+          <div class="modal-badge-row" style="margin-bottom: 6px;">
+            <span class="risk-badge risk-low" id="task-inspect-status-badge">TASK RECORD</span>
+            <span style="font-family: var(--font-mono); font-size: 11.5px; color: #64748b;" id="task-inspect-id"></span>
+          </div>
+          <h3 class="modal-title" id="task-inspect-goal" style="margin-bottom: 4px;">Task Execution Details</h3>
+          <p class="modal-desc" id="task-inspect-meta" style="margin-bottom: 0; font-size: 12px;"></p>
+        </div>
+        <button class="modal-close-icon-btn" id="btn-close-task-inspect" title="Close modal" style="background: transparent; border: 1px solid var(--border-subtle); border-radius: 8px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text-muted); flex-shrink: 0;">&times;</button>
+      </div>
+      <div id="task-inspect-steps-container" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px;"></div>
+      <div class="modal-actions-row">
+        <button class="pill-btn pill-btn-dark" id="btn-ok-task-inspect">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=74"></script>
 </body>
 </html>

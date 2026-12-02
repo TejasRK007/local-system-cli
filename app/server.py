@@ -34,16 +34,21 @@ from app.tools.attendance_tools import (
     attendance_checkin,
     attendance_end_session,
     attendance_export_csv,
+    attendance_export_matrix_csv,
     attendance_get_active_session,
     attendance_rotate_token,
     attendance_start_session,
+    attendance_update_student_name,
     get_local_ip,
 )
 from app.tools.browser_tools import browser_fetch_page
 from app.tools.calendar_tools import (
     calendar_create_event,
+    calendar_create_recurring_events,
     calendar_delete_event,
+    calendar_delete_series,
     calendar_list_events,
+    calendar_sync_google,
 )
 from app.tools.document_tools import (
     _extract_text_from_file,
@@ -166,12 +171,15 @@ server_app.add_middleware(
 ALLOWED_EXTERNAL_PREFIXES = (
     "/attendance/",
     "/static/",
+    "/ui/assets/",
     "/favicon.ico",
 )
 
 ALLOWED_EXTERNAL_EXACT = (
     "/api/attendance/checkin",
     "/api/attendance/session/active",
+    "/manifest.json",
+    "/sw.js",
 )
 
 
@@ -628,6 +636,12 @@ class ExecutePlanRequest(BaseModel):
     approved: bool = True
 
 
+class TaskCreateRequest(BaseModel):
+    goal: str
+    auto_plan: bool = False
+    status: Optional[str] = None
+
+
 class ReadDocRequest(BaseModel):
     path: str
     max_chars: int = 4000
@@ -790,6 +804,8 @@ class CalendarEventRequest(BaseModel):
     start_time: str
     end_time: str
     description: str = ""
+    recurrence: str = "none"
+    custom_days: Optional[List[int]] = None
     sync_to_google: bool = False
     calendar_id: Optional[str] = "primary"
     access_token: Optional[str] = None
@@ -825,6 +841,13 @@ class AttendanceCheckinRequest(BaseModel):
 class AttendanceRotateRequest(BaseModel):
     session_id: str
     host_url: Optional[str] = None
+
+
+class StudentNameUpdateRequest(BaseModel):
+    course_name: str
+    section: Optional[str] = "Section A"
+    student_id: str
+    new_name: str
 
 
 def _extract_request_host(request: Optional[Request] = None) -> str:
@@ -1556,37 +1579,93 @@ def get_recent_tasks(limit: int = 50) -> List[Dict[str, Any]]:
     for t in tasks:
         t_obj = Task.from_dict(t)
         steps = db.get_task_steps_records(t_obj.task_id)
-        out.append({**t_obj.to_dict(), "steps": steps})
+        out.append({**t_obj.to_dict(), "goal": t_obj.user_request, "steps": steps})
     return out
 
 
-@server_app.delete("/api/tasks/{task_id}")
-def delete_task_record_endpoint(task_id: str) -> Dict[str, Any]:
-    """Delete a task and its step records from SQLite."""
-    conn = db.get_connection()
-    try:
-        with conn:
-            conn.execute("DELETE FROM task_steps WHERE task_id = ?", (task_id,))
-            cur = conn.execute("DELETE FROM tasks WHERE task_id = ?", (task_id,))
-        return {"success": cur.rowcount > 0, "task_id": task_id}
-    finally:
-        conn.close()
-
-
 @server_app.post("/api/tasks/create")
-def create_direct_task_endpoint(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Create a tracked task directly in SQLite without requiring workspace file planning."""
-    goal = str(payload.get("goal") or "").strip()
-    if not goal:
-        raise HTTPException(status_code=400, detail="Task goal cannot be empty.")
-    status = str(payload.get("status") or "PENDING").upper()
-    if status not in ("PENDING", "RUNNING", "COMPLETED", "FAILED"):
-        status = "PENDING"
-    steps = payload.get("steps") or []
-    task = TaskManager.create_task(goal, steps)
-    if status != "PENDING":
-        db.update_task_record(task.task_id, status=status)
-    return {"success": True, "task_id": task.task_id, "goal": goal, "status": status}
+def create_pending_task(req: TaskCreateRequest) -> Dict[str, Any]:
+    """Create and persist a pending task record without immediately executing it."""
+    clean_goal = (req.goal or "").strip()
+    if not clean_goal:
+        return {"success": False, "error": "Task goal cannot be empty."}
+
+    steps_spec: List[Dict[str, Any]] = []
+    if req.auto_plan:
+        try:
+            plan = GoalPlanner.plan_goal(clean_goal)
+            for i, s in enumerate(plan.steps):
+                steps_spec.append(
+                    {
+                        "step_order": s.get("step_order", i + 1),
+                        "action": s.get("action"),
+                        "arguments": s.get("arguments", {}),
+                    }
+                )
+        except Exception:
+            steps_spec = []
+
+    task = TaskManager.create_task(clean_goal, steps_spec)
+    final_status = str(req.status or "PENDING").upper()
+    if final_status in ("RUNNING", "COMPLETED", "FAILED"):
+        db.update_task_record(task.task_id, status=final_status)
+    else:
+        final_status = "PENDING"
+    return {
+        "success": True,
+        "task_id": task.task_id,
+        "goal": clean_goal,
+        "status": final_status,
+        "task": {**task.to_dict(), "goal": task.user_request},
+    }
+
+
+@server_app.post("/api/tasks/{task_id}/run")
+def run_existing_task(
+    task_id: str, payload: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
+    """Plan (if needed) and execute an existing persistent task record."""
+    task = TaskManager.get_task(task_id)
+    if not task:
+        return {"success": False, "error": f"Task '{task_id}' not found."}
+
+    if not task.steps:
+        try:
+            plan = GoalPlanner.plan_goal(task.user_request)
+            if not plan.steps:
+                return {
+                    "success": False,
+                    "error": plan.summary
+                    or "No executable automation steps could be planned for this goal.",
+                }
+            for i, s in enumerate(plan.steps):
+                order = s.get("step_order", i + 1)
+                db.create_step_record(
+                    step_id=f"{task.task_id}_s{order}",
+                    task_id=task.task_id,
+                    step_order=order,
+                    action=str(s.get("action", "")).lower().strip(),
+                    arguments=dict(s.get("arguments", {})),
+                    status="PENDING",
+                )
+            task = TaskManager.get_task(task_id)
+            if not task or not task.steps:
+                return {"success": False, "error": "Failed to persist planned steps."}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    approved = True if payload is None else bool(payload.get("approved", True))
+    executed = StepExecutor.execute_task(
+        task,
+        confirm_callback=lambda a, p, d: approved,
+    )
+    return {
+        "success": executed.status in (TaskStatus.COMPLETED, TaskStatus.PARTIAL_FAILURE),
+        "task_id": task_id,
+        "status": executed.status.value,
+        "error_summary": executed.error_summary,
+        "steps": [s.to_dict() for s in executed.steps],
+    }
 
 
 @server_app.patch("/api/tasks/{task_id}/status")
@@ -1600,6 +1679,15 @@ def update_task_status_endpoint(task_id: str, payload: Dict[str, Any]) -> Dict[s
         raise HTTPException(status_code=404, detail="Task not found.")
     db.update_task_record(task_id, status=new_status)
     return {"success": True, "task_id": task_id, "status": new_status}
+
+
+@server_app.delete("/api/tasks/{task_id}")
+def delete_existing_task(task_id: str) -> Dict[str, Any]:
+    """Delete a task record and its step history."""
+    deleted = db.delete_task_record(task_id)
+    if not deleted:
+        return {"success": False, "error": f"Task '{task_id}' not found.", "task_id": task_id}
+    return {"success": True, "task_id": task_id}
 
 
 def _analyze_attached_document(
@@ -3086,7 +3174,20 @@ def api_auth_google_callback(
         except Exception:
             pass
 
-        return RedirectResponse(url=f"/?google_auth=success&email={urllib.parse.quote(email_address)}#email", status_code=302)
+        cal_params = ""
+        try:
+            cal_res = calendar_sync_google("primary", access_token=access_token)
+            if cal_res.get("success"):
+                cal_params = f"&cal_synced=1&cal_count={int(cal_res.get('synced_count', 0))}"
+            elif cal_res.get("error"):
+                cal_params = f"&cal_warning={urllib.parse.quote(str(cal_res['error']))}"
+        except Exception as cal_exc:
+            cal_params = f"&cal_warning={urllib.parse.quote(str(cal_exc))}"
+
+        return RedirectResponse(
+            url=f"/?google_auth=success&email={urllib.parse.quote(email_address)}{cal_params}#email",
+            status_code=302,
+        )
     except Exception as exc:
         err_msg = urllib.parse.quote(str(exc))
         return RedirectResponse(url=f"/?google_error={err_msg}#email", status_code=302)
@@ -3283,6 +3384,19 @@ def api_calendar_events() -> Dict[str, Any]:
 
 @server_app.post("/api/calendar/create")
 def api_calendar_create(req: CalendarEventRequest) -> Dict[str, Any]:
+    rule = (req.recurrence or "none").strip().lower()
+    if rule not in ("", "none", "once"):
+        return calendar_create_recurring_events(
+            title=req.title,
+            start_time=req.start_time,
+            end_time=req.end_time,
+            description=req.description,
+            recurrence=rule,
+            custom_days=req.custom_days,
+            sync_to_google=req.sync_to_google,
+            calendar_id=req.calendar_id or "primary",
+            access_token=req.access_token,
+        )
     if req.sync_to_google:
         from app.tools.calendar_tools import calendar_create_google_event
         return calendar_create_google_event(
@@ -3307,6 +3421,11 @@ def api_calendar_create(req: CalendarEventRequest) -> Dict[str, Any]:
 @server_app.delete("/api/calendar/events/{event_id}")
 def api_calendar_delete(event_id: int, delete_series: bool = False) -> Dict[str, Any]:
     return calendar_delete_event(event_id, delete_series=delete_series)
+
+
+@server_app.delete("/api/calendar/series/{series_id}")
+def api_calendar_delete_series(series_id: str) -> Dict[str, Any]:
+    return calendar_delete_series(series_id)
 
 
 @server_app.post("/api/calendar/google/sync")
@@ -4091,6 +4210,31 @@ def api_attendance_export(session_id: str) -> Response:
     )
 
 
+@server_app.post("/api/attendance/student/update-name")
+def api_attendance_update_name(req: StudentNameUpdateRequest) -> Dict[str, Any]:
+    """Allows lecturer to edit/correct a student's name in master roster and past records."""
+    return attendance_update_student_name(
+        course_name=req.course_name,
+        section=req.section or "Section A",
+        student_id=req.student_id,
+        new_name=req.new_name,
+    )
+
+
+@server_app.get("/api/attendance/export/matrix")
+def api_attendance_export_matrix(course_name: str, section: str = "Section A") -> Response:
+    """Exports multi-session attendance matrix for a course/subject as an Excel-compatible CSV."""
+    csv_data = attendance_export_matrix_csv(course_name=course_name, section=section)
+    clean_course = re.sub(r"[^a-zA-Z0-9_-]", "_", course_name)
+    clean_section = re.sub(r"[^a-zA-Z0-9_-]", "_", section)
+    filename = f"attendance_matrix_{clean_course}_{clean_section}.csv"
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @server_app.post("/api/attendance/simulate_scan")
 def api_attendance_simulate_scan(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Helper for instructor testing: simulates an instant student scan with the active token."""
@@ -4148,6 +4292,55 @@ def serve_student_scanner():
 # -----------------------------------------------------------------------------
 if UI_DIR.exists():
     server_app.mount("/static", StaticFiles(directory=str(UI_DIR)), name="static")
+    # Serve ui/assets (PWA icons, etc.) at /ui/assets/
+    assets_dir = UI_DIR / "assets"
+    if assets_dir.exists():
+        server_app.mount("/ui/assets", StaticFiles(directory=str(assets_dir)), name="ui-assets")
+
+
+# -----------------------------------------------------------------------------
+# PWA Manifest and Service Worker
+# Must be served from root paths so the Service Worker scope covers /attendance/
+# -----------------------------------------------------------------------------
+
+@server_app.get("/manifest.json")
+def serve_pwa_manifest(request: Request) -> Response:
+    """Serve the PWA web manifest for the attendance check-in app."""
+    manifest_file = UI_DIR / "manifest.json"
+    if manifest_file.exists():
+        return FileResponse(
+            str(manifest_file),
+            media_type="application/manifest+json",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+    return JSONResponse(
+        status_code=404,
+        content={"detail": "PWA manifest not found."},
+    )
+
+
+@server_app.get("/sw.js")
+def serve_service_worker(request: Request) -> Response:
+    """
+    Serve the PWA Service Worker from the root path.
+    Service Workers must be served from the root (or a parent path) of the pages
+    they control. Serving from /ui/sw.js would not grant scope over /attendance/.
+    """
+    sw_file = UI_DIR / "sw.js"
+    if sw_file.exists():
+        return FileResponse(
+            str(sw_file),
+            media_type="application/javascript",
+            headers={
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Service-Worker-Allowed": "/attendance/",
+            },
+        )
+    return Response(
+        content="// Service worker not found",
+        media_type="application/javascript",
+        status_code=404,
+    )
 
 
 @server_app.get("/", response_class=HTMLResponse)

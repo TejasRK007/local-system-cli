@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ci.us.mylo.attendance",
+      "sha256_cert_fingerprints": [
+        "C3:75:28:9A:46:6A:B0:11:AF:AE:BC:DC:B1:9B:26:44:87:FE:B6:C0:A5:18:21:79:FE:9D:5C:21:23:16:B1:79"
+      ]
+    }
+  }
+]

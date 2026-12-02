@@ -1457,6 +1457,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initAskAiPrompt();
   initProductivityTools();
   initWorkspaces();
+  initTasksManager();
   initAudit();
   initDashboard();
   initSpotlightSearch();
@@ -1527,7 +1528,12 @@ function initNavigation() {
     if (tabId === "tab-workspaces") fetchWorkspaces();
     if (tabId === "tab-analytics") fetchAuditLogs();
     if (tabId === "tab-leads") fetchTasksList();
-    if (tabId === "tab-calendar") fetchCalendarEvents();
+    if (tabId === "tab-calendar") {
+      fetchCalendarEvents();
+      if (typeof isGoogleOAuthConnected === "function" && isGoogleOAuthConnected()) {
+        syncGoogleCalendarAuto({ silent: true });
+      }
+    }
     if (tabId === "tab-mail-storage") fetchMailStorageSummary();
     if (tabId === "tab-github") loadGithubStatus();
     if (tabId === "tab-inbox") {
@@ -2737,6 +2743,8 @@ let attendanceTimerInterval = null;
 let attendancePollInterval = null;
 let attendanceRoster = [];
 let lastEndedSessionId = null;
+let lastCourseName = "";
+let lastSection = "";
 
 function showAttendanceToast(msg, type = "info") {
   let toast = document.getElementById("attendance-toast");
@@ -2913,6 +2921,10 @@ function renderAttendanceActiveState(data) {
   }
   if (btnExport) btnExport.disabled = false;
   if (btnExportLabel) btnExportLabel.textContent = "Export CSV";
+  const btnExportMatrix = document.getElementById("btn-export-matrix");
+  if (btnExportMatrix) btnExportMatrix.disabled = false;
+  if (data.course_name) lastCourseName = data.course_name;
+  if (data.section) lastSection = data.section;
   if (btnSimulate) btnSimulate.disabled = false;
   if (btnRotate) btnRotate.disabled = false;
 
@@ -2997,6 +3009,11 @@ function renderAttendanceInactiveState() {
   } else {
     if (btnExport) btnExport.disabled = true;
     if (btnExportLabel) btnExportLabel.textContent = "Export CSV";
+  }
+
+  const btnExportMatrix = document.getElementById("btn-export-matrix");
+  if (btnExportMatrix) {
+    btnExportMatrix.disabled = !(lastCourseName || lastEndedSessionId);
   }
 
   if (btnSimulate) btnSimulate.disabled = true;
@@ -3116,7 +3133,7 @@ function renderAttendanceRoster(roster, newIds = new Set()) {
     : roster;
 
   if (displayList.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="att-empty-row">No matching students found for "${escapeHtml(filterQuery)}".</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="att-empty-row">No matching students found for "${escapeHtml(filterQuery)}".</td></tr>`;
     return;
   }
 
@@ -3133,8 +3150,49 @@ function renderAttendanceRoster(roster, newIds = new Set()) {
       <td style="font-weight: 600;">${escapeHtml(r.student_name)}</td>
       <td style="font-size: 12px; color: #64748b;">${escapeHtml(timeFormatted)}</td>
       <td><span class="att-status-pill">Verified Present</span></td>
+      <td>
+        <button type="button" class="att-edit-name-btn" data-id="${escapeHtml(r.student_id)}" data-name="${escapeHtml(r.student_name)}" title="Edit Student Name" style="background:#f1f5f9; border:1px solid #cbd5e1; border-radius:6px; cursor:pointer; padding:3px 8px; font-size:11px; font-weight:600; color:#2563eb;">
+          Edit
+        </button>
+      </td>
     `;
     tbody.appendChild(tr);
+  });
+
+  tbody.querySelectorAll(".att-edit-name-btn").forEach(btn => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const sId = btn.getAttribute("data-id");
+      const currentName = btn.getAttribute("data-name");
+      const newName = prompt(`Edit student name for ${sId}:`, currentName);
+      if (newName && newName.trim() && newName.trim() !== currentName) {
+        try {
+          const course = (activeAttendanceSession && activeAttendanceSession.course_name) || lastCourseName || "Course";
+          const sec = (activeAttendanceSession && activeAttendanceSession.section) || lastSection || "Section A";
+          const res = await fetch("/api/attendance/student/update-name", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              course_name: course,
+              section: sec,
+              student_id: sId,
+              new_name: newName.trim()
+            })
+          });
+          const data = await res.json();
+          if (data.success) {
+            const item = attendanceRoster.find(x => x.student_id === sId);
+            if (item) item.student_name = newName.trim();
+            renderAttendanceRoster(attendanceRoster);
+            showAttendanceToast(`Updated name for ${sId} to "${newName.trim()}"`, "success");
+          } else {
+            alert(data.error || "Failed to update student name.");
+          }
+        } catch (err) {
+          alert("Network error updating student name.");
+        }
+      }
+    });
   });
 }
 
@@ -3369,6 +3427,16 @@ function initAttendanceModule() {
       return;
     }
     downloadAttendanceCsv(targetId);
+  });
+
+  document.getElementById("btn-export-matrix")?.addEventListener("click", () => {
+    const course = (activeAttendanceSession && activeAttendanceSession.course_name) || lastCourseName;
+    const sec = (activeAttendanceSession && activeAttendanceSession.section) || lastSection || "Section A";
+    if (!course) {
+      alert("No course attendance records found to export.");
+      return;
+    }
+    window.location.href = `/api/attendance/export/matrix?course_name=${encodeURIComponent(course)}&section=${encodeURIComponent(sec)}`;
   });
 
   document.getElementById("att-roster-search-input")?.addEventListener("input", () => {
@@ -3748,10 +3816,25 @@ function initEmailCopilot() {
   const urlParams = new URLSearchParams(window.location.search);
   if (urlParams.get("google_auth") === "success") {
     const userEmail = urlParams.get("email") || "Google Account";
+    const calSynced = urlParams.get("cal_synced") === "1";
+    const calWarning = urlParams.get("cal_warning") || "";
+    if (calSynced) {
+      lastGoogleCalSyncAt = Date.now();
+    }
     window.history.replaceState({}, document.title, window.location.pathname + "#inbox");
     document.getElementById("nav-btn-inbox")?.click();
+    fetchCalendarEvents();
+    if (typeof fetchNotifications === "function") fetchNotifications();
     setTimeout(() => {
-      alert(`Successfully signed in with Google (${userEmail})!\nYour Gmail mailbox is connected and synchronized.`);
+      if (calWarning) {
+        alert(
+          `Successfully signed in with Google (${userEmail})!\nGmail mailbox is connected and synchronized.\n\nGoogle Calendar Notice:\n${calWarning}`
+        );
+      } else {
+        alert(
+          `Successfully signed in with Google (${userEmail})!\nYour Gmail mailbox and Google Calendar are connected and synchronized.`
+        );
+      }
     }, 200);
   } else if (urlParams.get("google_error")) {
     const err = urlParams.get("google_error");
@@ -3815,8 +3898,11 @@ function initEmailCopilot() {
       const data = await res.json();
       if (data.success) {
         topGooglePopover?.classList.add("hidden");
+        lastGoogleCalSyncAt = 0;
         await fetchEmailAccount();
         await fetchEmailInbox();
+        await fetchCalendarEvents();
+        if (typeof fetchNotifications === "function") fetchNotifications();
       }
     } catch (e) {
       alert("Error logging out: " + e.message);
@@ -4254,9 +4340,12 @@ function initEmailCopilot() {
       });
       const data = await res.json();
       if (data.success) {
+        lastGoogleCalSyncAt = 0;
         closeLinkModal();
         await fetchEmailAccount();
         await syncEmailInbox();
+        await fetchCalendarEvents();
+        if (typeof fetchNotifications === "function") fetchNotifications();
       }
     } catch (e) {
       alert("Error disconnecting account: " + e.message);
@@ -4281,9 +4370,12 @@ function initEmailCopilot() {
       });
       const data = await res.json();
       if (data.success) {
+        lastGoogleCalSyncAt = 0;
         closeLinkModal();
         await fetchEmailAccount();
         await syncEmailInbox();
+        await fetchCalendarEvents();
+        if (typeof fetchNotifications === "function") fetchNotifications();
       }
     } catch (e) {
       alert("Error disconnecting account: " + e.message);
@@ -4698,11 +4790,23 @@ async function fetchEmailAccount() {
 
       // Sidebar profile card: reflect the signed-in Google account
       updateSidebarUserCard(isGoogleOAuth, data.email || "");
+
+      // Sync calendar automatically on startup when signed in with Google OAuth
+      updateCalendarGoogleStatusUI(isGoogleOAuth ? (data.email || "") : "");
+      if (isGoogleOAuth) {
+        if (!lastGoogleCalSyncAt) {
+          syncGoogleCalendarAuto({ silent: true });
+        }
+      } else {
+        lastGoogleCalSyncAt = 0;
+      }
     }
   } catch (e) {
     if (statusLabel) statusLabel.textContent = "Sandbox: demo.executive@local.ai";
     if (linkAccountBtn) linkAccountBtn.style.display = "inline-flex";
     updateSidebarAccount(false, "");
+    updateCalendarGoogleStatusUI("");
+    lastGoogleCalSyncAt = 0;
   }
 }
 
@@ -4747,6 +4851,9 @@ async function syncEmailInbox() {
     }
     await fetchEmailAccount();
     await fetchEmailInbox();
+    if (typeof isGoogleOAuthConnected === "function" && isGoogleOAuthConnected()) {
+      syncGoogleCalendarAuto({ force: true, silent: true });
+    }
   } catch (e) {
     console.warn("Sync failed:", e);
   } finally {
@@ -5792,6 +5899,80 @@ function dispatchQuickReplyWithUndo(payload) {
 let cachedCalendarEvents = [];
 let activeCalendarFilter = "all";
 let calendarSearchQuery = "";
+let lastGoogleCalSyncAt = 0;
+let googleCalSyncInFlight = null;
+
+function isGoogleOAuthConnected() {
+  return activeAccountType === "google_oauth" || activeAccountType === "google";
+}
+
+function updateCalendarGoogleStatusUI(email = "") {
+  const badge = document.getElementById("cal-google-status-badge");
+  if (!badge) return;
+  if (isGoogleOAuthConnected()) {
+    badge.style.display = "inline-flex";
+    badge.textContent = email ? `Google Calendar: ${email}` : "Google Calendar Connected";
+    badge.title = "Events sync automatically with your connected Google Calendar";
+  } else {
+    badge.style.display = "none";
+  }
+}
+
+async function syncGoogleCalendarAuto(options = {}) {
+  const { force = false, silent = true, showFeedbackToast = false } = options;
+  if (!isGoogleOAuthConnected()) return { success: false, skipped: true };
+
+  const now = Date.now();
+  if (!force && lastGoogleCalSyncAt > 0 && now - lastGoogleCalSyncAt < 20000) {
+    return { success: true, cached: true };
+  }
+  if (googleCalSyncInFlight) return googleCalSyncInFlight;
+
+  const refreshBtn = document.getElementById("btn-refresh-calendar");
+  if (refreshBtn && !silent) refreshBtn.classList.add("spinning");
+
+  googleCalSyncInFlight = (async () => {
+    try {
+      const res = await fetch("/api/calendar/google/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ calendar_id_or_url: "primary" })
+      });
+      const data = await res.json();
+      if (data.success) {
+        lastGoogleCalSyncAt = Date.now();
+        await fetchCalendarEvents();
+        if (typeof fetchNotifications === "function") {
+          fetchNotifications();
+        }
+        if (showFeedbackToast) {
+          showSystemToast(`Synced ${data.synced_count || 0} Google Calendar event(s)`);
+        }
+      } else if (!silent) {
+        alert("Google Calendar Sync Notice:\n\n" + (data.error || "Google Calendar sync failed."));
+      } else if (showFeedbackToast) {
+        showSystemToast(data.error || "Google Calendar sync failed");
+      } else if (data.error) {
+        console.warn("Google Calendar auto-sync notice:", data.error);
+      }
+      return data;
+    } catch (err) {
+      if (!silent) {
+        alert("Google Calendar Sync Error:\n\n" + err.message);
+      } else if (showFeedbackToast) {
+        showSystemToast("Calendar sync error: " + err.message);
+      } else {
+        console.warn("Google Calendar auto-sync failed:", err);
+      }
+      return { success: false, error: err.message };
+    } finally {
+      googleCalSyncInFlight = null;
+      if (refreshBtn) refreshBtn.classList.remove("spinning");
+    }
+  })();
+
+  return googleCalSyncInFlight;
+}
 
 function formatCalendarEventDateTime(isoStr) {
   if (!isoStr) return { month: "CAL", day: "--", time: "--", isToday: false, isTomorrow: false, isPast: false, relText: "" };
@@ -5823,10 +6004,48 @@ function formatCalendarEventDateTime(isoStr) {
   }
 }
 
+function updateCalendarSummaryStats(events) {
+  const totalEl = document.getElementById("cal-stat-total");
+  const todayEl = document.getElementById("cal-stat-today");
+  const upcomingEl = document.getElementById("cal-stat-upcoming-7d");
+  const splitEl = document.getElementById("cal-stat-source-split");
+
+  const now = new Date();
+  const todayStr = now.toDateString();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const sevenDaysEnd = new Date(todayMidnight);
+  sevenDaysEnd.setDate(sevenDaysEnd.getDate() + 7);
+  sevenDaysEnd.setHours(23, 59, 59, 999);
+
+  let todayCount = 0;
+  let upcoming7Count = 0;
+  let googleCount = 0;
+  let localCount = 0;
+
+  (events || []).forEach(ev => {
+    const src = (ev.source || "local").toLowerCase();
+    if (src === "google") googleCount += 1;
+    else localCount += 1;
+
+    const d = new Date(ev.start_time);
+    if (!isNaN(d.getTime())) {
+      if (d.toDateString() === todayStr) todayCount += 1;
+      if (d >= todayMidnight && d <= sevenDaysEnd) upcoming7Count += 1;
+    }
+  });
+
+  if (totalEl) totalEl.textContent = String((events || []).length);
+  if (todayEl) todayEl.textContent = String(todayCount);
+  if (upcomingEl) upcomingEl.textContent = String(upcoming7Count);
+  if (splitEl) splitEl.textContent = `${googleCount} / ${localCount}`;
+}
+
 function renderCalendarEventsList() {
   const container = document.getElementById("calendar-events-container");
   const countBadge = document.getElementById("cal-total-count");
   if (!container) return;
+
+  updateCalendarSummaryStats(cachedCalendarEvents);
 
   if (countBadge) {
     countBadge.textContent = `${cachedCalendarEvents.length} Event${cachedCalendarEvents.length !== 1 ? "s" : ""}`;
@@ -5863,7 +6082,7 @@ function renderCalendarEventsList() {
 
   if (!filtered.length) {
     const emptyMsg = calendarSearchQuery
-      ? `No events matching "${calendarSearchQuery}".`
+      ? `No events matching "${escapeHtml(calendarSearchQuery)}".`
       : activeCalendarFilter === "today"
       ? "No events scheduled for today."
       : "No upcoming calendar events found.";
@@ -5890,6 +6109,13 @@ function renderCalendarEventsList() {
     if (startMeta.isToday) relBadgeClass = "cal-rel-today";
     else if (startMeta.isTomorrow) relBadgeClass = "cal-rel-tomorrow";
     else if (startMeta.isPast) relBadgeClass = "cal-rel-past";
+
+    const rawSource = (ev.source || "local").toLowerCase();
+    const srcClass = rawSource === "google" ? "cal-source-google" : rawSource === "ical" ? "cal-source-ical" : "cal-source-local";
+    const srcLabel = rawSource === "google" ? "Google" : rawSource === "ical" ? "iCal" : "Local";
+    const seriesBtnHtml = ev.series_id
+      ? `<button type="button" class="cal-series-del-btn" data-series-id="${escapeHtml(ev.series_id)}" title="Delete all events in this recurring series">Delete Series</button>`
+      : "";
 
     const row = document.createElement("div");
     row.className = "cal-event-row";
@@ -5922,13 +6148,13 @@ function renderCalendarEventsList() {
         <span class="cal-event-rel-badge ${relBadgeClass}">${startMeta.relText}</span>
       </div>
       <div class="cal-event-info-col">
-        <div class="cal-event-title" title="${escapeHtml(ev.title)}">${escapeHtml(ev.title)}</div>
+        <div class="cal-event-title" title="${escapeHtml(ev.title || "")}">${escapeHtml(ev.title || "")}</div>
         ${ev.description ? `<div class="cal-event-desc" title="${escapeHtml(ev.description)}">${escapeHtml(ev.description)}</div>` : ""}
       </div>
-      ${recBadge}${srcBadge}
+      ${recBadge}<span class="cal-event-source-chip ${srcClass}">${srcLabel}</span>
       <span class="cal-event-status-chip">Confirmed</span>
-      ${delSeriesBtnHtml}
-      <button class="cal-event-del-btn" title="Delete this occurrence" data-event-id="${ev.id}">
+      ${seriesBtnHtml || delSeriesBtnHtml}
+      <button class="cal-event-del-btn" title="Delete event" data-event-id="${ev.id}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polyline points="3 6 5 6 21 6"></polyline>
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -5936,6 +6162,10 @@ function renderCalendarEventsList() {
       </button>
     `;
 
+    row.querySelector(".cal-series-del-btn")?.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      await deleteCalendarSeries(ev.series_id, ev.title);
+    });
     row.querySelector(".btn-cal-del-series")?.addEventListener("click", async (e) => {
       e.stopPropagation();
       await deleteCalendarEvent(ev.id, ev.title, true, ev.recurrence);
@@ -5960,7 +6190,13 @@ async function deleteCalendarEvent(eventId, eventTitle, deleteSeries = false, re
     const res = await fetch(url, { method: "DELETE" });
     const data = await res.json();
     if (data.success) {
-      await fetchCalendarEvents();
+      cachedCalendarEvents = cachedCalendarEvents.filter(ev => ev.id !== eventId);
+      if (data.series_deleted) {
+        await fetchCalendarEvents();
+      } else {
+        renderCalendarEventsList();
+      }
+      if (typeof fetchNotifications === "function") fetchNotifications();
       const msg = data.series_deleted
         ? `Deleted entire series "${eventTitle}" (${data.deleted_count || 1} occurrences)`
         : `Deleted event: "${eventTitle}"`;
@@ -5970,6 +6206,25 @@ async function deleteCalendarEvent(eventId, eventTitle, deleteSeries = false, re
     }
   } catch (err) {
     alert("Error deleting event: " + err.message);
+  }
+}
+
+async function deleteCalendarSeries(seriesId, eventTitle) {
+  if (!seriesId) return;
+  if (!confirm(`Delete all occurrences in the recurring series "${eventTitle}"?`)) return;
+  try {
+    const res = await fetch(`/api/calendar/series/${encodeURIComponent(seriesId)}`, { method: "DELETE" });
+    const data = await res.json();
+    if (data.success) {
+      cachedCalendarEvents = cachedCalendarEvents.filter(ev => ev.series_id !== seriesId);
+      renderCalendarEventsList();
+      if (typeof fetchNotifications === "function") fetchNotifications();
+      showSystemToast(`Deleted ${data.deleted_count || 0} recurring event(s) in "${eventTitle}"`);
+    } else {
+      alert("Error deleting series: " + (data.error || "Unknown"));
+    }
+  } catch (err) {
+    alert("Error deleting series: " + err.message);
   }
 }
 
@@ -6007,6 +6262,10 @@ function _updateCalendarKPIs(events) {
     else localCnt++;
   });
   const setKpi = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setKpi("cal-stat-total", list.length);
+  setKpi("cal-stat-today", todayCnt);
+  setKpi("cal-stat-upcoming-7d", upcomingCnt);
+  setKpi("cal-stat-source-split", `${googleCnt} / ${localCnt}`);
   setKpi("cal-kpi-total", list.length);
   setKpi("cal-kpi-today", todayCnt);
   setKpi("cal-kpi-upcoming", upcomingCnt);
@@ -6116,9 +6375,13 @@ function initCalendarSchedulerControls() {
   });
 
   // Refresh button
-  document.getElementById("btn-refresh-calendar")?.addEventListener("click", () => {
-    fetchCalendarEvents();
-    showSystemToast("Calendar schedule refreshed");
+  document.getElementById("btn-refresh-calendar")?.addEventListener("click", async () => {
+    if (isGoogleOAuthConnected()) {
+      await syncGoogleCalendarAuto({ force: true, silent: false, showFeedbackToast: true });
+    } else {
+      await fetchCalendarEvents();
+      showSystemToast("Calendar schedule refreshed");
+    }
   });
 
   // Toggle button (scroll to or focus sidebar)
@@ -6128,17 +6391,44 @@ function initCalendarSchedulerControls() {
     titleInput?.scrollIntoView({ behavior: "smooth", block: "center" });
   });
 
+  // Recurrence selector controls
+  const recurrenceSelect = document.getElementById("cal-recurrence");
+  const weeklyDaysGroup = document.getElementById("cal-weekly-days-group");
+  const weekdayChips = document.querySelectorAll(".cal-weekday-chip");
+
+  recurrenceSelect?.addEventListener("change", () => {
+    const val = recurrenceSelect.value;
+    if (val === "weekly") {
+      weeklyDaysGroup?.classList.remove("hidden");
+      const activeAny = Array.from(weekdayChips).some(c => c.classList.contains("active"));
+      if (!activeAny) {
+        const startVal = document.getElementById("cal-start")?.value;
+        const d = startVal ? new Date(startVal) : new Date();
+        // Convert JS getDay (0=Sun..6=Sat) to Python weekday (0=Mon..6=Sun)
+        const pyDay = isNaN(d.getTime()) ? 0 : (d.getDay() + 6) % 7;
+        document.querySelector(`.cal-weekday-chip[data-day="${pyDay}"]`)?.classList.add("active");
+      }
+    } else {
+      weeklyDaysGroup?.classList.add("hidden");
+    }
+  });
+
+  weekdayChips.forEach(chip => {
+    chip.addEventListener("click", () => {
+      chip.classList.toggle("active");
+    });
+  });
+
   // Schedule event button
   document.getElementById("btn-schedule-event")?.addEventListener("click", async () => {
     const title = document.getElementById("cal-title")?.value.trim();
     let start_time = document.getElementById("cal-start")?.value.trim();
     let end_time = document.getElementById("cal-end")?.value.trim();
     const description = document.getElementById("cal-desc")?.value.trim() || "";
-    const frequency = document.getElementById("cal-frequency")?.value || "none";
-    const repeat_until = document.getElementById("cal-repeat-until")?.value || "";
-    const weekdays = Array.from(document.querySelectorAll("#cal-weekdays-row .cal-day-chip.active"))
-      .map((el) => el.dataset.day)
-      .filter(Boolean);
+    const recurrence = recurrenceSelect?.value || "none";
+    const custom_days = recurrence === "weekly"
+      ? Array.from(document.querySelectorAll(".cal-weekday-chip.active")).map(c => Number(c.dataset.day))
+      : undefined;
 
     if (!title) return alert("Please enter an event title.");
     if (!start_time || !end_time) return alert("Please select both start and end times.");
@@ -6151,7 +6441,7 @@ function initCalendarSchedulerControls() {
     if (endDt <= startDt) {
       return alert("End time must be after start time.");
     }
-    if (frequency === "weekly" && weekdays.length === 0) {
+    if (recurrence === "weekly" && (!custom_days || custom_days.length === 0)) {
       return alert("Please select at least one day of the week for Weekly recurrence.");
     }
 
@@ -6163,29 +6453,23 @@ function initCalendarSchedulerControls() {
       const res = await fetch("/api/calendar/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          start_time,
-          end_time,
-          description,
-          frequency,
-          weekdays: frequency === "weekly" ? weekdays : null,
-          repeat_until: frequency !== "none" ? repeat_until : null,
-        })
+        body: JSON.stringify({ title, start_time, end_time, description, recurrence, custom_days })
       });
       const data = await res.json();
 
       if (data.success) {
-        const countNote = (data.created_count || 1) > 1 ? ` (${data.created_count} occurrences)` : "";
-        const syncNote = data.google_synced
-          ? " · synced to Google Calendar"
-          : " · saved locally (enable Google Calendar API to sync to phone)";
+        const countNote = (data.created_count && data.created_count > 1) ? ` (${data.created_count} occurrences)` : "";
+        const syncNote = data.google_synced ? " · synced to Google Calendar" : "";
         showSystemToast(`Scheduled "${title}"${countNote}${syncNote}`);
         const titleEl = document.getElementById("cal-title");
         const descEl = document.getElementById("cal-desc");
         if (titleEl) titleEl.value = "";
         if (descEl) descEl.value = "";
-        fetchCalendarEvents();
+        if (recurrenceSelect) recurrenceSelect.value = "none";
+        weeklyDaysGroup?.classList.add("hidden");
+        weekdayChips.forEach(c => c.classList.remove("active"));
+        await fetchCalendarEvents();
+        if (typeof fetchNotifications === "function") fetchNotifications();
       } else {
         alert("Scheduling error: " + (data.error || "Conflict detected"));
       }
@@ -6517,8 +6801,20 @@ function initGoogleCalendarSync() {
   btnModeRest?.addEventListener("click", () => setMode("rest"));
 
   const loadSavedSettings = () => {
+    const oauthBanner = document.getElementById("gcal-oauth-connected-banner");
+    const oauthBannerEmail = document.getElementById("gcal-oauth-banner-email");
+    const googleConnected = isGoogleOAuthConnected();
+    if (oauthBanner) {
+      if (googleConnected) {
+        oauthBanner.style.display = "block";
+        if (oauthBannerEmail) oauthBannerEmail.textContent = activeConnectedEmail || "Active Session";
+      } else {
+        oauthBanner.style.display = "none";
+      }
+    }
+
     try {
-      const savedMode = localStorage.getItem("gcal_sync_mode") || "ical";
+      const savedMode = localStorage.getItem("gcal_sync_mode");
       const savedSource = localStorage.getItem("gcal_sync_source") || "";
       const savedCalId = localStorage.getItem("gcal_sync_calid") || "primary";
       const savedApiKey = localStorage.getItem("gcal_sync_apikey") || "";
@@ -6529,9 +6825,11 @@ function initGoogleCalendarSync() {
       if (inputApiKey && savedApiKey) inputApiKey.value = savedApiKey;
       if (inputToken && savedToken) inputToken.value = savedToken;
 
-      setMode(savedMode);
+      const defaultMode = googleConnected ? "rest" : "ical";
+      const initialMode = (googleConnected && !savedSource) ? "rest" : (savedMode || defaultMode);
+      setMode(initialMode);
     } catch (_) {
-      setMode("ical");
+      setMode(googleConnected ? "rest" : "ical");
     }
   };
 
@@ -6619,12 +6917,12 @@ function initGoogleCalendarSync() {
       apiKeyPayload = inputApiKey?.value.trim() || undefined;
       tokenPayload = inputToken?.value.trim() || undefined;
 
-      if (!apiKeyPayload && !tokenPayload) {
+      if (!apiKeyPayload && !tokenPayload && !isGoogleOAuthConnected()) {
         if (feedbackEl) {
           feedbackEl.style.display = "block";
           feedbackEl.style.background = "#fef2f2";
           feedbackEl.style.color = "#991b1b";
-          feedbackEl.textContent = "REST API v3 requires a Google Cloud API Key or an OAuth Bearer Token.";
+          feedbackEl.textContent = "REST API v3 requires a Google Cloud API Key or an OAuth Bearer Token (or sign in with Google).";
         }
         return;
       }
@@ -6696,271 +6994,140 @@ function initGoogleCalendarSync() {
 // ----------------------------------------------------------------------------
 // Tasks & Audit Logs
 // ----------------------------------------------------------------------------
-let cachedTasksList = [];
-let activeTaskStatusFilter = "all";
-let taskSearchQuery = "";
-let tasksControlsInitialized = false;
-let pendingInlineTaskPlan = null;
+let cachedTasksRecords = [];
+let activeTaskFilter = "all";
+let tasksSearchQuery = "";
 
-function initTasksControls() {
-  if (tasksControlsInitialized) return;
-  tasksControlsInitialized = true;
+function updateTasksSummaryStats(tasks) {
+  const totalEl = document.getElementById("tasks-stat-total");
+  const completedEl = document.getElementById("tasks-stat-completed");
+  const pendingEl = document.getElementById("tasks-stat-pending");
+  const failedEl = document.getElementById("tasks-stat-failed");
 
-  document.getElementById("btn-tasks-refresh")?.addEventListener("click", fetchTasksList);
-  document.getElementById("btn-tasks-new-trigger")?.addEventListener("click", () => {
-    const inp = document.getElementById("tasks-quick-goal-input");
-    inp?.focus();
-    inp?.scrollIntoView({ behavior: "smooth", block: "center" });
+  let completed = 0;
+  let pending = 0;
+  let failed = 0;
+
+  (tasks || []).forEach(t => {
+    const st = (t.status || "").toUpperCase();
+    if (st === "COMPLETED") completed += 1;
+    else if (st === "FAILED" || st === "CANCELLED") failed += 1;
+    else pending += 1;
   });
 
-  document.getElementById("btn-tasks-plan-cancel")?.addEventListener("click", () => {
-    pendingInlineTaskPlan = null;
-    document.getElementById("tasks-plan-preview")?.classList.add("hidden");
-  });
+  if (totalEl) totalEl.textContent = String((tasks || []).length);
+  if (completedEl) completedEl.textContent = String(completed);
+  if (pendingEl) pendingEl.textContent = String(pending);
+  if (failedEl) failedEl.textContent = String(failed);
+}
 
-  document.getElementById("btn-tasks-plan-execute")?.addEventListener("click", async () => {
-    if (!pendingInlineTaskPlan) return;
-    const execBtn = document.getElementById("btn-tasks-plan-execute");
-    if (execBtn) {
-      execBtn.disabled = true;
-      execBtn.textContent = "Executing...";
-    }
-    try {
-      const res = await fetch("/api/tasks/execute", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          goal: pendingInlineTaskPlan.goal,
-          steps: pendingInlineTaskPlan.steps,
-          approved: true,
-        }),
-      });
-      const data = await res.json();
-      if (data.success || data.status === "COMPLETED") {
-        showSystemToast(`Task ${data.task_id || ""} executed (${data.status || "DONE"})`);
-        pendingInlineTaskPlan = null;
-        document.getElementById("tasks-plan-preview")?.classList.add("hidden");
-        const inp = document.getElementById("tasks-quick-goal-input");
-        if (inp) inp.value = "";
-        await fetchTasksList();
-      } else {
-        alert("Task execution notice: " + (data.error || data.summary || "Execution failed"));
-        await fetchTasksList();
-      }
-    } catch (err) {
-      alert("Task execution error: " + err.message);
-    } finally {
-      if (execBtn) {
-        execBtn.disabled = false;
-        execBtn.textContent = "Approve & Execute";
-      }
-    }
-  });
+function openTaskInspectModal(task) {
+  const modal = document.getElementById("task-inspect-modal");
+  const badge = document.getElementById("task-inspect-status-badge");
+  const idEl = document.getElementById("task-inspect-id");
+  const goalEl = document.getElementById("task-inspect-goal");
+  const metaEl = document.getElementById("task-inspect-meta");
+  const stepsEl = document.getElementById("task-inspect-steps-container");
+  if (!modal || !stepsEl) return;
 
-  const runPlanFromInput = async () => {
-    const inp = document.getElementById("tasks-quick-goal-input");
-    const goal = inp?.value.trim();
-    if (!goal) {
-      inp?.focus();
-      return;
-    }
-    const runBtn = document.getElementById("btn-tasks-quick-run");
-    const previewBox = document.getElementById("tasks-plan-preview");
-    const previewTitle = document.getElementById("tasks-plan-title");
-    const previewBody = document.getElementById("tasks-plan-body");
-    const execBtn = document.getElementById("btn-tasks-plan-execute");
+  const st = (task.status || "PENDING").toUpperCase();
+  if (badge) {
+    badge.textContent = st;
+    badge.className = "risk-badge " + (st === "COMPLETED" ? "risk-low" : (st === "FAILED" || st === "CANCELLED") ? "risk-high" : "risk-med");
+  }
+  if (idEl) idEl.textContent = task.task_id || "";
+  if (goalEl) goalEl.textContent = task.user_request || task.goal || "Task Execution Details";
+  if (metaEl) {
+    const errText = task.error_summary ? ` • ${task.error_summary}` : "";
+    metaEl.textContent = `Created: ${task.created_at || "—"}${errText}`;
+  }
 
-    if (runBtn) {
-      runBtn.disabled = true;
-      runBtn.textContent = "Planning...";
-    }
-    try {
-      const res = await fetch("/api/tasks/plan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ goal }),
-      });
-      const data = await res.json();
-      if (previewBox && previewTitle && previewBody) {
-        previewBox.classList.remove("hidden");
-        const steps = Array.isArray(data.steps) ? data.steps : [];
-        if (steps.length > 0) {
-          pendingInlineTaskPlan = { goal, steps };
-          previewTitle.textContent = `Plan Ready (${steps.length} step${steps.length === 1 ? "" : "s"} · Risk: ${String(data.cumulative_risk || "low").toUpperCase()})`;
-          previewBody.innerHTML = steps.map((s, idx) =>
-            `<div style="padding:4px 0; border-bottom:1px solid #f1f5f9;"><strong>${idx + 1}. ${escapeHtml(s.action || "step")}</strong> — ${escapeHtml(s.description || s.target || "")}</div>`
-          ).join("");
-          if (execBtn) execBtn.style.display = "inline-flex";
-        } else {
-          pendingInlineTaskPlan = null;
-          previewTitle.textContent = "No Automated Steps Generated";
-          previewBody.innerHTML = `${escapeHtml(data.summary || "No automated steps matched.")}
-            <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="pill-btn pill-btn-dark btn-sm" id="btn-tasks-fallback-add">+ Create as Tracked Task</button>
-              <button class="pill-btn pill-btn-outline btn-sm" onclick="document.querySelector('.nav-item[data-tab=\\'tab-workspaces\\']')?.click()">Configure Workspaces &rarr;</button>
-            </div>`;
-          previewBody.querySelector("#btn-tasks-fallback-add")?.addEventListener("click", () => addDirectTask(goal));
-          if (execBtn) execBtn.style.display = "none";
-        }
-      }
-    } catch (err) {
-      alert("Planning error: " + err.message);
-    } finally {
-      if (runBtn) {
-        runBtn.disabled = false;
-        runBtn.textContent = "Plan & Run Task";
-      }
-    }
-  };
+  const steps = task.steps || [];
+  if (!steps.length) {
+    stepsEl.innerHTML = `<div style="padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 12.5px; color: #64748b;">No step logs recorded yet. Click <strong>Run</strong> to plan and execute this task.</div>`;
+  } else {
+    stepsEl.innerHTML = steps.map(s => {
+      const sStatus = (s.status || "PENDING").toUpperCase();
+      const sBadge = sStatus === "SUCCESS" ? "risk-low" : sStatus === "FAILED" ? "risk-high" : "risk-med";
+      const argsStr = typeof s.arguments === "string" ? s.arguments : JSON.stringify(s.arguments || {});
+      const outStr = s.error_info ? `Error: ${s.error_info}` : (s.output ? JSON.stringify(s.output) : "");
+      return `
+        <div style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; background: #f8fafc;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+            <span style="font-weight: 700; font-size: 12.5px; color: #0f172a;">#${s.step_order || 1} &middot; <code>${escapeHtml(s.action || "")}</code></span>
+            <span class="risk-badge ${sBadge}">${escapeHtml(sStatus)}</span>
+          </div>
+          <div style="font-family: var(--font-mono); font-size: 11px; color: #475569; word-break: break-word;">Args: ${escapeHtml(argsStr)}</div>
+          ${outStr ? `<div style="font-family: var(--font-mono); font-size: 11px; color: ${s.error_info ? "#b91c1c" : "#15803d"}; margin-top: 4px; word-break: break-word;">${escapeHtml(outStr)}</div>` : ""}
+        </div>
+      `;
+    }).join("");
+  }
 
-  const addDirectTask = async (goalText) => {
-    const inp = document.getElementById("tasks-quick-goal-input");
-    const goal = (goalText || inp?.value || "").trim();
-    if (!goal) {
-      inp?.focus();
-      return;
-    }
-    const addBtn = document.getElementById("btn-tasks-quick-add");
-    if (addBtn) {
-      addBtn.disabled = true;
-      addBtn.textContent = "Adding...";
-    }
-    try {
-      const res = await fetch("/api/tasks/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ goal, status: "PENDING" }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        showSystemToast(`Task added: "${goal}"`);
-        if (inp) inp.value = "";
-        document.getElementById("tasks-plan-preview")?.classList.add("hidden");
-        await fetchTasksList();
-      } else {
-        alert("Failed to add task: " + (data.detail || data.error || "Unknown"));
-      }
-    } catch (err) {
-      alert("Error adding task: " + err.message);
-    } finally {
-      if (addBtn) {
-        addBtn.disabled = false;
-        addBtn.textContent = "+ Add Task";
-      }
-    }
-  };
-
-  document.getElementById("btn-tasks-quick-add")?.addEventListener("click", () => addDirectTask());
-  document.getElementById("btn-tasks-quick-run")?.addEventListener("click", runPlanFromInput);
-  document.getElementById("tasks-quick-goal-input")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      runPlanFromInput();
-    }
-  });
-
-  document.querySelectorAll("#tasks-filter-pills .storage-pill").forEach((pill) => {
-    pill.addEventListener("click", () => {
-      document.querySelectorAll("#tasks-filter-pills .storage-pill").forEach((p) => p.classList.remove("active"));
-      pill.classList.add("active");
-      activeTaskStatusFilter = pill.dataset.taskFilter || "all";
-      renderTasksTable();
-    });
-  });
-
-  document.getElementById("tasks-search-input")?.addEventListener("input", (e) => {
-    taskSearchQuery = (e.target.value || "").trim().toLowerCase();
-    renderTasksTable();
-  });
+  modal.classList.remove("hidden");
 }
 
 function renderTasksTable() {
   const tbody = document.getElementById("tasks-table-body");
   if (!tbody) return;
 
-  let list = cachedTasksList || [];
-  if (activeTaskStatusFilter !== "all") {
-    list = list.filter((t) => {
-      const st = String(t.status || "").toUpperCase();
-      if (activeTaskStatusFilter === "PENDING") return st !== "COMPLETED" && st !== "FAILED";
-      return st === activeTaskStatusFilter;
-    });
+  updateTasksSummaryStats(cachedTasksRecords);
+
+  let filtered = [...cachedTasksRecords];
+  if (activeTaskFilter === "completed") {
+    filtered = filtered.filter(t => (t.status || "").toUpperCase() === "COMPLETED");
+  } else if (activeTaskFilter === "pending") {
+    filtered = filtered.filter(t => !["COMPLETED", "FAILED", "CANCELLED"].includes((t.status || "").toUpperCase()));
+  } else if (activeTaskFilter === "failed") {
+    filtered = filtered.filter(t => ["FAILED", "CANCELLED"].includes((t.status || "").toUpperCase()));
   }
-  if (taskSearchQuery) {
-    list = list.filter((t) =>
-      String(t.task_id || "").toLowerCase().includes(taskSearchQuery) ||
-      String(t.goal || "").toLowerCase().includes(taskSearchQuery)
+
+  if (tasksSearchQuery) {
+    const q = tasksSearchQuery.toLowerCase();
+    filtered = filtered.filter(t =>
+      (t.task_id || "").toLowerCase().includes(q) ||
+      (t.user_request || t.goal || "").toLowerCase().includes(q)
     );
   }
 
-  if (!list.length) {
-    tbody.innerHTML = "<tr><td colspan='6' class='text-center' style='padding:24px; color:#64748b;'>No matching task records found.</td></tr>";
+  if (!filtered.length) {
+    tbody.innerHTML = "<tr><td colspan='6' class='text-center' style='padding: 36px; color: #64748b;'>No matching task records found.</td></tr>";
     return;
   }
 
   tbody.innerHTML = "";
-  list.forEach((t) => {
+  filtered.forEach(t => {
     const tr = document.createElement("tr");
-    const statusUpper = String(t.status || "PENDING").toUpperCase();
-    const statusClass = statusUpper === "COMPLETED" ? "risk-low" : statusUpper === "FAILED" ? "risk-high" : "risk-med";
-    const steps = Array.isArray(t.steps) ? t.steps : [];
-    const doneSteps = steps.filter((s) => String(s.status || "").toUpperCase() === "COMPLETED").length;
+    const st = (t.status || "PENDING").toUpperCase();
+    const statusClass = st === "COMPLETED" ? "risk-low" : (st === "FAILED" || st === "CANCELLED") ? "risk-high" : "risk-med";
+    const steps = t.steps || [];
+    const doneSteps = steps.filter(s => (s.status || "").toUpperCase() === "SUCCESS").length;
+    const stepsText = steps.length
+      ? `${doneSteps}/${steps.length} step${steps.length !== 1 ? "s" : ""}`
+      : "0 steps";
+    const goalText = t.user_request || t.goal || "—";
+    const canRun = st !== "COMPLETED" && st !== "RUNNING";
 
     tr.innerHTML = `
-      <td style="font-family:var(--font-mono); font-size:12px;">${escapeHtml(t.task_id)}</td>
-      <td style="max-width:340px;">${escapeHtml(t.goal || "—")}</td>
-      <td style="font-size:12px; color:#475569; white-space:nowrap;">${steps.length ? `${doneSteps}/${steps.length} steps` : "—"}</td>
-      <td><span class="risk-badge ${statusClass}">${escapeHtml(statusUpper)}</span></td>
-      <td style="font-size:12px; color:#64748b; white-space:nowrap;">${escapeHtml(t.created_at || "—")}</td>
-      <td style="text-align:right; white-space:nowrap;">
-        <button class="pill-btn pill-btn-outline btn-sm btn-task-toggle" style="font-size:11px; padding:3px 8px; margin-right:4px;">${statusUpper === "COMPLETED" ? "Reopen" : "Complete"}</button>
-        <button class="pill-btn pill-btn-outline btn-sm btn-task-steps" style="font-size:11px; padding:3px 8px; margin-right:4px;">Steps</button>
-        <button class="pill-btn pill-btn-outline btn-sm btn-task-del" style="font-size:11px; padding:3px 8px; color:#dc2626; border-color:#fecaca;">Delete</button>
+      <td style="font-family:var(--font-mono); font-size:12px;">${escapeHtml(t.task_id || "")}</td>
+      <td style="max-width: 340px; word-break: break-word;">${escapeHtml(goalText)}</td>
+      <td style="font-size:12px; color:#475569;">${stepsText}</td>
+      <td><span class="risk-badge ${statusClass}">${escapeHtml(st)}</span></td>
+      <td style="font-size:12px; color:#64748b; white-space: nowrap;">${escapeHtml(t.created_at || "—")}</td>
+      <td>
+        <div class="tasks-row-actions">
+          <button type="button" class="tasks-act-btn tasks-act-inspect">Inspect</button>
+          ${canRun ? '<button type="button" class="tasks-act-btn tasks-act-run">Run</button>' : ""}
+          <button type="button" class="tasks-act-btn tasks-act-del">Delete</button>
+        </div>
       </td>
     `;
 
-    const detailsTr = document.createElement("tr");
-    detailsTr.className = "hidden";
-    const stepsHtml = steps.length
-      ? steps.map((s, idx) => `
-          <div style="display:flex; justify-content:space-between; gap:10px; padding:5px 8px; border-bottom:1px solid #f1f5f9; font-size:12px;">
-            <span><strong>#${idx + 1} ${escapeHtml(s.action || s.tool || "step")}</strong> — ${escapeHtml(s.description || s.target || "")}</span>
-            <span class="risk-badge ${String(s.status).toUpperCase() === "COMPLETED" ? "risk-low" : "risk-med"}">${escapeHtml(s.status || "PENDING")}</span>
-          </div>
-        `).join("")
-      : `<div style="font-size:12px; color:#64748b; padding:6px;">No step records recorded for this task.</div>`;
-    detailsTr.innerHTML = `<td colspan="6" style="background:#f8fafc; padding:10px 16px;">${stepsHtml}</td>`;
-
-    tr.querySelector(".btn-task-toggle")?.addEventListener("click", async () => {
-      const nextStatus = statusUpper === "COMPLETED" ? "PENDING" : "COMPLETED";
-      const res = await fetch(`/api/tasks/${encodeURIComponent(t.task_id)}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextStatus }),
-      });
-      const d = await res.json();
-      if (d.success) {
-        showSystemToast(`Task ${t.task_id} marked ${nextStatus}`);
-        await fetchTasksList();
-      }
-    });
-
-    tr.querySelector(".btn-task-steps")?.addEventListener("click", () => {
-      detailsTr.classList.toggle("hidden");
-    });
-
-    tr.querySelector(".btn-task-del")?.addEventListener("click", async () => {
-      if (!confirm(`Delete task ${t.task_id}?`)) return;
-      const delRes = await fetch(`/api/tasks/${encodeURIComponent(t.task_id)}`, { method: "DELETE" });
-      const delData = await delRes.json();
-      if (delData.success) {
-        showSystemToast(`Deleted task ${t.task_id}`);
-        await fetchTasksList();
-      }
-    });
+    tr.querySelector(".tasks-act-inspect")?.addEventListener("click", () => openTaskInspectModal(t));
+    tr.querySelector(".tasks-act-run")?.addEventListener("click", () => runExistingTaskRecord(t.task_id, goalText));
+    tr.querySelector(".tasks-act-del")?.addEventListener("click", () => deleteTaskRecord(t.task_id, goalText));
 
     tbody.appendChild(tr);
-    tbody.appendChild(detailsTr);
   });
 }
 
@@ -6972,22 +7139,181 @@ async function fetchTasksList() {
   try {
     const res = await fetch("/api/tasks?limit=50");
     const tasks = await res.json();
-    cachedTasksList = Array.isArray(tasks) ? tasks : [];
-
-    const total = cachedTasksList.length;
-    const completed = cachedTasksList.filter((t) => String(t.status || "").toUpperCase() === "COMPLETED").length;
-    const failed = cachedTasksList.filter((t) => String(t.status || "").toUpperCase() === "FAILED").length;
-    const pending = total - completed - failed;
-    const setKpi = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-    setKpi("tasks-kpi-total", total);
-    setKpi("tasks-kpi-completed", completed);
-    setKpi("tasks-kpi-pending", pending);
-    setKpi("tasks-kpi-failed", failed);
-
+    cachedTasksRecords = Array.isArray(tasks) ? tasks : [];
     renderTasksTable();
   } catch (e) {
-    tbody.innerHTML = `<tr><td colspan='6' class='text-center'>Failed to load tasks: ${e.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan='6' class='text-center'>Failed to load tasks: ${escapeHtml(e.message)}</td></tr>`;
   }
+}
+
+async function runExistingTaskRecord(taskId, goalText) {
+  try {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ approved: true })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showSystemToast(`Task completed (${data.status}): "${goalText}"`);
+    } else {
+      alert("Task execution notice:\n\n" + (data.error || data.error_summary || "Execution finished with errors."));
+    }
+    await fetchTasksList();
+    await fetchAuditLogs();
+  } catch (e) {
+    alert("Error running task: " + e.message);
+  }
+}
+
+async function deleteTaskRecord(taskId, goalText) {
+  if (!confirm(`Delete task "${goalText}" (${taskId})?`)) return;
+  try {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}`, { method: "DELETE" });
+    const data = await res.json();
+    if (data.success) {
+      cachedTasksRecords = cachedTasksRecords.filter(t => t.task_id !== taskId);
+      renderTasksTable();
+      showSystemToast(`Deleted task ${taskId}`);
+    } else {
+      alert("Failed to delete task: " + (data.error || "Unknown error"));
+    }
+  } catch (e) {
+    alert("Error deleting task: " + e.message);
+  }
+}
+
+function initTasksManager() {
+  const goalInput = document.getElementById("task-goal-input");
+  const refreshBtn = document.getElementById("btn-refresh-tasks");
+  const focusNewBtn = document.getElementById("btn-focus-new-task");
+  const addBtn = document.getElementById("btn-add-task-record");
+  const planRunBtn = document.getElementById("btn-plan-run-task");
+  const searchInput = document.getElementById("tasks-search-input");
+  const inspectModal = document.getElementById("task-inspect-modal");
+
+  const closeInspect = () => inspectModal?.classList.add("hidden");
+  document.getElementById("btn-close-task-inspect")?.addEventListener("click", closeInspect);
+  document.getElementById("btn-ok-task-inspect")?.addEventListener("click", closeInspect);
+  inspectModal?.addEventListener("click", (e) => {
+    if (e.target === inspectModal) closeInspect();
+  });
+
+  focusNewBtn?.addEventListener("click", () => {
+    goalInput?.focus();
+    goalInput?.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+
+  refreshBtn?.addEventListener("click", async () => {
+    refreshBtn.classList.add("spinning");
+    try {
+      await fetchTasksList();
+      showSystemToast("Tasks refreshed");
+    } finally {
+      refreshBtn.classList.remove("spinning");
+    }
+  });
+
+  document.querySelectorAll(".tasks-pill").forEach(pill => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll(".tasks-pill").forEach(p => p.classList.remove("active"));
+      pill.classList.add("active");
+      activeTaskFilter = pill.dataset.taskFilter || "all";
+      renderTasksTable();
+    });
+  });
+
+  searchInput?.addEventListener("input", (e) => {
+    tasksSearchQuery = e.target.value.trim();
+    renderTasksTable();
+  });
+
+  addBtn?.addEventListener("click", async () => {
+    const goal = goalInput?.value.trim();
+    if (!goal) {
+      goalInput?.focus();
+      return alert("Please enter a task or automation goal.");
+    }
+    try {
+      addBtn.disabled = true;
+      const res = await fetch("/api/tasks/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goal, auto_plan: true })
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (goalInput) goalInput.value = "";
+        showSystemToast(`Added task: "${goal}"`);
+        await fetchTasksList();
+      } else {
+        alert("Failed to add task: " + (data.error || "Unknown error"));
+      }
+    } catch (e) {
+      alert("Error adding task: " + e.message);
+    } finally {
+      addBtn.disabled = false;
+    }
+  });
+
+  planRunBtn?.addEventListener("click", async () => {
+    const goal = goalInput?.value.trim();
+    if (!goal) {
+      goalInput?.focus();
+      return alert("Please enter a task or automation goal.");
+    }
+    try {
+      planRunBtn.disabled = true;
+      planRunBtn.textContent = "Planning...";
+      const planRes = await fetch("/api/tasks/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goal })
+      });
+      const planData = await planRes.json();
+      if (!planData.success) {
+        alert("Planning failed: " + (planData.error || "Unable to plan goal"));
+        return;
+      }
+      if (!planData.steps || !planData.steps.length) {
+        alert(planData.summary || "No executable steps matched that goal. Use '+ Add Task' to track it or reference a workspace/action.");
+        return;
+      }
+      if (planData.requires_approval) {
+        const ok = confirm(
+          `Approval Required (${planData.cumulative_risk?.toUpperCase() || "MEDIUM/HIGH"} Risk):\n\n` +
+          `${planData.summary || goal}\n\nProceed with execution?`
+        );
+        if (!ok) return;
+      }
+
+      planRunBtn.textContent = "Running...";
+      const execRes = await fetch("/api/tasks/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          task_id: planData.task_id,
+          goal,
+          steps: planData.steps,
+          approved: true
+        })
+      });
+      const execData = await execRes.json();
+      if (goalInput) goalInput.value = "";
+      if (execData.success) {
+        showSystemToast(`Task ${execData.status}: "${goal}"`);
+      } else {
+        alert(`Task finished with status: ${execData.status || "FAILED"}`);
+      }
+      await fetchTasksList();
+      await fetchAuditLogs();
+    } catch (e) {
+      alert("Error running task: " + e.message);
+    } finally {
+      planRunBtn.disabled = false;
+      planRunBtn.textContent = "Plan & Run Task";
+    }
+  });
 }
 
 async function fetchAuditLogs() {

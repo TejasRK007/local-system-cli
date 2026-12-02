@@ -96,9 +96,12 @@ def _read_tunnel_output(proc: subprocess.Popen) -> None:
         _url_ready_event.set()
 
 
-def start_cloudflare_tunnel(port: int = 8000, timeout: float = 14.0) -> Optional[str]:
+def start_cloudflare_tunnel(
+    port: int = 8000, timeout: float = 14.0, is_https: bool = False
+) -> Optional[str]:
     """
-    Launch cloudflared quick tunnel to forward traffic to http://127.0.0.1:{port}.
+    Launch cloudflared quick tunnel to forward traffic to 127.0.0.1:{port}.
+    Supports both HTTP and HTTPS local servers (with --no-tls-verify for self-signed certificates).
     Blocks until the public trycloudflare.com URL is ready (or timeout is reached).
     """
     global _tunnel_proc, _tunnel_url, _tunnel_thread, _url_ready_event
@@ -118,7 +121,10 @@ def start_cloudflare_tunnel(port: int = 8000, timeout: float = 14.0) -> Optional
         _tunnel_url = None
         _url_ready_event.clear()
 
-        cmd = [binary, "tunnel", "--url", f"http://127.0.0.1:{port}"]
+        protocol = "https" if (is_https or port == 8443) else "http"
+        cmd = [binary, "tunnel", "--url", f"{protocol}://127.0.0.1:{port}"]
+        if protocol == "https":
+            cmd.append("--no-tls-verify")
         try:
             # On Windows, hide command window when spawned as child
             creation_flags = 0

@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "live-attendance-system",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "ai": {
+    "binding": "AI"
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "attendance-db",
+      "database_id": "ea33d28f-aba5-4e63-8826-fc9be064810b"
+    }
+  ],
+  "vars": {
+    "LECTURER_PIN": "123456",
+    "APP_TITLE": "Live Classroom Attendance",
+    "TURNSTILE_SITEKEY": "0x4AAAAAAGL70rSE2dTFUbdD"
+  }
+}
+
