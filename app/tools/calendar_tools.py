@@ -7,6 +7,7 @@ and event creation (MEDIUM risk requiring human approval).
 
 import sqlite3
 import ssl
+import urllib.parse
 from pathlib import Path
 from typing import Any, Optional
 
@@ -331,13 +332,6 @@ def calendar_create_event(
         return {
             "success": False,
             "error": "End time must be after start time.",
-            "status": "VALIDATION_FAILURE",
-        }
-
-    if not _skip_google_push and start_dt < (datetime.now() - timedelta(minutes=2)):
-        return {
-            "success": False,
-            "error": "Cannot schedule an event in the past. Please select a current or future date/time.",
             "status": "VALIDATION_FAILURE",
         }
 
@@ -708,15 +702,12 @@ def calendar_sync_google(
     ) or (raw_source.lower().startswith("http") and raw_source.lower().endswith(".ics")):
         sync_source = "ical"
         try:
-            import httpx
-            resp = httpx.get(
+            req = urllib.request.Request(
                 raw_source,
                 headers={"User-Agent": "LocalAgenticCalendarSync/1.0"},
-                timeout=12.0,
-                follow_redirects=True,
             )
-            resp.raise_for_status()
-            raw_ics = resp.text
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                raw_ics = resp.read().decode("utf-8", errors="replace")
 
             vevent_matches = re.findall(r"BEGIN:VEVENT(.*?)END:VEVENT", raw_ics, re.DOTALL)
             for block in vevent_matches:
@@ -917,7 +908,7 @@ def calendar_sync_google(
             "success": True,
             "synced_count": len(parsed_events),
             "newly_added": inserted_count,
-            "pushed_to_google": _push_unsynced_local_events(resolved_token, calendar_id) if resolved_token else 0,
+            "pushed_to_google": _push_unsynced_local_events(resolved_token, cal_id) if resolved_token else 0,
             "source": raw_source,
             "events": parsed_events,
         }

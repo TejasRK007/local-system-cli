@@ -3935,7 +3935,7 @@ def email_storage_summary(
             "filtered_oldest_days": filtered_oldest_days,
             "filtered_newest_days": filtered_newest_days,
             "has_more": (max(0, int(offset)) + int(limit)) < len(filtered),
-            "emails": filtered[max(0, int(offset)) : max(0, int(offset)) + max(1, int(limit))],
+            "emails": filtered[max(0, int(offset)):max(0, int(offset)) + max(1, int(limit))],
         }
     finally:
         conn.close()
@@ -3968,7 +3968,7 @@ def email_storage_delete(message_ids: list[str], confirm: bool = True) -> dict[s
         rows_to_delete: list[dict[str, Any]] = []
         # Fetch rows in chunks of 500 to avoid SQLite parameter limits
         for i in range(0, len(unique_ids), 500):
-            chunk = unique_ids[i : i + 500]
+            chunk = unique_ids[i:i + 500]
             placeholders = ",".join("?" for _ in chunk)
             cur.execute(
                 f"SELECT * FROM email_inbox WHERE id IN ({placeholders}) AND is_deleted = 0",
@@ -3994,7 +3994,7 @@ def email_storage_delete(message_ids: list[str], confirm: bool = True) -> dict[s
                     timeout=15.0,
                 ) as client:
                     for i in range(0, len(gmail_raw_ids), 900):
-                        id_chunk = gmail_raw_ids[i : i + 900]
+                        id_chunk = gmail_raw_ids[i:i + 900]
                         try:
                             client.post(
                                 "https://gmail.googleapis.com/gmail/v1/users/me/messages/batchModify",
@@ -4020,7 +4020,7 @@ def email_storage_delete(message_ids: list[str], confirm: bool = True) -> dict[s
         if deleted_ids:
             with conn:
                 for i in range(0, len(deleted_ids), 500):
-                    chunk = deleted_ids[i : i + 500]
+                    chunk = deleted_ids[i:i + 500]
                     placeholders = ",".join("?" for _ in chunk)
                     conn.execute(
                         f"UPDATE email_inbox SET is_deleted = 1 WHERE id IN ({placeholders})",
@@ -4035,11 +4035,14 @@ def email_storage_delete(message_ids: list[str], confirm: bool = True) -> dict[s
                 )
 
         try:
-            db.log_audit(
-                command="email_storage_delete",
-                action="move_to_trash",
-                status="SUCCESS",
-                details=f"Moved {len(deleted_ids)} emails to Trash, freed {_format_bytes(freed_bytes)}",
+            db.log_event(
+                user_request=f"Storage cleanup ({len(deleted_ids)} emails)",
+                action="email_storage_delete",
+                risk_level="medium",
+                approval_required=False,
+                approval_result="USER_INITIATED",
+                execution_status="SUCCESS",
+                result_summary=f"Moved {len(deleted_ids)} emails to Trash, freed {_format_bytes(freed_bytes)}",
             )
         except Exception:
             pass
@@ -4265,7 +4268,7 @@ def _run_full_gmail_sync() -> None:
                             return parsed_msgs
                         return []
 
-                    chunks = [pending_ids[i : i + 45] for i in range(0, len(pending_ids), 45)]
+                    chunks = [pending_ids[i:i + 45] for i in range(0, len(pending_ids), 45)]
                     batch_rows = []
                     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                         for parsed_list in pool.map(_fetch_batch_metadata, chunks):
@@ -4538,7 +4541,7 @@ def email_sync_date_range(
                         return parsed_msgs
                     return []
 
-                chunks = [pending_ids[i : i + 45] for i in range(0, len(pending_ids), 45)]
+                chunks = [pending_ids[i:i + 45] for i in range(0, len(pending_ids), 45)]
                 batch_rows = []
                 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                     for parsed_list in pool.map(_fetch_batch_meta, chunks):
