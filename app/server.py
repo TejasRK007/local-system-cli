@@ -11,6 +11,13 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+try:
+    import certifi
+    os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+    os.environ.setdefault("REQUESTS_CA_BUNDLE", certifi.where())
+except ImportError:
+    pass
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -53,6 +60,12 @@ from app.tools.email_tools import (
     email_generate_reply,
     email_get_account,
     email_get_cleanup_candidates,
+    email_storage_delete,
+    email_storage_delete_filtered,
+    email_storage_summary,
+    email_sync_all_start,
+    email_sync_all_status,
+    email_sync_date_range,
     email_get_intelligence_stats,
     email_get_memories,
     email_get_privacy_settings,
@@ -210,6 +223,380 @@ async def student_access_control_middleware(request: Request, call_next):
             )
 
     return await call_next(request)
+
+
+# -----------------------------------------------------------------------------
+# Global Site Action Audit Middleware
+# -----------------------------------------------------------------------------
+_AUDIT_SENSITIVE_KEYS = {
+    "password",
+    "token",
+    "access_token",
+    "refresh_token",
+    "secret",
+    "client_secret",
+    "api_key",
+    "apikey",
+    "authorization",
+    "cookie",
+    "code",
+    "credentials",
+}
+
+_AUDIT_AUTH_GET_PATHS = (
+    "/api/auth/google",
+    "/api/auth/google/callback",
+    "/api/auth/logout",
+    "/api/github/auth/login",
+    "/api/github/auth/callback",
+)
+
+
+def _sanitize_audit_obj(obj: Any, depth: int = 0) -> Any:
+    """Recursively redact sensitive keys and truncate long values for audit logging."""
+    if depth > 3:
+        return "..."
+    if isinstance(obj, dict):
+        cleaned: Dict[str, Any] = {}
+        for k, v in list(obj.items())[:15]:
+            key_str = str(k)
+            if any(s in key_str.lower() for s in _AUDIT_SENSITIVE_KEYS):
+                cleaned[key_str] = "[REDACTED]"
+            else:
+                cleaned[key_str] = _sanitize_audit_obj(v, depth + 1)
+        return cleaned
+    if isinstance(obj, list):
+        return [_sanitize_audit_obj(item, depth + 1) for item in obj[:10]]
+    if isinstance(obj, str):
+        return obj[:160] + ("..." if len(obj) > 160 else "")
+    return obj
+
+
+def _should_audit_request(method: str, path: str) -> bool:
+    """Audit all mutating /api/ requests plus OAuth login/logout GET routes."""
+    if not path.startswith("/api/"):
+        return False
+    if method in ("POST", "PUT", "PATCH", "DELETE"):
+        return True
+    if method == "GET" and path in _AUDIT_AUTH_GET_PATHS:
+        return True
+    return False
+
+
+def _humanize_audit_entry(
+    method: str,
+    path: str,
+    payload: Optional[Dict[str, Any]],
+    query: Optional[Dict[str, str]],
+    status_code: int,
+    error_detail: str = "",
+) -> tuple[str, str, str]:
+    """Convert an HTTP API call into plain, non-technical English (action, user_request, summary)."""
+    p = payload or {}
+    q = query or {}
+
+    def _clip(val: Any, n: int = 80) -> str:
+        s = str(val or "").strip()
+        return s[:n] + ("..." if len(s) > n else "")
+
+    action = ""
+    detail = ""
+
+    # Tasks
+    if path == "/api/tasks/create":
+        action = "Created Task"
+        goal = _clip(p.get("goal"))
+        detail = f'Created task "{goal}"' if goal else "Created a new task"
+    elif path == "/api/tasks/plan":
+        action = "Planned Task"
+        goal = _clip(p.get("goal"))
+        detail = f'Planned steps for "{goal}"' if goal else "Planned a new task"
+    elif path == "/api/tasks/execute":
+        action = "Ran Task"
+        detail = "Started executing planned task steps"
+    elif path.startswith("/api/tasks/") and path.endswith("/status"):
+        action = "Updated Task Status"
+        st = str(p.get("status") or "").replace("_", " ").title()
+        detail = f"Marked task as {st}" if st else "Updated task status"
+    elif method == "DELETE" and path.startswith("/api/tasks/"):
+        action = "Deleted Task"
+        detail = "Removed task from task list"
+
+    # Calendar
+    elif path == "/api/calendar/create":
+        action = "Scheduled Calendar Event"
+        title = _clip(p.get("title"))
+        freq = str(p.get("recurrence") or "none").lower()
+        freq_note = f" ({freq})" if freq and freq != "none" else ""
+        detail = f'Scheduled "{title}"{freq_note}' if title else f"Added a new calendar event{freq_note}"
+    elif method == "DELETE" and path.startswith("/api/calendar/events/"):
+        scope = str(q.get("scope") or "").lower()
+        action = "Deleted Event Series" if scope == "series" else "Deleted Calendar Event"
+        detail = "Removed all events in the recurring series" if scope == "series" else "Removed calendar event"
+    elif path == "/api/calendar/google/sync":
+        action = "Synced Google Calendar"
+        detail = "Synchronized events with Google Calendar"
+
+    # Email & Storage
+    elif path == "/api/email/account":
+        action = "Saved Email Account"
+        email_addr = _clip(p.get("email") or p.get("username"))
+        detail = f"Updated email account settings ({email_addr})" if email_addr else "Updated email account settings"
+    elif path in ("/api/email/sync", "/api/email/sync/all", "/api/email/sync/range"):
+        action = "Synced Emails"
+        s_date, e_date = q.get("start_date") or p.get("start_date"), q.get("end_date") or p.get("end_date")
+        detail = f"Synced emails from {s_date} to {e_date}" if (s_date and e_date) else "Fetched latest emails from inbox"
+    elif path == "/api/email/mark_all_read":
+        action = "Marked All Emails Read"
+        detail = "Marked all inbox emails as read"
+    elif path == "/api/email/draft":
+        action = "Saved Email Draft"
+        to_addr = _clip(p.get("to"))
+        detail = f"Saved email draft to {to_addr}" if to_addr else "Saved an email draft"
+    elif path == "/api/email/send":
+        action = "Sent Email"
+        subj = _clip(p.get("subject"))
+        to_addr = _clip(p.get("to"))
+        if subj and to_addr:
+            detail = f'Sent "{subj}" to {to_addr}'
+        else:
+            detail = f"Sent email to {to_addr}" if to_addr else "Sent an email"
+    elif path == "/api/email/summarize":
+        action = "Summarized Email"
+        detail = "Generated an AI summary of an email"
+    elif path in ("/api/email/generate_reply", "/api/email/context_reply"):
+        action = "Drafted AI Email Reply"
+        detail = "Generated an AI reply suggestion"
+    elif path == "/api/email/classify":
+        action = "Categorized Emails"
+        detail = "Sorted inbox emails into categories"
+    elif path == "/api/email/category/update":
+        action = "Changed Email Category"
+        cat = _clip(p.get("category"))
+        detail = f"Moved email to {cat}" if cat else "Updated email category"
+    elif path == "/api/email/sender/reputation":
+        action = "Updated Sender Preference"
+        detail = "Updated sender trust preference"
+    elif path == "/api/email/cleanup/execute":
+        action = "Cleaned Up Emails"
+        cnt = len(p.get("message_ids") or [])
+        detail = f"Processed cleanup for {cnt} email(s)" if cnt else "Ran email cleanup"
+    elif path == "/api/email/storage/delete":
+        action = "Deleted Selected Emails"
+        cnt = len(p.get("message_ids") or [])
+        detail = f"Removed {cnt} selected email(s)" if cnt else "Removed selected emails"
+    elif path == "/api/email/storage/delete_filtered":
+        action = "Cleaned Up Filtered Emails"
+        detail = "Deleted emails matching storage filter"
+    elif path == "/api/email/star":
+        action = "Starred / Unstarred Email"
+        detail = "Updated email star status"
+    elif path == "/api/email/privacy_settings":
+        action = "Updated Email Privacy"
+        detail = "Saved email privacy preferences"
+    elif path == "/api/email/memory/status":
+        action = "Updated Email AI Memory"
+        detail = "Updated AI email memory setting"
+
+    # Chat, Docs, Browser
+    elif path == "/api/chat":
+        action = "Asked AI Assistant"
+        msg = _clip(p.get("message") or p.get("prompt"))
+        detail = f'Asked: "{msg}"' if msg else "Sent a message to AI Assistant"
+    elif path == "/api/docs/read":
+        action = "Opened Document"
+        doc_path = _clip(p.get("path") or p.get("file_path"))
+        detail = f"Opened {doc_path}" if doc_path else "Read a document"
+    elif path == "/api/docs/summarize":
+        action = "Summarized Document"
+        detail = "Generated an AI summary of a document"
+    elif path == "/api/browser/fetch":
+        action = "Opened Web Page"
+        url = _clip(p.get("url"))
+        detail = f"Visited {url}" if url else "Fetched a web page"
+
+    # Workspaces & Settings
+    elif path == "/api/workspaces":
+        action = "Added Workspace"
+        name = _clip(p.get("name") or p.get("path"))
+        detail = f'Added workspace "{name}"' if name else "Added a workspace folder"
+    elif method == "DELETE" and path.startswith("/api/workspaces/"):
+        action = "Removed Workspace"
+        detail = "Removed workspace folder"
+    elif path.startswith("/api/workspaces/") and path.endswith("/toggle"):
+        action = "Toggled Workspace"
+        detail = "Enabled or disabled workspace access"
+    elif path == "/api/system/access_mode":
+        action = "Changed Access Mode"
+        mode = _clip(p.get("mode"))
+        detail = f"Set access mode to {mode}" if mode else "Updated system access mode"
+    elif path == "/api/llm/config":
+        action = "Updated AI Settings"
+        prov = _clip(p.get("provider") or p.get("model"))
+        detail = f"Configured AI model ({prov})" if prov else "Saved AI model configuration"
+    elif path == "/api/llm/start_ollama":
+        action = "Started Local AI"
+        detail = "Started local Ollama AI engine"
+    elif path.startswith("/api/llm/"):
+        action = "Refreshed AI Models"
+        detail = "Checked available AI models"
+
+    # GitHub
+    elif path == "/api/github/auth/login":
+        action = "Started GitHub Sign-In"
+        detail = "Opened GitHub authentication"
+    elif path == "/api/github/auth/callback":
+        action = "Signed In to GitHub"
+        detail = "Connected GitHub account"
+    elif path == "/api/github/auth/disconnect":
+        action = "Disconnected GitHub"
+        detail = "Signed out of GitHub"
+    elif path == "/api/github/repos/add":
+        action = "Added GitHub Repository"
+        repo = _clip(p.get("full_name") or p.get("repo_url") or p.get("url"))
+        detail = f"Connected repository {repo}" if repo else "Connected a GitHub repository"
+    elif method == "DELETE" and path.startswith("/api/github/repos/"):
+        action = "Removed GitHub Repository"
+        detail = "Disconnected GitHub repository"
+    elif path.startswith("/api/github/repos/") and path.endswith("/analyze"):
+        action = "Analyzed GitHub Repository"
+        detail = "Scanned repository files and structure"
+    elif path == "/api/github/repos/upload-zip":
+        action = "Uploaded Project ZIP"
+        detail = "Uploaded a compressed project archive"
+    elif path == "/api/github/chat/query":
+        action = "Asked GitHub AI"
+        qry = _clip(p.get("query") or p.get("message"))
+        detail = f'Asked: "{qry}"' if qry else "Asked AI about repository code"
+    elif path in ("/api/github/chat/clear", "/api/github/chat/new"):
+        action = "Reset GitHub Chat"
+        detail = "Started a new GitHub AI conversation"
+    elif "/github/workbench/issues/" in path:
+        if path.endswith("/create"):
+            action = "Created GitHub Issue"
+            detail = f'Created issue "{_clip(p.get("title"))}"' if p.get("title") else "Created a new GitHub issue"
+        elif path.endswith("/comment"):
+            action = "Commented on GitHub Issue"
+            detail = "Posted a comment on a GitHub issue"
+        elif path.endswith("/summarize"):
+            action = "Summarized GitHub Issue"
+            detail = "Generated an AI summary of a GitHub issue"
+        else:
+            action = "Updated GitHub Issue"
+            detail = "Updated GitHub issue status or details"
+    elif "/github/workbench/prs/" in path:
+        action = "Reviewed Pull Request" if path.endswith("/review") else "Commented on Pull Request"
+        detail = "Generated AI pull request review" if path.endswith("/review") else "Posted a comment on pull request"
+    elif "/github/workbench/actions/" in path:
+        action = "Re-ran GitHub Workflow" if path.endswith("/rerun") else "Analyzed Workflow Run"
+        detail = "Triggered GitHub Actions workflow re-run" if path.endswith("/rerun") else "Analyzed GitHub Actions logs"
+
+    # Google Auth
+    elif path == "/api/auth/google":
+        action = "Started Google Sign-In"
+        detail = "Opened Google account sign-in"
+    elif path == "/api/auth/google/callback":
+        action = "Signed In with Google"
+        detail = "Connected Google account"
+    elif path == "/api/auth/logout":
+        action = "Signed Out of Google"
+        detail = "Disconnected Google account"
+
+    # Attendance & Tunnel
+    elif path == "/api/attendance/session/start":
+        action = "Started Attendance Session"
+        detail = "Opened a new live attendance session"
+    elif path == "/api/attendance/session/rotate":
+        action = "Refreshed Attendance QR"
+        detail = "Generated a fresh attendance QR code"
+    elif path == "/api/attendance/session/end":
+        action = "Ended Attendance Session"
+        detail = "Closed the active attendance session"
+    elif path == "/api/attendance/checkin":
+        action = "Recorded Check-In"
+        detail = "Submitted attendance check-in"
+    elif path == "/api/tunnel/start":
+        action = "Started Public Link"
+        detail = "Opened public tunnel for student attendance"
+    elif path == "/api/tunnel/stop":
+        action = "Stopped Public Link"
+        detail = "Closed public attendance tunnel"
+
+    # Friendly fallback
+    else:
+        parts = [seg.replace("_", " ").replace("-", " ").title() for seg in path.strip("/").split("/") if seg and seg != "api"]
+        verb = {"POST": "Performed", "PUT": "Updated", "PATCH": "Updated", "DELETE": "Deleted"}.get(method, "Used")
+        action = f"{verb} {' '.join(parts[:3])}".strip()
+        detail = f"{action}"
+
+    if status_code >= 400:
+        detail = f"{detail} — could not complete{error_detail}"
+
+    return action, detail, detail
+
+
+@server_app.middleware("http")
+async def global_audit_middleware(request: Request, call_next):
+    """Automatically log every user-initiated mutating site action and auth event in plain English."""
+    method = request.method.upper()
+    path = request.url.path
+
+    if not _should_audit_request(method, path):
+        return await call_next(request)
+
+    payload_obj: Optional[Dict[str, Any]] = None
+    query_obj: Optional[Dict[str, str]] = None
+    try:
+        content_type = request.headers.get("content-type", "").lower()
+        if "application/json" in content_type:
+            raw_body = await request.body()
+            if raw_body and len(raw_body) <= 32768:
+                import json as _json
+                parsed = _json.loads(raw_body.decode("utf-8", errors="ignore"))
+                if isinstance(parsed, dict):
+                    payload_obj = _sanitize_audit_obj(parsed)
+        if request.url.query:
+            from urllib.parse import parse_qsl
+            q_dict = {k: v for k, v in parse_qsl(request.url.query, keep_blank_values=False)}
+            if q_dict:
+                query_obj = _sanitize_audit_obj(q_dict)
+    except Exception:
+        pass
+
+    status_code = 500
+    error_detail = ""
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    except Exception as exc:
+        error_detail = f" ({type(exc).__name__})"
+        raise
+    finally:
+        # Avoid duplicate row when email cleanup succeeds (email_bulk_cleanup already logs rich counts)
+        if not (path == "/api/email/cleanup/execute" and status_code < 400):
+            path_lower = path.lower()
+            is_medium_risk = method == "DELETE" or any(
+                kw in path_lower
+                for kw in ("delete", "cleanup", "remove", "send", "execute", "logout", "push", "merge")
+            )
+            risk_level = "medium" if is_medium_risk else "low"
+            execution_status = "SUCCESS" if status_code < 400 else "FAILED"
+            action_label, user_req_text, summary_text = _humanize_audit_entry(
+                method, path, payload_obj, query_obj, status_code, error_detail
+            )
+            try:
+                db.log_event(
+                    user_request=user_req_text[:400],
+                    action=action_label[:120],
+                    risk_level=risk_level,
+                    approval_required=False,
+                    approval_result="USER_INITIATED",
+                    execution_status=execution_status,
+                    result_summary=summary_text[:400],
+                )
+            except Exception:
+                pass
 
 
 # -----------------------------------------------------------------------------
@@ -406,6 +793,9 @@ class CalendarEventRequest(BaseModel):
     sync_to_google: bool = False
     calendar_id: Optional[str] = "primary"
     access_token: Optional[str] = None
+    frequency: str = "none"
+    weekdays: Optional[List[str]] = None
+    repeat_until: Optional[str] = None
 
 
 class BrowserFetchRequest(BaseModel):
@@ -1159,7 +1549,7 @@ def get_audit(limit: int = 25) -> List[Dict[str, Any]]:
 
 
 @server_app.get("/api/tasks")
-def get_recent_tasks(limit: int = 15) -> List[Dict[str, Any]]:
+def get_recent_tasks(limit: int = 50) -> List[Dict[str, Any]]:
     """Return recent tasks and their step states."""
     tasks = db.list_task_records(limit=limit)
     out = []
@@ -1168,6 +1558,48 @@ def get_recent_tasks(limit: int = 15) -> List[Dict[str, Any]]:
         steps = db.get_task_steps_records(t_obj.task_id)
         out.append({**t_obj.to_dict(), "steps": steps})
     return out
+
+
+@server_app.delete("/api/tasks/{task_id}")
+def delete_task_record_endpoint(task_id: str) -> Dict[str, Any]:
+    """Delete a task and its step records from SQLite."""
+    conn = db.get_connection()
+    try:
+        with conn:
+            conn.execute("DELETE FROM task_steps WHERE task_id = ?", (task_id,))
+            cur = conn.execute("DELETE FROM tasks WHERE task_id = ?", (task_id,))
+        return {"success": cur.rowcount > 0, "task_id": task_id}
+    finally:
+        conn.close()
+
+
+@server_app.post("/api/tasks/create")
+def create_direct_task_endpoint(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Create a tracked task directly in SQLite without requiring workspace file planning."""
+    goal = str(payload.get("goal") or "").strip()
+    if not goal:
+        raise HTTPException(status_code=400, detail="Task goal cannot be empty.")
+    status = str(payload.get("status") or "PENDING").upper()
+    if status not in ("PENDING", "RUNNING", "COMPLETED", "FAILED"):
+        status = "PENDING"
+    steps = payload.get("steps") or []
+    task = TaskManager.create_task(goal, steps)
+    if status != "PENDING":
+        db.update_task_record(task.task_id, status=status)
+    return {"success": True, "task_id": task.task_id, "goal": goal, "status": status}
+
+
+@server_app.patch("/api/tasks/{task_id}/status")
+def update_task_status_endpoint(task_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Update a task's status (PENDING, RUNNING, COMPLETED, FAILED)."""
+    new_status = str(payload.get("status") or "COMPLETED").upper().strip()
+    if new_status not in ("PENDING", "RUNNING", "COMPLETED", "FAILED"):
+        raise HTTPException(status_code=400, detail="Invalid task status.")
+    rec = db.get_task_record(task_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    db.update_task_record(task_id, status=new_status)
+    return {"success": True, "task_id": task_id, "status": new_status}
 
 
 def _analyze_attached_document(
@@ -2487,8 +2919,10 @@ def api_summarize_doc(req: ReadDocRequest) -> Dict[str, Any]:
 
 
 @server_app.get("/api/email/inbox")
-def api_email_inbox(query: str = "", category: str = "all") -> Dict[str, Any]:
-    return email_search(query=query, category=category)
+def api_email_inbox(
+    query: str = "", category: str = "all", limit: int = 20, offset: int = 0
+) -> Dict[str, Any]:
+    return email_search(query=query, category=category, max_results=limit, offset=offset)
 
 
 @server_app.get("/api/email/read")
@@ -2659,8 +3093,30 @@ def api_auth_google_callback(
 
 
 @server_app.post("/api/email/sync")
-def api_email_sync() -> Dict[str, Any]:
-    return email_sync()
+def api_email_sync(next_page: bool = False) -> Dict[str, Any]:
+    return email_sync(next_page=next_page)
+
+
+@server_app.post("/api/email/sync/all")
+def api_email_sync_all() -> Dict[str, Any]:
+    """Start fast full-mailbox background sync from Gmail."""
+    return email_sync_all_start()
+
+
+@server_app.get("/api/email/sync/all/status")
+def api_email_sync_all_status() -> Dict[str, Any]:
+    """Return live progress of full-mailbox Gmail sync."""
+    return email_sync_all_status()
+
+
+@server_app.post("/api/email/sync/range")
+def api_email_sync_range(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Fast-fetch any missing emails from Gmail within a specific From/To date range (even 10-15+ years ago)."""
+    return email_sync_date_range(
+        date_from=str(payload.get("date_from") or ""),
+        date_to=str(payload.get("date_to") or ""),
+        query=str(payload.get("query") or ""),
+    )
 
 
 @server_app.post("/api/email/mark_all_read")
@@ -2724,6 +3180,49 @@ def api_email_cleanup_candidates() -> Dict[str, Any]:
 def api_email_cleanup_execute(req: EmailBulkCleanupRequest) -> Dict[str, Any]:
     """Execute safe bulk cleanup moving selected messages to Trash with audit logging."""
     return email_bulk_cleanup(message_ids=req.message_ids, confirm=req.confirm)
+
+
+@server_app.get("/api/email/storage/summary")
+def api_email_storage_summary(
+    sort_by: str = "oldest",
+    filter_mode: str = "all",
+    min_age_days: int = 0,
+    limit: int = 150,
+    offset: int = 0,
+    query: str = "",
+    date_from: str = "",
+    date_to: str = "",
+) -> Dict[str, Any]:
+    """Analyze inbox storage consumption, age distribution, and unused emails."""
+    return email_storage_summary(
+        sort_by=sort_by,
+        filter_mode=filter_mode,
+        min_age_days=min_age_days,
+        limit=limit,
+        offset=offset,
+        query=query,
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+
+@server_app.post("/api/email/storage/delete")
+def api_email_storage_delete(req: EmailBulkCleanupRequest) -> Dict[str, Any]:
+    """Move selected old/unused emails to Trash and return freed storage."""
+    return email_storage_delete(message_ids=req.message_ids, confirm=req.confirm)
+
+
+@server_app.post("/api/email/storage/delete_filtered")
+def api_email_storage_delete_filtered(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Bulk-delete all emails matching the active Storage & Cleanup filter/search."""
+    return email_storage_delete_filtered(
+        filter_mode=str(payload.get("filter_mode") or "all"),
+        min_age_days=int(payload.get("min_age_days") or 0),
+        query=str(payload.get("query") or ""),
+        confirm=bool(payload.get("confirm", False)),
+        date_from=str(payload.get("date_from") or ""),
+        date_to=str(payload.get("date_to") or ""),
+    )
 
 
 @server_app.get("/api/email/context")
@@ -2794,12 +3293,20 @@ def api_calendar_create(req: CalendarEventRequest) -> Dict[str, Any]:
             calendar_id=req.calendar_id or "primary",
             access_token=req.access_token,
         )
-    return calendar_create_event(req.title, req.start_time, req.end_time, req.description)
+    return calendar_create_event(
+        req.title,
+        req.start_time,
+        req.end_time,
+        req.description,
+        frequency=req.frequency,
+        weekdays=req.weekdays,
+        repeat_until=req.repeat_until,
+    )
 
 
 @server_app.delete("/api/calendar/events/{event_id}")
-def api_calendar_delete(event_id: int) -> Dict[str, Any]:
-    return calendar_delete_event(event_id)
+def api_calendar_delete(event_id: int, delete_series: bool = False) -> Dict[str, Any]:
+    return calendar_delete_event(event_id, delete_series=delete_series)
 
 
 @server_app.post("/api/calendar/google/sync")

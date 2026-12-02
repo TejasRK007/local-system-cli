@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/index.css?v=31">
+  <link rel="stylesheet" href="/static/index.css?v=37">
 </head>
 <body>
   <div class="layout-container">
@@ -72,6 +72,14 @@
                 <path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
               </svg>
               <span>Inbox</span>
+            </button>
+            <button class="nav-item" data-tab="tab-mail-storage" id="nav-btn-mail-storage">
+              <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+              </svg>
+              <span>Storage &amp; Cleanup</span>
             </button>
             <button class="nav-item" data-tab="tab-leads" id="nav-btn-leads">
               <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -686,6 +694,11 @@
                   <span>Personal</span>
                   <span class="tab-badge badge-personal" id="tab-badge-personal">0</span>
                 </button>
+                <button class="inbox-cat-tab" data-category="transactions" title="UPI, banking, and payment transactions">
+                  <span class="cat-dot cat-dot-transactions"></span>
+                  <span>Transactions</span>
+                  <span class="tab-badge badge-transactions" id="tab-badge-transactions">0</span>
+                </button>
                 <button class="inbox-cat-tab" data-category="promotions" title="Promotions and advertisements">
                   <span class="cat-dot cat-dot-promotions"></span>
                   <span>Promotions</span>
@@ -1021,23 +1034,215 @@
         </button>
       </section>
 
+      <!-- TAB 3B: MAIL STORAGE & UNUSED CLEANUP -->
+      <section class="view-pane" id="tab-mail-storage">
+        <div class="view-header-bar" style="margin-bottom: 18px;">
+          <div>
+            <h1 class="view-title" style="margin-bottom: 4px;">Mail Storage &amp; Cleanup</h1>
+            <p style="font-size: 13px; color: #64748b; margin: 0;">Sort emails by date and unused status, review storage usage, and safely move clutter to Trash.</p>
+          </div>
+          <div style="display:flex; gap:10px; align-items:center;">
+            <button class="pill-btn pill-btn-primary" id="btn-storage-sync-all" title="Fast-fetch all emails from Gmail from the beginning">Fetch All Mails</button>
+            <button class="pill-btn pill-btn-outline" id="btn-storage-refresh">Refresh Analysis</button>
+            <button class="pill-btn pill-btn-danger" id="btn-storage-delete-selected" disabled>Move Selected to Trash</button>
+          </div>
+        </div>
+
+        <!-- Live Full-Sync Progress Banner (Hidden unless syncing) -->
+        <div class="storage-summary-banner hidden" id="storage-sync-progress-wrap" style="background:#fefce8; border-color:#fde047; color:#854d0e; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+          <span id="storage-sync-progress-text" style="font-weight:600;">Fetching all mails from Gmail...</span>
+          <span id="storage-sync-progress-meta" style="font-size:12px; font-weight:600;">0s</span>
+        </div>
+
+        <!-- Summary Banner -->
+        <div class="storage-summary-banner" id="storage-summary-text">
+          Analyzing inbox storage and unused emails...
+        </div>
+
+        <!-- 4 KPI Cards -->
+        <div class="storage-kpi-grid">
+          <div class="storage-kpi-card">
+            <div class="storage-kpi-label">Total Storage Consumed</div>
+            <div class="storage-kpi-value" id="storage-kpi-total-size">—</div>
+            <div class="storage-kpi-sub" id="storage-kpi-total-count">0 emails</div>
+          </div>
+          <div class="storage-kpi-card storage-kpi-highlight">
+            <div class="storage-kpi-label">Unused &amp; Clutter (Reclaimable)</div>
+            <div class="storage-kpi-value" id="storage-kpi-unused-size">—</div>
+            <div class="storage-kpi-sub" id="storage-kpi-unused-count">0 unread / promo / spam</div>
+          </div>
+          <div class="storage-kpi-card">
+            <div class="storage-kpi-label">Old Emails (&gt;30 Days)</div>
+            <div class="storage-kpi-value" id="storage-kpi-old-size">—</div>
+            <div class="storage-kpi-sub" id="storage-kpi-old-count">0 emails older than 30d</div>
+          </div>
+          <div class="storage-kpi-card">
+            <div class="storage-kpi-label">Selected to Delete</div>
+            <div class="storage-kpi-value" id="storage-kpi-selected-size" style="color:#dc2626;">0 B</div>
+            <div class="storage-kpi-sub" id="storage-kpi-selected-count">0 emails selected</div>
+          </div>
+        </div>
+
+        <!-- Category Breakdown & Top Senders -->
+        <div class="storage-analytics-grid">
+          <div class="storage-panel-card">
+            <div class="storage-panel-title">Storage by Category</div>
+            <div id="storage-category-breakdown" class="storage-breakdown-list">
+              <div style="color:#64748b; font-size:12.5px;">Loading breakdown...</div>
+            </div>
+          </div>
+          <div class="storage-panel-card">
+            <div class="storage-panel-title">Top Storage Senders</div>
+            <div id="storage-top-senders" class="storage-senders-list">
+              <div style="color:#64748b; font-size:12.5px;">Loading top senders...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter, Date & Sort Controls -->
+        <div class="storage-controls-bar">
+          <div class="storage-filter-pills" id="storage-filter-pills">
+            <button class="storage-pill active" data-filter="all">All Mails</button>
+            <button class="storage-pill" data-filter="unused">Unused &amp; Clutter</button>
+            <button class="storage-pill" data-filter="unread">Unread Only</button>
+            <button class="storage-pill" data-filter="unnecessary_promo">Promotions / Spam / Unnecessary</button>
+          </div>
+          <div class="storage-sort-controls">
+            <input type="text" id="storage-search-input" class="storage-select" placeholder="Filter sender or subject..." style="min-width:170px; cursor:text;">
+            <label style="font-size:11.5px; color:#64748b; font-weight:600; display:inline-flex; align-items:center; gap:4px;">
+              From:
+              <input type="date" id="storage-date-from" class="storage-select" title="Start date (supports 10-15+ years ago)">
+            </label>
+            <label style="font-size:11.5px; color:#64748b; font-weight:600; display:inline-flex; align-items:center; gap:4px;">
+              To:
+              <input type="date" id="storage-date-to" class="storage-select" title="End date">
+            </label>
+            <button class="pill-btn pill-btn-outline btn-sm" id="btn-storage-fetch-range" title="Fetch any missing mails from Gmail in this date range">Fetch Range</button>
+            <button class="pill-btn pill-btn-outline btn-sm" id="btn-storage-clear-filters" title="Reset search, date range, and filters">Clear</button>
+            <select id="storage-age-select" class="storage-select" title="Filter by email age">
+              <option value="0">Any Date</option>
+              <option value="30">Older than 30 days</option>
+              <option value="90">Older than 90 days</option>
+              <option value="180">Older than 6 months</option>
+              <option value="365">Older than 1 year</option>
+            </select>
+            <select id="storage-sort-select" class="storage-select" title="Sort emails">
+              <option value="oldest">Sort: Oldest First</option>
+              <option value="newest">Sort: Newest First</option>
+              <option value="largest">Sort: Largest Size First</option>
+              <option value="unused_first">Sort: Unused &amp; Oldest First</option>
+            </select>
+            <button class="pill-btn pill-btn-outline btn-sm" id="btn-storage-select-unused">Select All Unused</button>
+          </div>
+        </div>
+
+        <!-- Filtered / Search Results Summary & 1-Click Bulk Delete Bar -->
+        <div class="storage-summary-banner hidden" id="storage-filtered-summary-bar" style="background:#fef2f2; border-color:#fecaca; color:#991b1b; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
+          <div id="storage-filtered-summary-text" style="font-size:13px; font-weight:600;"></div>
+          <button class="pill-btn pill-btn-danger btn-sm" id="btn-storage-delete-filtered">Bulk Delete All Matching</button>
+        </div>
+
+        <!-- Email Storage Table -->
+        <div class="storage-table-card">
+          <table class="storage-table">
+            <thead>
+              <tr>
+                <th style="width: 38px;"><input type="checkbox" id="storage-select-all-check" title="Select all shown"></th>
+                <th>Sender</th>
+                <th>Subject</th>
+                <th>Category</th>
+                <th>Status</th>
+                <th>Date / Age</th>
+                <th style="text-align:right;">Size</th>
+                <th style="width: 54px; text-align:center;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="storage-mails-tbody">
+              <tr><td colspan="8" style="text-align:center; padding:24px; color:#64748b;">Loading mail storage data...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- TAB 4: TASKS -->
       <section class="view-pane" id="tab-leads">
         <div class="view-header-bar">
-          <h1 class="view-title">Manage Tasks & Automations</h1>
+          <div>
+            <h1 class="view-title" style="margin-bottom:4px;">Manage Tasks &amp; Automations</h1>
+            <p style="font-size:13px; color:#64748b; margin:0;">Monitor multi-step agent executions, inspect step logs, and manage task records.</p>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button class="pill-btn pill-btn-outline" id="btn-tasks-refresh">Refresh</button>
+            <button class="pill-btn pill-btn-dark" id="btn-tasks-new-trigger">+ New Task</button>
+          </div>
         </div>
+
+        <!-- Tasks KPI Strip -->
+        <div class="storage-kpi-grid" style="margin-bottom:16px;">
+          <div class="storage-kpi-card">
+            <div class="storage-kpi-label">Total Tasks</div>
+            <div class="storage-kpi-value" id="tasks-kpi-total">0</div>
+          </div>
+          <div class="storage-kpi-card">
+            <div class="storage-kpi-label">Completed</div>
+            <div class="storage-kpi-value" id="tasks-kpi-completed" style="color:#059669;">0</div>
+          </div>
+          <div class="storage-kpi-card">
+            <div class="storage-kpi-label">Pending / Running</div>
+            <div class="storage-kpi-value" id="tasks-kpi-pending" style="color:#d97706;">0</div>
+          </div>
+          <div class="storage-kpi-card">
+            <div class="storage-kpi-label">Failed</div>
+            <div class="storage-kpi-value" id="tasks-kpi-failed" style="color:#dc2626;">0</div>
+          </div>
+        </div>
+
+        <!-- Quick Task Creator & Runner -->
+        <div class="storage-controls-bar" style="margin-bottom:14px; background:#f8fafc;">
+          <input type="text" id="tasks-quick-goal-input" class="storage-select" placeholder="Enter a task or automation goal (e.g. Finish report, Inspect workspace files)..." style="flex:1; min-width:260px; cursor:text; padding:8px 12px;">
+          <button class="pill-btn pill-btn-outline" id="btn-tasks-quick-add" title="Add directly as a tracked task">+ Add Task</button>
+          <button class="pill-btn pill-btn-dark" id="btn-tasks-quick-run" title="Generate AI execution steps and run">Plan &amp; Run Task</button>
+        </div>
+
+        <!-- Inline Plan Preview & Execution Box (Hidden unless planning) -->
+        <div class="storage-summary-banner hidden" id="tasks-plan-preview" style="background:#ffffff; border-color:#cbd5e1; color:#0f172a; margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+            <strong id="tasks-plan-title" style="font-size:13.5px;">Task Plan Preview</strong>
+            <div style="display:flex; gap:8px;">
+              <button class="pill-btn pill-btn-outline btn-sm" id="btn-tasks-plan-cancel">Dismiss</button>
+              <button class="pill-btn pill-btn-primary btn-sm" id="btn-tasks-plan-execute">Approve &amp; Execute</button>
+            </div>
+          </div>
+          <div id="tasks-plan-body" style="font-size:12.5px; color:#334155;"></div>
+        </div>
+
+        <!-- Filter & Search Bar -->
+        <div class="storage-controls-bar" style="margin-bottom:14px;">
+          <div class="storage-filter-pills" id="tasks-filter-pills">
+            <button class="storage-pill active" data-task-filter="all">All Tasks</button>
+            <button class="storage-pill" data-task-filter="COMPLETED">Completed</button>
+            <button class="storage-pill" data-task-filter="PENDING">Pending / Running</button>
+            <button class="storage-pill" data-task-filter="FAILED">Failed</button>
+          </div>
+          <div class="storage-sort-controls">
+            <input type="text" id="tasks-search-input" class="storage-select" placeholder="Search tasks by ID or goal..." style="min-width:220px; cursor:text;">
+          </div>
+        </div>
+
         <div class="tasks-table-card">
           <table class="modern-table" id="tasks-records-table">
             <thead>
               <tr>
                 <th>Task ID</th>
                 <th>Goal</th>
+                <th>Steps</th>
                 <th>Status</th>
                 <th>Created At</th>
+                <th style="text-align:right;">Actions</th>
               </tr>
             </thead>
             <tbody id="tasks-table-body">
-              <tr><td colspan="4" class="text-center">Loading recent tasks...</td></tr>
+              <tr><td colspan="6" class="text-center">Loading recent tasks...</td></tr>
             </tbody>
           </table>
         </div>
@@ -1051,7 +1256,7 @@
             <span class="cal-total-badge" id="cal-total-count">0 Events</span>
           </div>
           <div class="cal-view-header-actions">
-            <button class="pill-btn pill-btn-outline" id="btn-open-gcal-sync" title="Sync Google Calendar">
+            <button class="pill-btn pill-btn-outline" id="btn-open-gcal-sync" title="Sync Google Calendar (1-click OAuth or iCal)">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
                 <path d="M3 3v5h5"></path>
@@ -1072,6 +1277,26 @@
               </svg>
               <span>Schedule Event</span>
             </button>
+          </div>
+        </div>
+
+        <!-- Calendar Summary Strip -->
+        <div class="storage-kpi-grid" style="margin-bottom:16px;">
+          <div class="storage-kpi-card">
+            <div class="storage-kpi-label">Total Events</div>
+            <div class="storage-kpi-value" id="cal-kpi-total">0</div>
+          </div>
+          <div class="storage-kpi-card">
+            <div class="storage-kpi-label">Today</div>
+            <div class="storage-kpi-value" id="cal-kpi-today" style="color:#2563eb;">0</div>
+          </div>
+          <div class="storage-kpi-card">
+            <div class="storage-kpi-label">Upcoming (7 Days)</div>
+            <div class="storage-kpi-value" id="cal-kpi-upcoming" style="color:#059669;">0</div>
+          </div>
+          <div class="storage-kpi-card">
+            <div class="storage-kpi-label">Google / Local</div>
+            <div class="storage-kpi-value" id="cal-kpi-sources" style="font-size:18px; padding-top:4px;">0 / 0</div>
           </div>
         </div>
 
@@ -1127,6 +1352,36 @@
             <div class="form-group">
               <label for="cal-end">End Time</label>
               <input type="datetime-local" id="cal-end">
+            </div>
+
+            <div class="form-group">
+              <label for="cal-frequency">Repeat / Frequency</label>
+              <select id="cal-frequency" class="storage-select" style="width:100%; padding:8px 10px;">
+                <option value="none">Does not repeat</option>
+                <option value="daily">Daily</option>
+                <option value="weekdays">Weekdays (Mon – Fri)</option>
+                <option value="weekends">Weekends (Sat – Sun)</option>
+                <option value="weekly">Weekly (Select Days)</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </div>
+
+            <div class="form-group hidden" id="cal-weekdays-wrap">
+              <label>Repeat On</label>
+              <div class="cal-weekdays-row" id="cal-weekdays-row">
+                <button type="button" class="cal-day-chip" data-day="MO">Mon</button>
+                <button type="button" class="cal-day-chip" data-day="TU">Tue</button>
+                <button type="button" class="cal-day-chip" data-day="WE">Wed</button>
+                <button type="button" class="cal-day-chip" data-day="TH">Thu</button>
+                <button type="button" class="cal-day-chip" data-day="FR">Fri</button>
+                <button type="button" class="cal-day-chip" data-day="SA">Sat</button>
+                <button type="button" class="cal-day-chip" data-day="SU">Sun</button>
+              </div>
+            </div>
+
+            <div class="form-group hidden" id="cal-repeat-until-wrap">
+              <label for="cal-repeat-until">Repeat Until (End Date)</label>
+              <input type="date" id="cal-repeat-until" class="storage-select" style="width:100%; padding:8px 10px;">
             </div>
 
             <div class="form-group">
@@ -1200,8 +1455,8 @@
               <tr>
                 <th>ID</th>
                 <th>Action</th>
-                <th>Parameters</th>
-                <th>Approval</th>
+                <th>Details</th>
+                <th>Triggered By</th>
                 <th>Status</th>
                 <th>Timestamp</th>
               </tr>
@@ -1273,8 +1528,22 @@
             <span class="risk-badge risk-low" id="github-connection-badge">Not Connected</span>
           </div>
           <div class="view-header-actions">
-            <button class="pill-btn pill-btn-outline" id="btn-github-refresh" title="Refresh repositories">↻ Refresh</button>
-            <button class="pill-btn pill-btn-primary" id="btn-github-upload-zip-trigger" title="Upload and analyze repository ZIP archive">⬆ Upload ZIP</button>
+            <button class="pill-btn pill-btn-outline" id="btn-github-refresh" title="Refresh repositories">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+              <span>Refresh</span>
+            </button>
+            <button class="pill-btn pill-btn-primary" id="btn-github-upload-zip-trigger" title="Upload and analyze repository ZIP archive">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <span>Upload ZIP</span>
+            </button>
             <input type="file" id="github-zip-file-input" accept=".zip" style="display:none;">
             <button class="pill-btn pill-btn-dark" id="btn-github-connect" style="display:none;">Connect GitHub</button>
             <button class="pill-btn pill-btn-outline" id="btn-github-disconnect" style="display:none;">Disconnect</button>
@@ -1285,13 +1554,19 @@
         <div class="github-active-repo-bar">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; width:100%;">
             <label for="github-global-repo-select" style="font-size:12px; font-weight:600; color:#475569;">Active Repository:</label>
-            <select id="github-global-repo-select" class="github-select" style="max-width:320px;">
+            <select id="github-global-repo-select" class="github-select" style="max-width:340px; min-width:220px;">
               <option value="">Select a repository...</option>
             </select>
             <span class="github-badge" id="github-global-repo-badge" style="display:none;"></span>
             <div style="margin-left:auto; display:flex; gap:8px;">
-              <button class="pill-btn pill-btn-outline" id="btn-global-repo-analyze" style="font-size:11px; padding:3px 8px; display:none;">⚡ Analyze</button>
-              <button class="pill-btn pill-btn-outline" id="btn-global-repo-chat" style="font-size:11px; padding:3px 8px; display:none;">💬 Code Chat</button>
+              <button class="pill-btn pill-btn-outline" id="btn-global-repo-analyze" style="font-size:12px; padding:5px 11px; display:none; align-items:center; gap:5px;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                <span>Analyze</span>
+              </button>
+              <button class="pill-btn pill-btn-outline" id="btn-global-repo-chat" style="font-size:12px; padding:5px 11px; display:none; align-items:center; gap:5px;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                <span>Code Chat</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1299,28 +1574,36 @@
         <!-- GitHub Subnav Switcher (8 Workbench Tabs) -->
         <div class="github-subnav-bar">
           <button class="github-subnav-btn active" id="btn-github-subnav-overview" title="Repository Overview">
-            <span>📊 Overview</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect></svg>
+            <span>Overview</span>
           </button>
           <button class="github-subnav-btn" id="btn-github-subnav-repos" title="Connected Repositories">
-            <span>📦 Repositories</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+            <span>Repositories</span>
           </button>
           <button class="github-subnav-btn" id="btn-github-subnav-analysis" title="Static AI Intelligence">
-            <span>⚡ Analysis</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+            <span>Analysis</span>
           </button>
           <button class="github-subnav-btn" id="btn-github-subnav-chat" title="Grounded Code Chat">
-            <span>💬 Code Chat</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            <span>Code Chat</span>
           </button>
           <button class="github-subnav-btn" id="btn-github-subnav-issues" title="Issues Workbench">
-            <span>🐛 Issues</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
+            <span>Issues</span>
           </button>
           <button class="github-subnav-btn" id="btn-github-subnav-prs" title="Pull Requests & Reviews">
-            <span>🔀 Pull Requests</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"></circle><circle cx="6" cy="6" r="3"></circle><path d="M13 6h3a2 2 0 0 1 2 2v7"></path><line x1="6" y1="9" x2="6" y2="21"></line></svg>
+            <span>Pull Requests</span>
           </button>
           <button class="github-subnav-btn" id="btn-github-subnav-commits" title="Commits & Branches">
-            <span>🌿 Commits & Branches</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"></circle><line x1="1.05" y1="12" x2="7" y2="12"></line><line x1="17.01" y1="12" x2="22.96" y2="12"></line></svg>
+            <span>Commits &amp; Branches</span>
           </button>
           <button class="github-subnav-btn" id="btn-github-subnav-actions" title="GitHub Actions CI/CD">
-            <span>⚙️ Actions</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polygon points="10 8 16 12 10 16 10 8"></polygon></svg>
+            <span>Actions</span>
           </button>
         </div>
 
@@ -2702,17 +2985,19 @@
                 <th>Sender</th>
                 <th>Subject</th>
                 <th>Category</th>
+                <th>Confidence</th>
+                <th>Reason</th>
                 <th>Date</th>
               </tr>
             </thead>
             <tbody id="cleanup-table-body">
-              <tr><td colspan="5" style="text-align:center; padding:18px; color:#64748b;">Loading cleanup candidates...</td></tr>
+              <tr><td colspan="7" style="text-align:center; padding:18px; color:#64748b;">Loading cleanup candidates...</td></tr>
             </tbody>
           </table>
         </div>
         <div class="cleanup-status-message hidden" id="cleanup-status-message"></div>
       </div>
-      <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; padding-top: 14px; border-top: 1px solid #f1f5f9;">
+      <div class="modal-footer">
         <span style="font-size: 12px; color: #64748b;">All actions logged with audit trails. Reversible in email Trash.</span>
         <div style="display:flex; gap:10px;">
           <button class="pill-btn pill-btn-outline" id="btn-cancel-cleanup">Cancel</button>
@@ -2722,6 +3007,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=51"></script>
+  <script src="/static/app.js?v=73"></script>
 </body>
 </html>

@@ -1492,10 +1492,12 @@ function initNavigation() {
     "tab-ask-ai": { root: "Overview", label: "Ask AI" },
     "tab-dashboard": { root: "Overview", label: "Dashboard" },
     "tab-inbox": { root: "Overview", label: "Inbox" },
+    "tab-mail-storage": { root: "Overview", label: "Storage & Cleanup" },
     "tab-leads": { root: "Overview", label: "Manage Tasks" },
     "tab-calendar": { root: "Overview", label: "Multi-calendar" },
     "tab-analytics": { root: "Tools", label: "Audit & Logs" },
     "tab-documents": { root: "Tools", label: "Documents" },
+    "tab-github": { root: "Tools", label: "GitHub" },
     "tab-browser": { root: "Tools", label: "Web Browser" },
     "tab-workspaces": { root: "Manager", label: "Workspaces" },
     "tab-performance": { root: "Manager", label: "Performance" },
@@ -1526,6 +1528,8 @@ function initNavigation() {
     if (tabId === "tab-analytics") fetchAuditLogs();
     if (tabId === "tab-leads") fetchTasksList();
     if (tabId === "tab-calendar") fetchCalendarEvents();
+    if (tabId === "tab-mail-storage") fetchMailStorageSummary();
+    if (tabId === "tab-github") loadGithubStatus();
     if (tabId === "tab-inbox") {
       document.getElementById("header-chat-tools")?.classList.add("hidden");
       document.getElementById("header-inbox-search-wrap")?.classList.remove("hidden");
@@ -3834,6 +3838,24 @@ function initEmailCopilot() {
     }
   });
 
+  // Auto-adjust End Time (+1 hr) when Start Time changes
+  document.getElementById("cal-start")?.addEventListener("change", (e) => {
+    const startVal = e.target.value;
+    const endEl = document.getElementById("cal-end");
+    if (!startVal || !endEl) return;
+    const startDt = new Date(startVal);
+    const endDt = endEl.value ? new Date(endEl.value) : null;
+    if (!isNaN(startDt) && (!endDt || isNaN(endDt) || endDt <= startDt)) {
+      const nextDt = new Date(startDt.getTime() + 3600000);
+      const y = nextDt.getFullYear();
+      const m = String(nextDt.getMonth() + 1).padStart(2, "0");
+      const d = String(nextDt.getDate()).padStart(2, "0");
+      const h = String(nextDt.getHours()).padStart(2, "0");
+      const min = String(nextDt.getMinutes()).padStart(2, "0");
+      endEl.value = `${y}-${m}-${d}T${h}:${min}`;
+    }
+  });
+
   // Search input in top header
   const emailSearchInput = document.getElementById("email-search-input");
   emailSearchInput?.addEventListener("input", (e) => {
@@ -4767,39 +4789,206 @@ function openEmailComposerDraft() {
   toInput?.focus();
 }
 
-async function fetchEmailInbox(query = "") {
+let inboxCurrentQuery = "";
+let inboxOffset = 0;
+const INBOX_PAGE_SIZE = 20;
+let inboxHasMoreLocal = false;
+let inboxHasMoreRemote = false;
+let inboxIsLoadingMore = false;
+let inboxTotalLocal = 0;
+let inboxScrollBound = false;
+let inboxLoadMoreObserver = null;
+
+function _observeLoadMoreIndicator(loadMoreEl) {
+  if (inboxLoadMoreObserver) {
+    inboxLoadMoreObserver.disconnect();
+  }
+  if (!loadMoreEl || typeof IntersectionObserver === "undefined") return;
+
   const container = document.getElementById("inbox-rows-container");
-  if (!container) return;
+  inboxLoadMoreObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        loadMoreInboxEmails();
+      }
+    },
+    { root: container || null, rootMargin: "350px", threshold: 0.01 }
+  );
+  inboxLoadMoreObserver.observe(loadMoreEl);
+}
+
+function _createEmailRowElement(msg) {
+  const row = document.createElement("div");
+  const isUnread = !msg.is_read;
+  row.className = `email-row ${isUnread ? "unread" : "read"}`;
+  row.dataset.id = msg.id;
+
+  const avatar = getSenderAvatar(msg.sender);
+  const cleanSnippetText = cleanSnippet(msg.body_preview || msg.body);
+  const relativeTime = formatEmailTime(msg.received_at);
+
+  const catKey = msg.classification_category || msg.category || "work";
+  const catLabel = catKey === "review_required" ? "Review" : (catKey.charAt(0).toUpperCase() + catKey.slice(1));
+  let badgeHtml = `<span class="row-cat-pill row-cat-${catKey}">${catLabel}</span>`;
+
+  if (msg.priority === "high" || msg.category === "urgent") {
+    badgeHtml += `<span class="row-badge row-badge-urgent">Urgent</span>`;
+  } else if ((msg.subject || "").toLowerCase().includes("security") || (msg.subject || "").toLowerCase().includes("password")) {
+    badgeHtml += `<span class="row-badge row-badge-security">Security</span>`;
+  }
+
+  const threadBadgeHtml = msg.threadCount && msg.threadCount > 1
+    ? `<span class="row-thread-count">${msg.threadCount}</span>`
+    : "";
+
+  row.innerHTML = `
+    <div class="row-check-cell">
+      <input type="checkbox" class="row-checkbox">
+    </div>
+    <div class="row-star-cell ${msg.is_starred ? 'starred' : ''}" title="${msg.is_starred ? 'Starred' : 'Star message'}">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="${msg.is_starred ? '#eab308' : 'none'}" stroke="${msg.is_starred ? '#eab308' : 'currentColor'}" stroke-width="2">
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+      </svg>
+    </div>
+    <div class="row-sender-cell">
+      <span class="row-sender-name" title="${escapeHtml(msg.sender)}">${escapeHtml(avatar.cleanName)}</span>
+      ${threadBadgeHtml}
+    </div>
+    <div class="row-content-cell">
+      <span class="row-subject">${escapeHtml(msg.subject || "(No Subject)")}</span>
+      <span class="row-snippet"> - ${escapeHtml(cleanSnippetText)}</span>
+    </div>
+    ${badgeHtml}
+    <div class="row-actions-cell">
+      <button class="row-action-btn btn-row-read-toggle" title="${isUnread ? 'Mark read' : 'Mark unread'}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"></circle>
+        </svg>
+      </button>
+      <button class="row-action-btn btn-row-delete" title="Delete">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="3 6 5 6 21 6"></polyline>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+        </svg>
+      </button>
+    </div>
+    <div class="row-date-cell">${relativeTime}</div>
+  `;
+
+  row.addEventListener("click", () => {
+    openEmailDetailView(msg.id);
+  });
+
+  row.querySelector(".row-checkbox")?.addEventListener("click", (e) => e.stopPropagation());
+  row.querySelector(".row-star-cell")?.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const starEl = e.currentTarget;
+    try {
+      const res = await fetch("/api/email/star", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message_id: msg.id })
+      });
+      const data = await res.json();
+      if (data.success) {
+        const isNowStarred = data.is_starred;
+        starEl.classList.toggle("starred", isNowStarred);
+        const svg = starEl.querySelector("svg");
+        if (svg) {
+          svg.setAttribute("fill", isNowStarred ? "#eab308" : "none");
+          svg.setAttribute("stroke", isNowStarred ? "#eab308" : "currentColor");
+        }
+      }
+    } catch (err) {
+      console.warn("Error toggling star:", err);
+    }
+  });
+  row.querySelector(".btn-row-read-toggle")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const unreadNow = row.classList.toggle("unread");
+    row.classList.toggle("read", !unreadNow);
+  });
+  row.querySelector(".btn-row-delete")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    row.remove();
+  });
+
+  return row;
+}
+
+function _bindInboxInfiniteScroll(container) {
+  if (inboxScrollBound || !container) return;
+  inboxScrollBound = true;
+  container.addEventListener("scroll", () => {
+    if (inboxIsLoadingMore) return;
+    if (!inboxHasMoreLocal && !inboxHasMoreRemote) return;
+    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 100) {
+      loadMoreInboxEmails();
+    }
+  });
+}
+
+async function loadMoreInboxEmails() {
+  if (inboxIsLoadingMore) return;
+  if (!inboxHasMoreLocal && !inboxHasMoreRemote) return;
+
+  const indicator = document.getElementById("inbox-load-more-indicator");
+  inboxIsLoadingMore = true;
+  if (indicator) {
+    indicator.innerHTML = `<span style="display:inline-flex; align-items:center; gap:8px; color:#2563eb; font-weight:600;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="animation:spinClockwise 0.8s linear infinite;"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg> Loading more emails...</span>`;
+  }
 
   try {
-    let url = `/api/email/inbox?query=${encodeURIComponent(query)}&category=${encodeURIComponent(activeEmailCategory)}`;
+    if (!inboxHasMoreLocal && inboxHasMoreRemote) {
+      await fetch("/api/email/sync?next_page=true", { method: "POST" });
+    }
+    await fetchEmailInbox(inboxCurrentQuery, true);
+  } catch (err) {
+    console.warn("Failed to load more emails:", err);
+    if (indicator) {
+      indicator.innerHTML = `<span style="color:#dc2626;">Failed to load more emails. Scroll to retry.</span>`;
+    }
+  } finally {
+    inboxIsLoadingMore = false;
+    const nextIndicator = document.getElementById("inbox-load-more-indicator");
+    if (nextIndicator) {
+      _observeLoadMoreIndicator(nextIndicator);
+    }
+  }
+}
+
+async function fetchEmailInbox(query = "", append = false) {
+  const container = document.getElementById("inbox-rows-container");
+  if (!container) return;
+  _bindInboxInfiniteScroll(container);
+
+  if (!append) {
+    inboxOffset = 0;
+    inboxCurrentQuery = query;
+  }
+
+  try {
+    const url = `/api/email/inbox?query=${encodeURIComponent(inboxCurrentQuery)}&category=${encodeURIComponent(activeEmailCategory)}&limit=${INBOX_PAGE_SIZE}&offset=${inboxOffset}`;
     const res = await fetch(url);
     const data = await res.json();
 
-    let items = data.messages || [];
+    const rawItems = data.messages || [];
+    inboxOffset += rawItems.length;
+    inboxHasMoreLocal = Boolean(data.has_more);
+    inboxHasMoreRemote = Boolean(data.has_more_remote) && !inboxCurrentQuery.trim();
+    inboxTotalLocal = typeof data.total_count === "number" ? data.total_count : inboxOffset;
+
+    let items = rawItems;
 
     // Client-side priority filter if set
     if (activeEmailPriority && activeEmailPriority !== "all") {
       items = items.filter(m => (m.priority || "normal").toLowerCase() === activeEmailPriority.toLowerCase());
     }
 
-    // Calculate category counts
-    const totalCount = items.length;
-    const unreadCount = items.filter(m => !m.is_read).length;
-    const urgentCount = items.filter(m => (m.priority || "").toLowerCase() === "high" || (m.category || "").toLowerCase() === "urgent").length;
-    const actionCount = items.filter(m => (m.category || "").toLowerCase() === "action" || (m.priority || "").toLowerCase() === "high").length;
-
-    const badgeAll = document.getElementById("tab-badge-all");
-    const badgeUnread = document.getElementById("tab-badge-unread");
-    const badgeUrgent = document.getElementById("tab-badge-urgent");
-    const badgeAction = document.getElementById("tab-badge-action");
-    if (badgeAll) badgeAll.textContent = totalCount;
-    if (badgeUnread) badgeUnread.textContent = unreadCount;
-    if (badgeUrgent) badgeUrgent.textContent = urgentCount;
-    if (badgeAction) badgeAction.textContent = actionCount;
-
-    fetchNotifications();
-    fetchEmailIntelligenceStats();
+    if (!append) {
+      fetchNotifications();
+      fetchEmailIntelligenceStats();
+    }
 
     let displayItems = items;
     if (isThreadedView) {
@@ -4821,121 +5010,42 @@ async function fetchEmailInbox(query = "") {
       });
     }
 
+    document.getElementById("inbox-load-more-indicator")?.remove();
+
+    if (!append) {
+      container.innerHTML = "";
+    }
+
+    if (!append && !displayItems.length && !inboxHasMoreRemote) {
+      container.innerHTML = "<div class='empty-state'>No matching messages in this view.</div>";
+    } else {
+      displayItems.forEach(msg => {
+        container.appendChild(_createEmailRowElement(msg));
+      });
+    }
+
+    const loadedRowsCount = container.querySelectorAll(".email-row").length;
     const paginationInfo = document.getElementById("email-pagination-info");
     if (paginationInfo) {
-      paginationInfo.textContent = displayItems.length > 0
-        ? `1–${displayItems.length} of ${totalCount}`
+      paginationInfo.textContent = loadedRowsCount > 0
+        ? `1–${loadedRowsCount} of ${inboxTotalLocal}${inboxHasMoreRemote ? "+" : ""}`
         : "0 messages";
     }
 
-    if (!displayItems.length) {
-      container.innerHTML = "<div class='empty-state'>No matching messages in this view.</div>";
-      return;
+    if (inboxHasMoreLocal || inboxHasMoreRemote) {
+      const loadMoreEl = document.createElement("div");
+      loadMoreEl.id = "inbox-load-more-indicator";
+      loadMoreEl.style.cssText = "text-align:center; padding:14px 16px; font-size:12.5px; color:#64748b; border-top:1px solid #f1f5f9; background:#fafbfc;";
+      loadMoreEl.innerHTML = `<span style="display:inline-flex; align-items:center; gap:8px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation:spinClockwise 0.8s linear infinite;"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg> Loading more emails as you scroll...</span>`;
+      container.appendChild(loadMoreEl);
+      _observeLoadMoreIndicator(loadMoreEl);
+    } else if (inboxLoadMoreObserver) {
+      inboxLoadMoreObserver.disconnect();
     }
-
-    container.innerHTML = "";
-    displayItems.forEach(msg => {
-      const row = document.createElement("div");
-      const isUnread = !msg.is_read;
-      row.className = `email-row ${isUnread ? "unread" : "read"}`;
-      row.dataset.id = msg.id;
-
-      const avatar = getSenderAvatar(msg.sender);
-      const cleanSnippetText = cleanSnippet(msg.body_preview || msg.body);
-      const relativeTime = formatEmailTime(msg.received_at);
-
-      const catKey = msg.classification_category || msg.category || "work";
-      const catLabel = catKey === "review_required" ? "Review" : (catKey.charAt(0).toUpperCase() + catKey.slice(1));
-      let badgeHtml = `<span class="row-cat-pill row-cat-${catKey}">${catLabel}</span>`;
-
-      if (msg.priority === "high" || msg.category === "urgent") {
-        badgeHtml += `<span class="row-badge row-badge-urgent">Urgent</span>`;
-      } else if ((msg.subject || "").toLowerCase().includes("security") || (msg.subject || "").toLowerCase().includes("password")) {
-        badgeHtml += `<span class="row-badge row-badge-security">Security</span>`;
-      }
-
-      const threadBadgeHtml = msg.threadCount && msg.threadCount > 1
-        ? `<span class="row-thread-count">${msg.threadCount}</span>`
-        : "";
-
-      row.innerHTML = `
-        <div class="row-check-cell">
-          <input type="checkbox" class="row-checkbox">
-        </div>
-        <div class="row-star-cell ${msg.is_starred ? 'starred' : ''}" title="${msg.is_starred ? 'Starred' : 'Star message'}">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="${msg.is_starred ? '#eab308' : 'none'}" stroke="${msg.is_starred ? '#eab308' : 'currentColor'}" stroke-width="2">
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-          </svg>
-        </div>
-        <div class="row-sender-cell">
-          <span class="row-sender-name" title="${escapeHtml(msg.sender)}">${escapeHtml(avatar.cleanName)}</span>
-          ${threadBadgeHtml}
-        </div>
-        <div class="row-content-cell">
-          <span class="row-subject">${escapeHtml(msg.subject || "(No Subject)")}</span>
-          <span class="row-snippet"> - ${escapeHtml(cleanSnippetText)}</span>
-        </div>
-        ${badgeHtml}
-        <div class="row-actions-cell">
-          <button class="row-action-btn btn-row-read-toggle" title="${isUnread ? 'Mark read' : 'Mark unread'}">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10"></circle>
-            </svg>
-          </button>
-          <button class="row-action-btn btn-row-delete" title="Delete">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="3 6 5 6 21 6"></polyline>
-              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-            </svg>
-          </button>
-        </div>
-        <div class="row-date-cell">${relativeTime}</div>
-      `;
-
-      // Clicking row opens focused detail view
-      row.addEventListener("click", () => {
-        openEmailDetailView(msg.id);
-      });
-
-      // Internal row action controls
-      row.querySelector(".row-checkbox")?.addEventListener("click", (e) => e.stopPropagation());
-      row.querySelector(".row-star-cell")?.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        const starEl = e.currentTarget;
-        try {
-          const res = await fetch("/api/email/star", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ message_id: msg.id })
-          });
-          const data = await res.json();
-          if (data.success) {
-            const isNowStarred = data.is_starred;
-            starEl.classList.toggle("starred", isNowStarred);
-            const svg = starEl.querySelector("svg");
-            if (svg) {
-              svg.setAttribute("fill", isNowStarred ? "#eab308" : "none");
-              svg.setAttribute("stroke", isNowStarred ? "#eab308" : "currentColor");
-            }
-          }
-        } catch (err) {
-          console.warn("Error toggling star:", err);
-        }
-      });
-      row.querySelector(".btn-row-read-toggle")?.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const unreadNow = row.classList.toggle("unread");
-        row.classList.toggle("read", !unreadNow);
-      });
-      row.querySelector(".btn-row-delete")?.addEventListener("click", (e) => {
-        e.stopPropagation();
-        row.remove();
-      });
-
-      container.appendChild(row);
-    });
   } catch (e) {
-    container.innerHTML = `<div class='empty-state'>Failed to load inbox: ${e.message}</div>`;
+    if (!append) {
+      container.innerHTML = `<div class='empty-state'>Failed to load inbox: ${e.message}</div>`;
+    }
   }
 }
 
@@ -5119,6 +5229,7 @@ async function fetchEmailIntelligenceStats() {
       const bWork = document.getElementById("tab-badge-work");
       const bCollege = document.getElementById("tab-badge-college");
       const bPersonal = document.getElementById("tab-badge-personal");
+      const bTransactions = document.getElementById("tab-badge-transactions");
       const bPromotions = document.getElementById("tab-badge-promotions");
       const bSpam = document.getElementById("tab-badge-spam");
       const bUnnecessary = document.getElementById("tab-badge-unnecessary");
@@ -5128,6 +5239,7 @@ async function fetchEmailIntelligenceStats() {
       if (bWork) bWork.textContent = s.work || 0;
       if (bCollege) bCollege.textContent = s.college || 0;
       if (bPersonal) bPersonal.textContent = s.personal || 0;
+      if (bTransactions) bTransactions.textContent = s.transactions || 0;
       if (bPromotions) bPromotions.textContent = s.promotions || 0;
       if (bSpam) bSpam.textContent = s.spam || 0;
       if (bUnnecessary) bUnnecessary.textContent = s.unnecessary || 0;
@@ -5182,11 +5294,11 @@ async function openBulkCleanupModal() {
       tr.innerHTML = `
         <td><input type="checkbox" class="cleanup-row-check" data-id="${m.id}"></td>
         <td><strong>${escapeHtml(avatar.cleanName)}</strong></td>
-        <td>${escapeHtml(m.subject || "(No Subject)")}</td>
+        <td style="max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(m.subject || '')}">${escapeHtml(m.subject || "(No Subject)")}</td>
         <td><span class="row-cat-pill ${catClass}">${catName}</span></td>
-        <td><span class="confidence-badge" style="font-size:11px; padding:2px 6px; border-radius:4px; background:#f1f5f9; font-weight:600; color:#334155;">${confPct}%</span></td>
-        <td style="font-size:11.5px; color:#475569; max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(reasonText)}">${escapeHtml(reasonText)}</td>
-        <td style="color:#64748b; white-space:nowrap;">${dateStr}</td>
+        <td><span class="confidence-badge">${confPct}%</span></td>
+        <td style="max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:#64748b;" title="${escapeHtml(reasonText)}">${escapeHtml(reasonText)}</td>
+        <td style="color:#64748b; white-space:nowrap; font-size:12px;">${dateStr}</td>
       `;
       tbody.appendChild(tr);
     });
@@ -5783,6 +5895,17 @@ function renderCalendarEventsList() {
     row.className = "cal-event-row";
     row.dataset.eventId = ev.id;
 
+    const recBadge = ev.recurrence && ev.recurrence !== "none"
+      ? `<span class="risk-badge risk-med" style="font-size:10.5px; padding:2px 7px; margin-right:6px;">${escapeHtml(ev.recurrence)}</span>`
+      : "";
+    const isGoogle = String(ev.source || "").toLowerCase().includes("google");
+    const srcBadge = `<span class="risk-badge ${isGoogle ? "risk-low" : ""}" style="font-size:10.5px; padding:2px 7px; margin-right:6px; ${isGoogle ? "" : "background:#f1f5f9; color:#475569;"}">${isGoogle ? "Google" : "Local"}</span>`;
+
+    const hasRecurrence = Boolean(ev.recurrence && ev.recurrence !== "none");
+    const delSeriesBtnHtml = hasRecurrence
+      ? `<button class="pill-btn pill-btn-outline btn-sm btn-cal-del-series" title="Delete all occurrences of this recurring event" style="font-size:11px; padding:3px 8px; color:#dc2626; border-color:#fecaca; margin-right:4px;">Delete Series</button>`
+      : "";
+
     row.innerHTML = `
       <div class="cal-event-date-chip">
         <span class="cal-date-month">${startMeta.month}</span>
@@ -5799,11 +5922,13 @@ function renderCalendarEventsList() {
         <span class="cal-event-rel-badge ${relBadgeClass}">${startMeta.relText}</span>
       </div>
       <div class="cal-event-info-col">
-        <div class="cal-event-title" title="${ev.title}">${ev.title}</div>
-        ${ev.description ? `<div class="cal-event-desc" title="${ev.description}">${ev.description}</div>` : ""}
+        <div class="cal-event-title" title="${escapeHtml(ev.title)}">${escapeHtml(ev.title)}</div>
+        ${ev.description ? `<div class="cal-event-desc" title="${escapeHtml(ev.description)}">${escapeHtml(ev.description)}</div>` : ""}
       </div>
+      ${recBadge}${srcBadge}
       <span class="cal-event-status-chip">Confirmed</span>
-      <button class="cal-event-del-btn" title="Delete event" data-event-id="${ev.id}">
+      ${delSeriesBtnHtml}
+      <button class="cal-event-del-btn" title="Delete this occurrence" data-event-id="${ev.id}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <polyline points="3 6 5 6 21 6"></polyline>
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -5811,24 +5936,35 @@ function renderCalendarEventsList() {
       </button>
     `;
 
+    row.querySelector(".btn-cal-del-series")?.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      await deleteCalendarEvent(ev.id, ev.title, true, ev.recurrence);
+    });
+
     row.querySelector(".cal-event-del-btn")?.addEventListener("click", async (e) => {
       e.stopPropagation();
-      await deleteCalendarEvent(ev.id, ev.title);
+      await deleteCalendarEvent(ev.id, ev.title, false, ev.recurrence);
     });
 
     container.appendChild(row);
   });
 }
 
-async function deleteCalendarEvent(eventId, eventTitle) {
-  if (!confirm(`Are you sure you want to delete "${eventTitle}"?`)) return;
+async function deleteCalendarEvent(eventId, eventTitle, deleteSeries = false, recurrenceLabel = "") {
+  const promptText = deleteSeries
+    ? `Delete ALL occurrences of "${eventTitle}" (${recurrenceLabel})?\n\nThis will remove the entire series from your calendar.`
+    : `Are you sure you want to delete "${eventTitle}"?`;
+  if (!confirm(promptText)) return;
   try {
-    const res = await fetch(`/api/calendar/events/${eventId}`, { method: "DELETE" });
+    const url = `/api/calendar/events/${eventId}?delete_series=${deleteSeries ? "true" : "false"}`;
+    const res = await fetch(url, { method: "DELETE" });
     const data = await res.json();
     if (data.success) {
-      cachedCalendarEvents = cachedCalendarEvents.filter(ev => ev.id !== eventId);
-      renderCalendarEventsList();
-      showSystemToast(`Deleted event: "${eventTitle}"`);
+      await fetchCalendarEvents();
+      const msg = data.series_deleted
+        ? `Deleted entire series "${eventTitle}" (${data.deleted_count || 1} occurrences)`
+        : `Deleted event: "${eventTitle}"`;
+      showSystemToast(msg);
     } else {
       alert("Error deleting event: " + (data.error || "Unknown"));
     }
@@ -5845,57 +5981,121 @@ async function fetchCalendarEvents() {
     const res = await fetch("/api/calendar/events");
     const data = await res.json();
     cachedCalendarEvents = data.events || [];
+    _updateCalendarKPIs(cachedCalendarEvents);
     renderCalendarEventsList();
   } catch (e) {
     container.innerHTML = `<div class='empty-state'>Failed to load events: ${e.message}</div>`;
   }
 }
 
+function _updateCalendarKPIs(events) {
+  const list = Array.isArray(events) ? events : [];
+  const now = new Date();
+  const todayStr = now.toISOString().slice(0, 10);
+  const weekAhead = new Date(now.getTime() + 7 * 86400000);
+  let todayCnt = 0;
+  let upcomingCnt = 0;
+  let googleCnt = 0;
+  let localCnt = 0;
+  list.forEach(ev => {
+    const st = String(ev.start_time || "");
+    if (st.slice(0, 10) === todayStr) todayCnt++;
+    const dt = new Date(st);
+    if (!isNaN(dt) && dt >= now && dt <= weekAhead) upcomingCnt++;
+    const src = String(ev.source || ev.calendar_source || "").toLowerCase();
+    if (src.includes("google") || src.includes("ical")) googleCnt++;
+    else localCnt++;
+  });
+  const setKpi = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setKpi("cal-kpi-total", list.length);
+  setKpi("cal-kpi-today", todayCnt);
+  setKpi("cal-kpi-upcoming", upcomingCnt);
+  setKpi("cal-kpi-sources", `${googleCnt} / ${localCnt}`);
+}
+
+function _formatLocalDatetimeMin(dt) {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  const h = String(dt.getHours()).padStart(2, "0");
+  const min = String(dt.getMinutes()).padStart(2, "0");
+  return `${y}-${m}-${d}T${h}:${min}`;
+}
+
 function initCalendarSchedulerControls() {
-  // Preset buttons
+  const startInputEl = document.getElementById("cal-start");
+  const endInputEl = document.getElementById("cal-end");
+  const repeatUntilEl = document.getElementById("cal-repeat-until");
+  const freqEl = document.getElementById("cal-frequency");
+  const weekdaysWrap = document.getElementById("cal-weekdays-wrap");
+  const repeatUntilWrap = document.getElementById("cal-repeat-until-wrap");
+
+  // Enforce no-past-dates on inputs
+  const nowMinStr = _formatLocalDatetimeMin(new Date());
+  if (startInputEl) startInputEl.min = nowMinStr;
+  if (endInputEl) endInputEl.min = nowMinStr;
+  if (repeatUntilEl) {
+    repeatUntilEl.min = nowMinStr.slice(0, 10);
+    const defUntil = new Date(Date.now() + 30 * 86400000);
+    repeatUntilEl.value = _formatLocalDatetimeMin(defUntil).slice(0, 10);
+  }
+
+  // Frequency & weekday toggle UI
+  freqEl?.addEventListener("change", () => {
+    const val = freqEl.value || "none";
+    if (weekdaysWrap) weekdaysWrap.classList.toggle("hidden", val !== "weekly");
+    if (repeatUntilWrap) repeatUntilWrap.classList.toggle("hidden", val === "none");
+  });
+
+  document.querySelectorAll("#cal-weekdays-row .cal-day-chip").forEach((chip) => {
+    chip.addEventListener("click", () => chip.classList.toggle("active"));
+  });
+
+  // Preset buttons (never schedule in the past)
   document.getElementById("preset-today-3pm")?.addEventListener("click", () => {
     const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, "0");
-    const d = String(now.getDate()).padStart(2, "0");
-    const startInput = document.getElementById("cal-start");
-    const endInput = document.getElementById("cal-end");
-    if (startInput) startInput.value = `${y}-${m}-${d}T15:00`;
-    if (endInput) endInput.value = `${y}-${m}-${d}T16:00`;
+    const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 15, 0, 0);
+    if (target <= now) {
+      target.setDate(target.getDate() + 1);
+    }
+    const endDt = new Date(target.getTime() + 3600000);
+    if (startInputEl) startInputEl.value = _formatLocalDatetimeMin(target);
+    if (endInputEl) endInputEl.value = _formatLocalDatetimeMin(endDt);
   });
 
   document.getElementById("preset-tomorrow-10am")?.addEventListener("click", () => {
     const tmrw = new Date();
     tmrw.setDate(tmrw.getDate() + 1);
-    const y = tmrw.getFullYear();
-    const m = String(tmrw.getMonth() + 1).padStart(2, "0");
-    const d = String(tmrw.getDate()).padStart(2, "0");
-    const startInput = document.getElementById("cal-start");
-    const endInput = document.getElementById("cal-end");
-    if (startInput) startInput.value = `${y}-${m}-${d}T10:00`;
-    if (endInput) endInput.value = `${y}-${m}-${d}T11:00`;
+    tmrw.setHours(10, 0, 0, 0);
+    const endDt = new Date(tmrw.getTime() + 3600000);
+    if (startInputEl) startInputEl.value = _formatLocalDatetimeMin(tmrw);
+    if (endInputEl) endInputEl.value = _formatLocalDatetimeMin(endDt);
   });
 
   document.getElementById("preset-plus-1hr")?.addEventListener("click", () => {
-    const now = new Date();
-    now.setHours(now.getHours() + 1, 0, 0, 0);
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, "0");
-    const d = String(now.getDate()).padStart(2, "0");
-    const h = String(now.getHours()).padStart(2, "0");
-    const startStr = `${y}-${m}-${d}T${h}:00`;
+    const startDt = new Date();
+    startDt.setHours(startDt.getHours() + 1, 0, 0, 0);
+    const endDt = new Date(startDt.getTime() + 3600000);
+    if (startInputEl) startInputEl.value = _formatLocalDatetimeMin(startDt);
+    if (endInputEl) endInputEl.value = _formatLocalDatetimeMin(endDt);
+  });
 
-    now.setHours(now.getHours() + 1);
-    const y2 = now.getFullYear();
-    const m2 = String(now.getMonth() + 1).padStart(2, "0");
-    const d2 = String(now.getDate()).padStart(2, "0");
-    const h2 = String(now.getHours()).padStart(2, "0");
-    const endStr = `${y2}-${m2}-${d2}T${h2}:00`;
-
-    const startInput = document.getElementById("cal-start");
-    const endInput = document.getElementById("cal-end");
-    if (startInput) startInput.value = startStr;
-    if (endInput) endInput.value = endStr;
+  // Auto-adjust End Time (+1 hr) when Start Time changes
+  document.getElementById("cal-start")?.addEventListener("change", (e) => {
+    const startVal = e.target.value;
+    const endEl = document.getElementById("cal-end");
+    if (!startVal || !endEl) return;
+    const startDt = new Date(startVal);
+    const endDt = endEl.value ? new Date(endEl.value) : null;
+    if (!isNaN(startDt) && (!endDt || isNaN(endDt) || endDt <= startDt)) {
+      const nextDt = new Date(startDt.getTime() + 3600000);
+      const y = nextDt.getFullYear();
+      const m = String(nextDt.getMonth() + 1).padStart(2, "0");
+      const d = String(nextDt.getDate()).padStart(2, "0");
+      const h = String(nextDt.getHours()).padStart(2, "0");
+      const min = String(nextDt.getMinutes()).padStart(2, "0");
+      endEl.value = `${y}-${m}-${d}T${h}:${min}`;
+    }
   });
 
   // Search input
@@ -5934,9 +6134,26 @@ function initCalendarSchedulerControls() {
     let start_time = document.getElementById("cal-start")?.value.trim();
     let end_time = document.getElementById("cal-end")?.value.trim();
     const description = document.getElementById("cal-desc")?.value.trim() || "";
+    const frequency = document.getElementById("cal-frequency")?.value || "none";
+    const repeat_until = document.getElementById("cal-repeat-until")?.value || "";
+    const weekdays = Array.from(document.querySelectorAll("#cal-weekdays-row .cal-day-chip.active"))
+      .map((el) => el.dataset.day)
+      .filter(Boolean);
 
     if (!title) return alert("Please enter an event title.");
     if (!start_time || !end_time) return alert("Please select both start and end times.");
+
+    const startDt = new Date(start_time);
+    const endDt = new Date(end_time);
+    if (startDt < new Date(Date.now() - 120000)) {
+      return alert("Cannot schedule an event in the past. Please choose a current or future date/time.");
+    }
+    if (endDt <= startDt) {
+      return alert("End time must be after start time.");
+    }
+    if (frequency === "weekly" && weekdays.length === 0) {
+      return alert("Please select at least one day of the week for Weekly recurrence.");
+    }
 
     // Format datetime-local to ISO string if needed
     if (start_time.length === 16) start_time += ":00";
@@ -5946,12 +6163,24 @@ function initCalendarSchedulerControls() {
       const res = await fetch("/api/calendar/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, start_time, end_time, description })
+        body: JSON.stringify({
+          title,
+          start_time,
+          end_time,
+          description,
+          frequency,
+          weekdays: frequency === "weekly" ? weekdays : null,
+          repeat_until: frequency !== "none" ? repeat_until : null,
+        })
       });
       const data = await res.json();
 
       if (data.success) {
-        showSystemToast(`Event scheduled: "${title}"`);
+        const countNote = (data.created_count || 1) > 1 ? ` (${data.created_count} occurrences)` : "";
+        const syncNote = data.google_synced
+          ? " · synced to Google Calendar"
+          : " · saved locally (enable Google Calendar API to sync to phone)";
+        showSystemToast(`Scheduled "${title}"${countNote}${syncNote}`);
         const titleEl = document.getElementById("cal-title");
         const descEl = document.getElementById("cal-desc");
         if (titleEl) titleEl.value = "";
@@ -6306,17 +6535,63 @@ function initGoogleCalendarSync() {
     }
   };
 
-  const openModal = () => {
+  const openModal = (noticeMsg = "", enableUrl = "") => {
     if (modal) modal.classList.remove("hidden");
-    if (feedbackEl) feedbackEl.style.display = "none";
     loadSavedSettings();
+    if (feedbackEl) {
+      if (noticeMsg) {
+        feedbackEl.style.display = "block";
+        feedbackEl.style.background = "#fffbeb";
+        feedbackEl.style.border = "1px solid #fde68a";
+        feedbackEl.style.color = "#92400e";
+        feedbackEl.style.padding = "10px 12px";
+        feedbackEl.style.borderRadius = "8px";
+        feedbackEl.innerHTML = escapeHtml(noticeMsg) + (
+          enableUrl
+            ? ` <a href="${escapeHtml(enableUrl)}" target="_blank" style="color:#2563eb; font-weight:700; text-decoration:underline; margin-left:6px;">Enable Google Calendar API &nearr;</a>`
+            : ""
+        );
+      } else {
+        feedbackEl.style.display = "none";
+      }
+    }
   };
 
   const closeModal = () => {
     if (modal) modal.classList.add("hidden");
   };
 
-  btnOpen?.addEventListener("click", openModal);
+  btnOpen?.addEventListener("click", async () => {
+    // Try 1-click OAuth sync first; if 403/unconfigured, open modal with helpful guidance
+    if (btnOpen) {
+      btnOpen.disabled = true;
+      btnOpen.querySelector("span") && (btnOpen.querySelector("span").textContent = "Syncing...");
+    }
+    try {
+      const res = await fetch("/api/calendar/google/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ calendar_id: "primary" }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        showSystemToast(`Synced ${data.synced_count ?? data.count ?? 0} Google Calendar event(s)!`);
+        await fetchCalendarEvents();
+      } else {
+        const msg = data.enable_url
+          ? "Google Calendar API is disabled in your Google Cloud project. Click to enable it, then retry:"
+          : (data.error || "Please configure your iCal URL or API token below.");
+        openModal(msg, data.enable_url || "");
+      }
+    } catch (err) {
+      openModal(`Could not auto-sync: ${err.message}`);
+    } finally {
+      if (btnOpen) {
+        btnOpen.disabled = false;
+        btnOpen.querySelector("span") && (btnOpen.querySelector("span").textContent = "Sync Google Calendar");
+      }
+    }
+  });
   btnCancel?.addEventListener("click", closeModal);
 
   modal?.addEventListener("click", (e) => {
@@ -6421,33 +6696,297 @@ function initGoogleCalendarSync() {
 // ----------------------------------------------------------------------------
 // Tasks & Audit Logs
 // ----------------------------------------------------------------------------
+let cachedTasksList = [];
+let activeTaskStatusFilter = "all";
+let taskSearchQuery = "";
+let tasksControlsInitialized = false;
+let pendingInlineTaskPlan = null;
+
+function initTasksControls() {
+  if (tasksControlsInitialized) return;
+  tasksControlsInitialized = true;
+
+  document.getElementById("btn-tasks-refresh")?.addEventListener("click", fetchTasksList);
+  document.getElementById("btn-tasks-new-trigger")?.addEventListener("click", () => {
+    const inp = document.getElementById("tasks-quick-goal-input");
+    inp?.focus();
+    inp?.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+
+  document.getElementById("btn-tasks-plan-cancel")?.addEventListener("click", () => {
+    pendingInlineTaskPlan = null;
+    document.getElementById("tasks-plan-preview")?.classList.add("hidden");
+  });
+
+  document.getElementById("btn-tasks-plan-execute")?.addEventListener("click", async () => {
+    if (!pendingInlineTaskPlan) return;
+    const execBtn = document.getElementById("btn-tasks-plan-execute");
+    if (execBtn) {
+      execBtn.disabled = true;
+      execBtn.textContent = "Executing...";
+    }
+    try {
+      const res = await fetch("/api/tasks/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          goal: pendingInlineTaskPlan.goal,
+          steps: pendingInlineTaskPlan.steps,
+          approved: true,
+        }),
+      });
+      const data = await res.json();
+      if (data.success || data.status === "COMPLETED") {
+        showSystemToast(`Task ${data.task_id || ""} executed (${data.status || "DONE"})`);
+        pendingInlineTaskPlan = null;
+        document.getElementById("tasks-plan-preview")?.classList.add("hidden");
+        const inp = document.getElementById("tasks-quick-goal-input");
+        if (inp) inp.value = "";
+        await fetchTasksList();
+      } else {
+        alert("Task execution notice: " + (data.error || data.summary || "Execution failed"));
+        await fetchTasksList();
+      }
+    } catch (err) {
+      alert("Task execution error: " + err.message);
+    } finally {
+      if (execBtn) {
+        execBtn.disabled = false;
+        execBtn.textContent = "Approve & Execute";
+      }
+    }
+  });
+
+  const runPlanFromInput = async () => {
+    const inp = document.getElementById("tasks-quick-goal-input");
+    const goal = inp?.value.trim();
+    if (!goal) {
+      inp?.focus();
+      return;
+    }
+    const runBtn = document.getElementById("btn-tasks-quick-run");
+    const previewBox = document.getElementById("tasks-plan-preview");
+    const previewTitle = document.getElementById("tasks-plan-title");
+    const previewBody = document.getElementById("tasks-plan-body");
+    const execBtn = document.getElementById("btn-tasks-plan-execute");
+
+    if (runBtn) {
+      runBtn.disabled = true;
+      runBtn.textContent = "Planning...";
+    }
+    try {
+      const res = await fetch("/api/tasks/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goal }),
+      });
+      const data = await res.json();
+      if (previewBox && previewTitle && previewBody) {
+        previewBox.classList.remove("hidden");
+        const steps = Array.isArray(data.steps) ? data.steps : [];
+        if (steps.length > 0) {
+          pendingInlineTaskPlan = { goal, steps };
+          previewTitle.textContent = `Plan Ready (${steps.length} step${steps.length === 1 ? "" : "s"} · Risk: ${String(data.cumulative_risk || "low").toUpperCase()})`;
+          previewBody.innerHTML = steps.map((s, idx) =>
+            `<div style="padding:4px 0; border-bottom:1px solid #f1f5f9;"><strong>${idx + 1}. ${escapeHtml(s.action || "step")}</strong> — ${escapeHtml(s.description || s.target || "")}</div>`
+          ).join("");
+          if (execBtn) execBtn.style.display = "inline-flex";
+        } else {
+          pendingInlineTaskPlan = null;
+          previewTitle.textContent = "No Automated Steps Generated";
+          previewBody.innerHTML = `${escapeHtml(data.summary || "No automated steps matched.")}
+            <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="pill-btn pill-btn-dark btn-sm" id="btn-tasks-fallback-add">+ Create as Tracked Task</button>
+              <button class="pill-btn pill-btn-outline btn-sm" onclick="document.querySelector('.nav-item[data-tab=\\'tab-workspaces\\']')?.click()">Configure Workspaces &rarr;</button>
+            </div>`;
+          previewBody.querySelector("#btn-tasks-fallback-add")?.addEventListener("click", () => addDirectTask(goal));
+          if (execBtn) execBtn.style.display = "none";
+        }
+      }
+    } catch (err) {
+      alert("Planning error: " + err.message);
+    } finally {
+      if (runBtn) {
+        runBtn.disabled = false;
+        runBtn.textContent = "Plan & Run Task";
+      }
+    }
+  };
+
+  const addDirectTask = async (goalText) => {
+    const inp = document.getElementById("tasks-quick-goal-input");
+    const goal = (goalText || inp?.value || "").trim();
+    if (!goal) {
+      inp?.focus();
+      return;
+    }
+    const addBtn = document.getElementById("btn-tasks-quick-add");
+    if (addBtn) {
+      addBtn.disabled = true;
+      addBtn.textContent = "Adding...";
+    }
+    try {
+      const res = await fetch("/api/tasks/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goal, status: "PENDING" }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        showSystemToast(`Task added: "${goal}"`);
+        if (inp) inp.value = "";
+        document.getElementById("tasks-plan-preview")?.classList.add("hidden");
+        await fetchTasksList();
+      } else {
+        alert("Failed to add task: " + (data.detail || data.error || "Unknown"));
+      }
+    } catch (err) {
+      alert("Error adding task: " + err.message);
+    } finally {
+      if (addBtn) {
+        addBtn.disabled = false;
+        addBtn.textContent = "+ Add Task";
+      }
+    }
+  };
+
+  document.getElementById("btn-tasks-quick-add")?.addEventListener("click", () => addDirectTask());
+  document.getElementById("btn-tasks-quick-run")?.addEventListener("click", runPlanFromInput);
+  document.getElementById("tasks-quick-goal-input")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runPlanFromInput();
+    }
+  });
+
+  document.querySelectorAll("#tasks-filter-pills .storage-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll("#tasks-filter-pills .storage-pill").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      activeTaskStatusFilter = pill.dataset.taskFilter || "all";
+      renderTasksTable();
+    });
+  });
+
+  document.getElementById("tasks-search-input")?.addEventListener("input", (e) => {
+    taskSearchQuery = (e.target.value || "").trim().toLowerCase();
+    renderTasksTable();
+  });
+}
+
+function renderTasksTable() {
+  const tbody = document.getElementById("tasks-table-body");
+  if (!tbody) return;
+
+  let list = cachedTasksList || [];
+  if (activeTaskStatusFilter !== "all") {
+    list = list.filter((t) => {
+      const st = String(t.status || "").toUpperCase();
+      if (activeTaskStatusFilter === "PENDING") return st !== "COMPLETED" && st !== "FAILED";
+      return st === activeTaskStatusFilter;
+    });
+  }
+  if (taskSearchQuery) {
+    list = list.filter((t) =>
+      String(t.task_id || "").toLowerCase().includes(taskSearchQuery) ||
+      String(t.goal || "").toLowerCase().includes(taskSearchQuery)
+    );
+  }
+
+  if (!list.length) {
+    tbody.innerHTML = "<tr><td colspan='6' class='text-center' style='padding:24px; color:#64748b;'>No matching task records found.</td></tr>";
+    return;
+  }
+
+  tbody.innerHTML = "";
+  list.forEach((t) => {
+    const tr = document.createElement("tr");
+    const statusUpper = String(t.status || "PENDING").toUpperCase();
+    const statusClass = statusUpper === "COMPLETED" ? "risk-low" : statusUpper === "FAILED" ? "risk-high" : "risk-med";
+    const steps = Array.isArray(t.steps) ? t.steps : [];
+    const doneSteps = steps.filter((s) => String(s.status || "").toUpperCase() === "COMPLETED").length;
+
+    tr.innerHTML = `
+      <td style="font-family:var(--font-mono); font-size:12px;">${escapeHtml(t.task_id)}</td>
+      <td style="max-width:340px;">${escapeHtml(t.goal || "—")}</td>
+      <td style="font-size:12px; color:#475569; white-space:nowrap;">${steps.length ? `${doneSteps}/${steps.length} steps` : "—"}</td>
+      <td><span class="risk-badge ${statusClass}">${escapeHtml(statusUpper)}</span></td>
+      <td style="font-size:12px; color:#64748b; white-space:nowrap;">${escapeHtml(t.created_at || "—")}</td>
+      <td style="text-align:right; white-space:nowrap;">
+        <button class="pill-btn pill-btn-outline btn-sm btn-task-toggle" style="font-size:11px; padding:3px 8px; margin-right:4px;">${statusUpper === "COMPLETED" ? "Reopen" : "Complete"}</button>
+        <button class="pill-btn pill-btn-outline btn-sm btn-task-steps" style="font-size:11px; padding:3px 8px; margin-right:4px;">Steps</button>
+        <button class="pill-btn pill-btn-outline btn-sm btn-task-del" style="font-size:11px; padding:3px 8px; color:#dc2626; border-color:#fecaca;">Delete</button>
+      </td>
+    `;
+
+    const detailsTr = document.createElement("tr");
+    detailsTr.className = "hidden";
+    const stepsHtml = steps.length
+      ? steps.map((s, idx) => `
+          <div style="display:flex; justify-content:space-between; gap:10px; padding:5px 8px; border-bottom:1px solid #f1f5f9; font-size:12px;">
+            <span><strong>#${idx + 1} ${escapeHtml(s.action || s.tool || "step")}</strong> — ${escapeHtml(s.description || s.target || "")}</span>
+            <span class="risk-badge ${String(s.status).toUpperCase() === "COMPLETED" ? "risk-low" : "risk-med"}">${escapeHtml(s.status || "PENDING")}</span>
+          </div>
+        `).join("")
+      : `<div style="font-size:12px; color:#64748b; padding:6px;">No step records recorded for this task.</div>`;
+    detailsTr.innerHTML = `<td colspan="6" style="background:#f8fafc; padding:10px 16px;">${stepsHtml}</td>`;
+
+    tr.querySelector(".btn-task-toggle")?.addEventListener("click", async () => {
+      const nextStatus = statusUpper === "COMPLETED" ? "PENDING" : "COMPLETED";
+      const res = await fetch(`/api/tasks/${encodeURIComponent(t.task_id)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const d = await res.json();
+      if (d.success) {
+        showSystemToast(`Task ${t.task_id} marked ${nextStatus}`);
+        await fetchTasksList();
+      }
+    });
+
+    tr.querySelector(".btn-task-steps")?.addEventListener("click", () => {
+      detailsTr.classList.toggle("hidden");
+    });
+
+    tr.querySelector(".btn-task-del")?.addEventListener("click", async () => {
+      if (!confirm(`Delete task ${t.task_id}?`)) return;
+      const delRes = await fetch(`/api/tasks/${encodeURIComponent(t.task_id)}`, { method: "DELETE" });
+      const delData = await delRes.json();
+      if (delData.success) {
+        showSystemToast(`Deleted task ${t.task_id}`);
+        await fetchTasksList();
+      }
+    });
+
+    tbody.appendChild(tr);
+    tbody.appendChild(detailsTr);
+  });
+}
+
 async function fetchTasksList() {
+  initTasksControls();
   const tbody = document.getElementById("tasks-table-body");
   if (!tbody) return;
 
   try {
-    const res = await fetch("/api/tasks");
+    const res = await fetch("/api/tasks?limit=50");
     const tasks = await res.json();
+    cachedTasksList = Array.isArray(tasks) ? tasks : [];
 
-    if (!tasks.length) {
-      tbody.innerHTML = "<tr><td colspan='4' class='text-center'>No task execution records found.</td></tr>";
-      return;
-    }
+    const total = cachedTasksList.length;
+    const completed = cachedTasksList.filter((t) => String(t.status || "").toUpperCase() === "COMPLETED").length;
+    const failed = cachedTasksList.filter((t) => String(t.status || "").toUpperCase() === "FAILED").length;
+    const pending = total - completed - failed;
+    const setKpi = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setKpi("tasks-kpi-total", total);
+    setKpi("tasks-kpi-completed", completed);
+    setKpi("tasks-kpi-pending", pending);
+    setKpi("tasks-kpi-failed", failed);
 
-    tbody.innerHTML = "";
-    tasks.forEach(t => {
-      const tr = document.createElement("tr");
-      const statusClass = t.status === "COMPLETED" ? "risk-low" : t.status === "FAILED" ? "risk-high" : "risk-med";
-      tr.innerHTML = `
-        <td style="font-family:var(--font-mono); font-size:12px;">${t.task_id}</td>
-        <td>${t.goal || "—"}</td>
-        <td><span class="risk-badge ${statusClass}">${t.status}</span></td>
-        <td style="font-size:12px; color:#64748b;">${t.created_at || "—"}</td>
-      `;
-      tbody.appendChild(tr);
-    });
+    renderTasksTable();
   } catch (e) {
-    tbody.innerHTML = `<tr><td colspan='4' class='text-center'>Failed to load tasks: ${e.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan='6' class='text-center'>Failed to load tasks: ${e.message}</td></tr>`;
   }
 }
 
@@ -6456,7 +6995,7 @@ async function fetchAuditLogs() {
   if (!tbody) return;
 
   try {
-    const res = await fetch("/api/audit?limit=20");
+    const res = await fetch("/api/audit?limit=50");
     const logs = await res.json();
 
     if (!logs.length) {
@@ -6464,17 +7003,79 @@ async function fetchAuditLogs() {
       return;
     }
 
+    const humanizeAuditRow = (l) => {
+      let actionLabel = String(l.action || "Activity");
+      let detailText = String(l.result_summary || l.user_request || "");
+
+      // Map internal/legacy action codes to friendly English
+      const actionMap = {
+        email_bulk_cleanup: "Cleaned Up Emails",
+        email_delete: "Deleted Emails",
+        calendar_create: "Scheduled Calendar Event",
+        calendar_delete: "Deleted Calendar Event",
+        task_create: "Created Task",
+        task_delete: "Deleted Task",
+      };
+      if (actionMap[actionLabel]) {
+        actionLabel = actionMap[actionLabel];
+      } else if (/^(GET|POST|PUT|PATCH|DELETE)\s+\/api\//.test(actionLabel)) {
+        const m = actionLabel.match(/^(GET|POST|PUT|PATCH|DELETE)\s+(\/api\/.*)$/);
+        const verbMap = { POST: "Performed", PUT: "Updated", PATCH: "Updated", DELETE: "Deleted", GET: "Used" };
+        const cleanParts = (m[2] || "").replace(/^\/api\//, "").split("/").filter(Boolean)
+          .filter(seg => !/^(task_|cal_|evt_|[0-9a-f-]{6,})/i.test(seg))
+          .map(seg => seg.replace(/[_-]+/g, " ").replace(/\b\w/g, c => c.toUpperCase()));
+        actionLabel = `${verbMap[m[1]] || "Used"} ${cleanParts.slice(0, 3).join(" ")}`.trim();
+      } else if (actionLabel.includes("_") && !actionLabel.includes(" ")) {
+        actionLabel = actionLabel.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      }
+
+      // Strip technical HTTP/JSON prefixes from legacy rows
+      if (/^HTTP \d{3}/.test(detailText)) {
+        const pipeIdx = detailText.indexOf(" | ");
+        if (pipeIdx !== -1) {
+          const rawJson = detailText.slice(pipeIdx + 3).trim();
+          try {
+            const parsed = JSON.parse(rawJson);
+            if (parsed.goal) detailText = `Task: "${parsed.goal}"`;
+            else if (parsed.title) detailText = `Event: "${parsed.title}"`;
+            else if (parsed.message || parsed.prompt) detailText = `"${parsed.message || parsed.prompt}"`;
+            else detailText = actionLabel;
+          } catch {
+            detailText = actionLabel;
+          }
+        } else {
+          detailText = `${actionLabel} completed`;
+        }
+      }
+
+      const approvalMap = {
+        USER_INITIATED: "You",
+        APPROVED: "Approved",
+        REJECTED: "Declined",
+        AUTO_APPROVED: "Automatic",
+      };
+      const approvalText = approvalMap[l.approval_result] || String(l.approval_result || "You");
+
+      const statusRaw = String(l.execution_status || "SUCCESS").toUpperCase();
+      const isOk = statusRaw === "SUCCESS" || statusRaw === "COMPLETED";
+      const statusText = isOk ? "Completed" : "Failed";
+
+      return { actionLabel, detailText, approvalText, statusText, isOk };
+    };
+
     tbody.innerHTML = "";
     logs.forEach(l => {
       const tr = document.createElement("tr");
-      const statusClass = l.execution_status === "SUCCESS" || l.execution_status === "COMPLETED" ? "risk-low" : "risk-high";
+      const { actionLabel, detailText, approvalText, statusText, isOk } = humanizeAuditRow(l);
+      const statusClass = isOk ? "risk-low" : "risk-high";
+      const approvalClass = (approvalText === "You" || approvalText === "Approved" || approvalText === "Automatic") ? "risk-low" : "risk-med";
       tr.innerHTML = `
-        <td style="font-family:var(--font-mono); font-size:11.5px;">${l.id || l.log_id || "—"}</td>
-        <td style="font-family:var(--font-mono); font-weight:600;">${l.action}</td>
-        <td style="font-size:11.5px; color:#475569; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${JSON.stringify(l.params || l.details || {})}</td>
-        <td><span class="risk-badge ${l.approval_result === "APPROVED" ? "risk-low" : "risk-med"}">${l.approval_result}</span></td>
-        <td><span class="risk-badge ${statusClass}">${l.execution_status}</span></td>
-        <td style="font-size:11.5px; color:#64748b;">${l.timestamp || "—"}</td>
+        <td style="font-family:var(--font-mono); font-size:11.5px;">${escapeHtml(String(l.id || l.log_id || "—"))}</td>
+        <td style="font-weight:600; color:#0f172a;">${escapeHtml(actionLabel)}</td>
+        <td title="${escapeHtml(detailText)}" style="font-size:12.5px; color:#475569; max-width:360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(detailText)}</td>
+        <td><span class="risk-badge ${approvalClass}">${escapeHtml(approvalText)}</span></td>
+        <td><span class="risk-badge ${statusClass}">${escapeHtml(statusText)}</span></td>
+        <td style="font-size:11.5px; color:#64748b;">${escapeHtml(l.timestamp || "—")}</td>
       `;
       tbody.appendChild(tr);
     });
@@ -7900,6 +8501,29 @@ function debounce(fn, delay) {
   };
 }
 
+function _syncGlobalRepoToolbarUI() {
+  const badge = document.getElementById("github-global-repo-badge");
+  const analyzeBtn = document.getElementById("btn-global-repo-analyze");
+  const chatBtn = document.getElementById("btn-global-repo-chat");
+  const repoObj = githubTrackedRepos.find(r => r.full_name === currentWorkbenchRepo);
+
+  if (repoObj) {
+    if (badge) {
+      const lang = repoObj.language || "Repo";
+      const stars = typeof repoObj.stars === "number" ? ` · ★ ${repoObj.stars}` : "";
+      const vis = repoObj.private ? "Private" : "Public";
+      badge.textContent = `${lang}${stars} · ${vis}`;
+      badge.style.display = "inline-flex";
+    }
+    if (analyzeBtn) analyzeBtn.style.display = "inline-flex";
+    if (chatBtn) chatBtn.style.display = "inline-flex";
+  } else {
+    if (badge) badge.style.display = "none";
+    if (analyzeBtn) analyzeBtn.style.display = "none";
+    if (chatBtn) chatBtn.style.display = "none";
+  }
+}
+
 function updateWorkbenchGlobalRepoSelect() {
   const select = document.getElementById("github-global-repo-select");
   if (!select) return;
@@ -7912,11 +8536,24 @@ function updateWorkbenchGlobalRepoSelect() {
     select.appendChild(opt);
   });
   if (prevValue && githubTrackedRepos.some(r => r.full_name === prevValue)) {
-    select.value = prevValue; currentWorkbenchRepo = prevValue;
+    select.value = prevValue;
+    currentWorkbenchRepo = prevValue;
   } else if (githubTrackedRepos.length > 0) {
     select.value = githubTrackedRepos[0].full_name;
     currentWorkbenchRepo = githubTrackedRepos[0].full_name;
-  } else { select.value = ""; currentWorkbenchRepo = ""; }
+  } else {
+    select.value = "";
+    currentWorkbenchRepo = "";
+  }
+
+  _syncGlobalRepoToolbarUI();
+
+  // Auto-load the active subnav view whenever a repo is selected/restored
+  if (currentWorkbenchRepo && currentWorkbenchSubnav === "overview") {
+    loadWorkbenchOverview(currentWorkbenchRepo);
+  } else if (!currentWorkbenchRepo && currentWorkbenchSubnav === "overview") {
+    loadWorkbenchOverview("");
+  }
 }
 
 // ---------- Safety Approval Modal ----------
@@ -8618,12 +9255,28 @@ function initGithubWorkbench() {
   // Global repo selector
   document.getElementById("github-global-repo-select")?.addEventListener("change", (e) => {
     currentWorkbenchRepo = e.target.value;
+    _syncGlobalRepoToolbarUI();
     const chatSel = document.getElementById("github-chat-repo-select");
     if (chatSel && chatSel.value !== currentWorkbenchRepo) {
       chatSel.value = currentWorkbenchRepo;
       if (typeof onChatRepositorySelected === "function") onChatRepositorySelected(currentWorkbenchRepo);
     }
     switchGithubSubnav(currentWorkbenchSubnav || "overview");
+  });
+
+  // Active repo toolbar quick actions
+  document.getElementById("btn-global-repo-analyze")?.addEventListener("click", () => {
+    if (!currentWorkbenchRepo) return;
+    const match = githubTrackedRepos.find(r => r.full_name === currentWorkbenchRepo);
+    if (match) {
+      switchGithubSubnav("analysis");
+      openRepositoryAnalysis(match.id, match.full_name, false);
+    }
+  });
+  document.getElementById("btn-global-repo-chat")?.addEventListener("click", () => {
+    if (!currentWorkbenchRepo) return;
+    switchGithubSubnav("chat");
+    loadAnalyzedReposForChat(currentWorkbenchRepo);
   });
 
   // Overview shortcuts
@@ -8675,3 +9328,510 @@ function initGithubWorkbench() {
     if (typeof currentPendingApprovalAction === "function") currentPendingApprovalAction();
   });
 }
+
+// =============================================================================
+// MAIL STORAGE & UNUSED CLEANUP SECTION
+// =============================================================================
+let storageFilterMode = "all";
+let storageSortBy = "oldest";
+let storageMinAgeDays = 0;
+let storageSearchQuery = "";
+let storageDateFrom = "";
+let storageDateTo = "";
+let storageOffset = 0;
+const STORAGE_PAGE_SIZE = 150;
+let storageCurrentEmails = [];
+let storageControlsInitialized = false;
+let storageFullSyncPollTimer = null;
+
+async function startFullMailboxSync() {
+  const btn = document.getElementById("btn-storage-sync-all");
+  const wrap = document.getElementById("storage-sync-progress-wrap");
+  const textEl = document.getElementById("storage-sync-progress-text");
+  const metaEl = document.getElementById("storage-sync-progress-meta");
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Fetching All Mails...";
+  }
+  if (wrap) wrap.classList.remove("hidden");
+  if (textEl) textEl.textContent = "Starting fast full-mailbox sync from Gmail...";
+
+  try {
+    await fetch("/api/email/sync/all", { method: "POST" });
+  } catch (err) {
+    if (textEl) textEl.textContent = `Sync error: ${err.message}`;
+  }
+
+  let lastPagesDone = -1;
+  if (storageFullSyncPollTimer) clearInterval(storageFullSyncPollTimer);
+  storageFullSyncPollTimer = setInterval(async () => {
+    try {
+      const res = await fetch("/api/email/sync/all/status");
+      const st = await res.json();
+      if (textEl) {
+        if (st.error) {
+          textEl.textContent = `Sync notice: ${st.error} (fetched ${st.fetched || 0} new emails)`;
+        } else if (st.running) {
+          textEl.textContent = `Fetching all mails from the beginning... ${st.fetched || 0} new emails fetched (page ${st.pages_done || 0})`;
+        } else if (st.done) {
+          textEl.textContent = `Completed! Fetched ${st.fetched || 0} new emails across ${st.pages_done || 0} pages in ${st.elapsed_sec || 0}s.`;
+        }
+      }
+      if (metaEl) metaEl.textContent = `${st.elapsed_sec || 0}s`;
+
+      // Only refresh UI when a new 500-email page finishes or sync completes
+      if ((st.pages_done || 0) !== lastPagesDone || !st.running) {
+        lastPagesDone = st.pages_done || 0;
+        await fetchMailStorageSummary();
+      }
+
+      if (!st.running) {
+        clearInterval(storageFullSyncPollTimer);
+        storageFullSyncPollTimer = null;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Fetch All Mails";
+        }
+        setTimeout(() => {
+          document.getElementById("storage-sync-progress-wrap")?.classList.add("hidden");
+        }, 4000);
+      }
+    } catch (e) {
+      console.warn("Full sync poll error:", e);
+    }
+  }, 1500);
+}
+
+function _formatBytesClient(bytes) {
+  const b = Math.max(0, Number(bytes) || 0);
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function _updateStorageSelectedKPI() {
+  const tbody = document.getElementById("storage-mails-tbody");
+  const delBtn = document.getElementById("btn-storage-delete-selected");
+  const selSizeEl = document.getElementById("storage-kpi-selected-size");
+  const selCountEl = document.getElementById("storage-kpi-selected-count");
+  const selectAll = document.getElementById("storage-select-all-check");
+  if (!tbody) return;
+
+  const checked = Array.from(tbody.querySelectorAll(".storage-row-check:checked"));
+  let totalBytes = 0;
+  checked.forEach((cb) => {
+    totalBytes += Number(cb.dataset.bytes || 0);
+  });
+
+  if (selSizeEl) selSizeEl.textContent = _formatBytesClient(totalBytes);
+  if (selCountEl) selCountEl.textContent = `${checked.length} email${checked.length === 1 ? "" : "s"} selected`;
+  if (delBtn) {
+    delBtn.disabled = checked.length === 0;
+    delBtn.textContent = checked.length > 0
+      ? `Move ${checked.length} to Trash (${_formatBytesClient(totalBytes)})`
+      : "Move Selected to Trash";
+  }
+  const allBoxes = tbody.querySelectorAll(".storage-row-check");
+  if (selectAll) {
+    selectAll.checked = allBoxes.length > 0 && checked.length === allBoxes.length;
+  }
+}
+
+function initMailStorageControls() {
+  if (storageControlsInitialized) return;
+  storageControlsInitialized = true;
+
+  document.querySelectorAll("#storage-filter-pills .storage-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#storage-filter-pills .storage-pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      storageFilterMode = btn.dataset.filter || "all";
+      fetchMailStorageSummary();
+    });
+  });
+
+  document.getElementById("storage-age-select")?.addEventListener("change", (e) => {
+    storageMinAgeDays = Number(e.target.value || 0);
+    fetchMailStorageSummary();
+  });
+
+  document.getElementById("storage-sort-select")?.addEventListener("change", (e) => {
+    storageSortBy = e.target.value || "oldest";
+    fetchMailStorageSummary(false);
+  });
+
+  let storageSearchTimer = null;
+  document.getElementById("storage-search-input")?.addEventListener("input", (e) => {
+    storageSearchQuery = e.target.value || "";
+    if (storageSearchTimer) clearTimeout(storageSearchTimer);
+    storageSearchTimer = setTimeout(() => fetchMailStorageSummary(false), 250);
+  });
+
+  let storageRangeSyncing = false;
+  const syncGapForRange = async () => {
+    if (storageRangeSyncing) return;
+    if (!storageDateFrom && !storageDateTo && !storageSearchQuery.trim()) return;
+    storageRangeSyncing = true;
+    const btn = document.getElementById("btn-storage-fetch-range");
+    const progWrap = document.getElementById("storage-sync-progress-wrap");
+    const progText = document.getElementById("storage-sync-progress-text");
+    const progMeta = document.getElementById("storage-sync-progress-meta");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Fetching Gap...";
+    }
+    if (progWrap && progText) {
+      progWrap.classList.remove("hidden");
+      progText.textContent = `Checking Gmail for missing mails (${storageDateFrom || "beginning"} → ${storageDateTo || "today"})...`;
+      if (progMeta) progMeta.textContent = "Syncing";
+    }
+    try {
+      const res = await fetch("/api/email/sync/range", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date_from: storageDateFrom,
+          date_to: storageDateTo,
+          query: storageSearchQuery.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (progText) {
+        progText.textContent = data.success
+          ? `Gap sync complete: fetched ${data.fetched || 0} missing emails (${data.skipped_cached || 0} already cached) in ${data.elapsed_sec || 0}s.`
+          : `Gap sync notice: ${data.error || "failed"}`;
+      }
+      if (progMeta) progMeta.textContent = `${data.elapsed_sec || 0}s`;
+      await fetchMailStorageSummary(false);
+    } catch (err) {
+      if (progText) progText.textContent = `Gap sync error: ${err.message}`;
+    } finally {
+      storageRangeSyncing = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Fetch Range";
+      }
+      setTimeout(() => {
+        document.getElementById("storage-sync-progress-wrap")?.classList.add("hidden");
+      }, 4000);
+    }
+  };
+
+  document.getElementById("storage-date-from")?.addEventListener("change", (e) => {
+    storageDateFrom = e.target.value || "";
+    fetchMailStorageSummary(false);
+    if (storageDateFrom || storageDateTo) syncGapForRange();
+  });
+
+  document.getElementById("storage-date-to")?.addEventListener("change", (e) => {
+    storageDateTo = e.target.value || "";
+    fetchMailStorageSummary(false);
+    if (storageDateFrom || storageDateTo) syncGapForRange();
+  });
+
+  document.getElementById("btn-storage-fetch-range")?.addEventListener("click", syncGapForRange);
+
+  document.getElementById("btn-storage-clear-filters")?.addEventListener("click", () => {
+    storageFilterMode = "all";
+    storageSortBy = "oldest";
+    storageMinAgeDays = 0;
+    storageSearchQuery = "";
+    storageDateFrom = "";
+    storageDateTo = "";
+    const sIn = document.getElementById("storage-search-input");
+    const dfIn = document.getElementById("storage-date-from");
+    const dtIn = document.getElementById("storage-date-to");
+    const ageSel = document.getElementById("storage-age-select");
+    const sortSel = document.getElementById("storage-sort-select");
+    if (sIn) sIn.value = "";
+    if (dfIn) dfIn.value = "";
+    if (dtIn) dtIn.value = "";
+    if (ageSel) ageSel.value = "0";
+    if (sortSel) sortSel.value = "oldest";
+    document.querySelectorAll("#storage-filter-pills .storage-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.filter === "all");
+    });
+    fetchMailStorageSummary(false);
+  });
+
+  document.getElementById("btn-storage-refresh")?.addEventListener("click", fetchMailStorageSummary);
+  document.getElementById("btn-storage-sync-all")?.addEventListener("click", startFullMailboxSync);
+
+  document.getElementById("storage-select-all-check")?.addEventListener("change", (e) => {
+    const isChecked = e.target.checked;
+    document.querySelectorAll("#storage-mails-tbody .storage-row-check").forEach((cb) => {
+      cb.checked = isChecked;
+    });
+    _updateStorageSelectedKPI();
+  });
+
+  document.getElementById("btn-storage-select-unused")?.addEventListener("click", () => {
+    document.querySelectorAll("#storage-mails-tbody .storage-row-check").forEach((cb) => {
+      cb.checked = cb.dataset.unused === "1";
+    });
+    _updateStorageSelectedKPI();
+  });
+
+  document.getElementById("btn-storage-delete-selected")?.addEventListener("click", async () => {
+    const checked = Array.from(document.querySelectorAll("#storage-mails-tbody .storage-row-check:checked"));
+    const ids = checked.map((cb) => cb.dataset.id).filter(Boolean);
+    if (!ids.length) return;
+    let totalBytes = 0;
+    checked.forEach((cb) => { totalBytes += Number(cb.dataset.bytes || 0); });
+    const confirmed = confirm(`Move ${ids.length} selected email(s) (${_formatBytesClient(totalBytes)}) to Trash?\n\nThis is reversible from Gmail Trash.`);
+    if (!confirmed) return;
+
+    const btn = document.getElementById("btn-storage-delete-selected");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Moving to Trash...";
+    }
+    try {
+      const res = await fetch("/api/email/storage/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message_ids: ids, confirm: true }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        showSystemToast(`Moved ${data.deleted_count} email(s) to Trash — freed ${data.freed_formatted}.`);
+        await fetchMailStorageSummary();
+      } else {
+        alert("Delete failed: " + (data.error || "Unknown error"));
+      }
+    } catch (err) {
+      alert("Delete error: " + err.message);
+    }
+  });
+
+  document.getElementById("btn-storage-delete-filtered")?.addEventListener("click", async () => {
+    const btn = document.getElementById("btn-storage-delete-filtered");
+    const count = Number(btn?.dataset.count || 0);
+    const sizeLabel = btn?.dataset.size || "0 B";
+    if (!count) return;
+
+    const queryLabel = storageSearchQuery.trim() ? ` matching "${storageSearchQuery.trim()}"` : "";
+    const confirmed = confirm(
+      `Move ALL ${count} filtered emails${queryLabel} (${sizeLabel}) to Gmail Trash?\n\nThis is reversible from Gmail Trash and logged in the audit trail.`
+    );
+    if (!confirmed) return;
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = `Moving ${count} to Trash...`;
+    }
+    try {
+      const res = await fetch("/api/email/storage/delete_filtered", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          filter_mode: storageFilterMode,
+          min_age_days: storageMinAgeDays,
+          query: storageSearchQuery,
+          date_from: storageDateFrom,
+          date_to: storageDateTo,
+          confirm: true,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        showSystemToast(`Moved ${data.deleted_count} email(s) to Trash — freed ${data.freed_formatted}.`);
+        await fetchMailStorageSummary(false);
+      } else {
+        alert("Bulk delete failed: " + (data.error || "Unknown error"));
+      }
+    } catch (err) {
+      alert("Bulk delete error: " + err.message);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+}
+
+async function fetchMailStorageSummary(append = false) {
+  initMailStorageControls();
+  const tbody = document.getElementById("storage-mails-tbody");
+  if (!append) {
+    storageOffset = 0;
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:24px; color:#64748b;">Analyzing storage &amp; sorting emails...</td></tr>`;
+    }
+  }
+
+  try {
+    const url = `/api/email/storage/summary?sort_by=${encodeURIComponent(storageSortBy)}&filter_mode=${encodeURIComponent(storageFilterMode)}&min_age_days=${storageMinAgeDays}&limit=${STORAGE_PAGE_SIZE}&offset=${storageOffset}&query=${encodeURIComponent(storageSearchQuery)}&date_from=${encodeURIComponent(storageDateFrom)}&date_to=${encodeURIComponent(storageDateTo)}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || "Failed to load summary");
+
+    const s = data.summary || {};
+    const newBatch = data.emails || [];
+    storageOffset += newBatch.length;
+    storageCurrentEmails = append ? storageCurrentEmails.concat(newBatch) : newBatch;
+
+    const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setEl("storage-summary-text", s.summary_text || "Summary ready.");
+    setEl("storage-kpi-total-size", s.total_size_formatted || "0 B");
+    setEl("storage-kpi-total-count", `${s.total_emails || 0} synced emails`);
+    setEl("storage-kpi-unused-size", s.unused_size_formatted || "0 B");
+    setEl("storage-kpi-unused-count", `${s.unused_count || 0} unread / promo / spam`);
+    setEl("storage-kpi-old-size", s.old_30_size_formatted || "0 B");
+    setEl("storage-kpi-old-count", `${s.old_30_count || 0} emails > 30 days`);
+
+    // Update Filtered / Search Summary Bar
+    const filtBar = document.getElementById("storage-filtered-summary-bar");
+    const filtText = document.getElementById("storage-filtered-summary-text");
+    const filtBtn = document.getElementById("btn-storage-delete-filtered");
+    const hasActiveFilter = Boolean(
+      storageSearchQuery.trim() || storageFilterMode !== "all" || storageMinAgeDays > 0 || storageDateFrom || storageDateTo
+    );
+    if (filtBar && filtText && filtBtn) {
+      if (hasActiveFilter && (data.filtered_count || 0) > 0) {
+        const labelPrefix = storageSearchQuery.trim()
+          ? `Summary for "${storageSearchQuery.trim()}"`
+          : "Filtered Summary";
+        const ageRange = data.filtered_oldest_days > 0
+          ? ` · Age: ${data.filtered_newest_days}d to ${data.filtered_oldest_days}d`
+          : "";
+        filtText.textContent = `${labelPrefix}: ${data.filtered_count} emails (${data.filtered_size_formatted}) · ${data.filtered_unread_count || 0} unread (${data.filtered_unread_size_formatted || "0 B"})${ageRange}`;
+        filtBtn.dataset.count = String(data.filtered_count);
+        filtBtn.dataset.size = data.filtered_size_formatted || "0 B";
+        filtBtn.textContent = `Bulk Delete All ${data.filtered_count} (${data.filtered_size_formatted})`;
+        filtBtn.disabled = false;
+        filtBar.classList.remove("hidden");
+      } else {
+        filtBar.classList.add("hidden");
+      }
+    }
+
+    // Render Category Breakdown
+    const catBox = document.getElementById("storage-category-breakdown");
+    if (catBox) {
+      const cats = s.category_breakdown || [];
+      const catColors = {
+        promotions: "#d97706",
+        unnecessary: "#64748b",
+        spam: "#dc2626",
+        work: "#2563eb",
+        college: "#7c3aed",
+        personal: "#059669",
+        transactions: "#0d9488",
+      };
+      catBox.innerHTML = cats.length
+        ? cats.map((c) => `
+            <div class="storage-bar-row">
+              <div class="storage-bar-meta">
+                <span>${escapeHtml(c.label)} (${c.count})</span>
+                <span>${escapeHtml(c.size_formatted)} (${c.pct}%)</span>
+              </div>
+              <div class="storage-bar-track">
+                <div class="storage-bar-fill" style="width:${Math.max(2, c.pct)}%; background:${catColors[c.category] || "#3b82f6"};"></div>
+              </div>
+            </div>
+          `).join("")
+        : `<div style="color:#64748b; font-size:12.5px;">No emails analyzed yet.</div>`;
+    }
+
+    // Render Top Senders (click to filter by sender)
+    const sendersBox = document.getElementById("storage-top-senders");
+    if (sendersBox) {
+      const senders = s.top_senders || [];
+      sendersBox.innerHTML = senders.length
+        ? senders.map((snd) => `
+            <div class="storage-sender-row storage-sender-clickable" data-sender="${escapeHtml(snd.sender)}" title="Click to filter emails from ${escapeHtml(snd.sender)}" style="cursor:pointer;">
+              <span class="storage-sender-name">${escapeHtml(snd.sender)}</span>
+              <span class="storage-sender-stats">${snd.count} mail${snd.count === 1 ? "" : "s"} · <strong>${escapeHtml(snd.size_formatted)}</strong></span>
+            </div>
+          `).join("")
+        : `<div style="color:#64748b; font-size:12.5px;">No sender stats available.</div>`;
+      sendersBox.querySelectorAll(".storage-sender-clickable").forEach((el) => {
+        el.addEventListener("click", () => {
+          const sndName = el.dataset.sender || "";
+          const searchInput = document.getElementById("storage-search-input");
+          storageSearchQuery = storageSearchQuery === sndName ? "" : sndName;
+          if (searchInput) searchInput.value = storageSearchQuery;
+          fetchMailStorageSummary(false);
+        });
+      });
+    }
+
+    // Render Email Rows
+    if (!tbody) return;
+    document.getElementById("storage-load-more-row")?.remove();
+    if (!append) {
+      if (!newBatch.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:24px; color:#64748b;">No emails match this filter.</td></tr>`;
+        _updateStorageSelectedKPI();
+        return;
+      }
+      tbody.innerHTML = "";
+    }
+
+    newBatch.forEach((m) => {
+      const tr = document.createElement("tr");
+      const ageLabel = m.age_days > 0 ? `${m.age_days}d ago` : "Today";
+      const dateStr = formatEmailTime(m.received_at);
+      const statusHtml = m.is_read
+        ? `<span class="storage-status-pill storage-status-read">Read</span>`
+        : `<span class="storage-status-pill storage-status-unread">Unread</span>`;
+
+      tr.innerHTML = `
+        <td><input type="checkbox" class="storage-row-check" data-id="${escapeHtml(m.id)}" data-bytes="${m.size_bytes}" data-unused="${m.is_unused ? "1" : "0"}"></td>
+        <td style="max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(m.sender)}"><strong>${escapeHtml(m.sender_name)}</strong></td>
+        <td style="max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(m.subject)}">${escapeHtml(m.subject)}</td>
+        <td><span class="row-cat-pill row-cat-${escapeHtml(m.category)}">${escapeHtml(m.category)}</span></td>
+        <td>${statusHtml}</td>
+        <td style="white-space:nowrap; color:#64748b;">${dateStr} <span style="font-size:11px; color:#94a3b8;">(${ageLabel})</span></td>
+        <td style="text-align:right; font-weight:600; white-space:nowrap;">${escapeHtml(m.size_formatted)}</td>
+        <td style="text-align:center;">
+          <button class="row-action-btn btn-storage-row-del" title="Move to Trash" data-id="${escapeHtml(m.id)}" data-bytes="${m.size_bytes}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+          </button>
+        </td>
+      `;
+      tr.querySelector(".storage-row-check")?.addEventListener("change", _updateStorageSelectedKPI);
+      tr.querySelector(".btn-storage-row-del")?.addEventListener("click", async (e) => {
+        const btn = e.currentTarget;
+        const mid = btn.dataset.id;
+        if (!mid) return;
+        const resDel = await fetch("/api/email/storage/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message_ids: [mid], confirm: true }),
+        });
+        const delData = await resDel.json();
+        if (delData.success) {
+          showSystemToast(`Moved to Trash — freed ${delData.freed_formatted}.`);
+          await fetchMailStorageSummary();
+        }
+      });
+      tbody.appendChild(tr);
+    });
+
+    if (data.has_more) {
+      const moreTr = document.createElement("tr");
+      moreTr.id = "storage-load-more-row";
+      moreTr.innerHTML = `
+        <td colspan="8" style="text-align:center; padding:14px; background:#f8fafc;">
+          <button class="pill-btn pill-btn-outline btn-sm" id="btn-storage-load-more">
+            Showing ${storageCurrentEmails.length} of ${data.filtered_count} matching emails — Load ${STORAGE_PAGE_SIZE} More
+          </button>
+        </td>
+      `;
+      moreTr.querySelector("#btn-storage-load-more")?.addEventListener("click", () => fetchMailStorageSummary(true));
+      tbody.appendChild(moreTr);
+    }
+
+    _updateStorageSelectedKPI();
+  } catch (err) {
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:24px; color:#dc2626;">Error: ${escapeHtml(err.message)}</td></tr>`;
+    }
+  }
+}
+

@@ -183,6 +183,7 @@ def _ensure_email_tables() -> None:
                 ("headers_json", "TEXT"),
                 ("is_starred", "INTEGER DEFAULT 0"),
                 ("has_attachments", "INTEGER DEFAULT 0"),
+                ("size_bytes", "INTEGER DEFAULT 0"),
             ]:
                 if col_name not in existing_cols:
                     conn.execute(f"ALTER TABLE email_inbox ADD COLUMN {col_name} {col_def}")
@@ -868,7 +869,11 @@ def email_toggle_star(message_id: str, is_starred: Optional[bool] = None) -> dic
 
 
 def email_search(
-    query: str = "", category: str = "all", max_results: int = 25, sender: str = ""
+    query: str = "",
+    category: str = "all",
+    max_results: int = 200,
+    sender: str = "",
+    offset: int = 0,
 ) -> dict[str, Any]:
     """Search emails by query, sender, and category filter (LOW risk)."""
     _ensure_email_tables()
@@ -915,7 +920,7 @@ def email_search(
                 conditions.append("(category = 'action' OR priority = 'high')")
             elif cat_clean == "review_required":
                 conditions.append("(classification_category = 'review_required' OR is_flagged_review = 1)")
-            elif cat_clean in ("work", "college", "personal", "promotions", "spam", "unnecessary"):
+            elif cat_clean in ("work", "college", "personal", "transactions", "promotions", "spam", "unnecessary"):
                 conditions.append("(classification_category = ? OR category = ?)")
                 params.extend([cat_clean, cat_clean])
             else:
@@ -923,15 +928,19 @@ def email_search(
                 params.extend([cat_clean, cat_clean])
 
         where_clause = f"WHERE {' AND '.join(conditions)}"
+        count_sql = f"SELECT COUNT(*) as total FROM email_inbox {where_clause}"
+        cur.execute(count_sql, tuple(params))
+        total_count = int(cur.fetchone()["total"])
+
         sql = f"""
             SELECT id, sender, subject, body, received_at, category, priority, is_read, raw_html,
                    classification_category, classification_confidence, classification_reason,
                    is_flagged_review, manually_classified, is_starred, has_attachments, thread_id
             FROM email_inbox
             {where_clause}
-            ORDER BY received_at DESC LIMIT ?
+            ORDER BY received_at DESC LIMIT ? OFFSET ?
         """
-        params.append(max_results)
+        params.extend([max_results, max(0, int(offset))])
 
         cur.execute(sql, tuple(params))
         rows = []
@@ -940,11 +949,21 @@ def email_search(
             d["body_preview"] = (d.get("body") or "")[:110].replace("\n", " ").strip()
             rows.append(d)
 
+        acct_email = (acc.get("email") or "").strip().lower()
+        is_google = acc.get("account_type") in ("google_oauth", "google")
+        has_more_remote = bool(
+            is_google and (acct_email not in _GMAIL_PAGE_TOKENS or _GMAIL_PAGE_TOKENS.get(acct_email))
+        )
+
         return {
             "success": True,
             "query": query,
             "category": category,
             "count": len(rows),
+            "total_count": total_count,
+            "offset": max(0, int(offset)),
+            "has_more": (max(0, int(offset)) + len(rows)) < total_count,
+            "has_more_remote": has_more_remote,
             "messages": rows,
         }
     except Exception as e:
@@ -995,6 +1014,42 @@ def email_read(message_id: str = "latest") -> dict[str, Any]:
             }
 
         data = dict(row)
+
+        # On-demand full body hydration if this message was fast-synced via metadata
+        if (
+            str(data.get("id", "")).startswith("gmail-")
+            and not data.get("raw_html")
+            and len(data.get("body") or "") <= 300
+        ):
+            try:
+                cur.execute(
+                    "SELECT * FROM email_accounts WHERE account_type IN ('google_oauth', 'google') AND is_connected = 1 ORDER BY id DESC LIMIT 1"
+                )
+                acct_row = cur.fetchone()
+                if acct_row:
+                    tok = _refresh_google_token_if_needed(dict(acct_row))
+                    if tok:
+                        raw_gid = str(data["id"])[len("gmail-"):]
+                        u = f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{raw_gid}?format=full"
+                        req_full = urllib.request.Request(
+                            u, headers={"Authorization": f"Bearer {tok}", "Accept": "application/json"}
+                        )
+                        with urllib.request.urlopen(req_full, timeout=8) as r_full:
+                            full_json = json.loads(r_full.read().decode("utf-8"))
+                        plain_b, html_b = _decode_gmail_body_part(full_json.get("payload", {}))
+                        if plain_b or html_b:
+                            if plain_b:
+                                data["body"] = plain_b
+                            if html_b:
+                                data["raw_html"] = html_b
+                            with conn:
+                                conn.execute(
+                                    "UPDATE email_inbox SET body = ?, raw_html = ? WHERE id = ?",
+                                    (data["body"], data.get("raw_html") or "", data["id"]),
+                                )
+            except Exception:
+                pass
+
         data["body"] = _sanitize_email_body(data["body"])
         if data.get("raw_html"):
             data["raw_html"] = _sanitize_email_body(data["raw_html"])
@@ -1419,8 +1474,8 @@ def _sync_imap_emails(account: dict[str, Any]) -> dict[str, Any]:
             return {"success": True, "count": 0, "messages": []}
 
         msg_nums = search_data[0].split()
-        # Fetch the latest 25 emails
-        recent_nums = msg_nums[-25:]
+        # Fetch the latest 100 emails
+        recent_nums = msg_nums[-100:]
         recent_nums.reverse()
 
         new_messages = []
@@ -1630,8 +1685,13 @@ def _decode_gmail_body_part(part: dict[str, Any]) -> tuple[str, str]:
     return plain, html
 
 
-def _sync_gmail_api_emails(account: dict[str, Any]) -> dict[str, Any]:
-    """Fetch recent messages via the Google Gmail REST API using OAuth token."""
+_GMAIL_PAGE_TOKENS: dict[str, Optional[str]] = {}
+
+
+def _sync_gmail_api_emails(
+    account: dict[str, Any], page_token: Optional[str] = None, max_results: int = 20
+) -> dict[str, Any]:
+    """Fetch messages via the Google Gmail REST API using OAuth token (supports pagination)."""
     access_token = _refresh_google_token_if_needed(account)
     if not access_token:
         return {
@@ -1639,8 +1699,11 @@ def _sync_gmail_api_emails(account: dict[str, Any]) -> dict[str, Any]:
             "error": "Google OAuth access token missing. Please sign in with Google again.",
         }
 
+    acct_email = (account.get("email") or "").strip().lower()
     try:
-        list_url = "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=25"
+        list_url = f"https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults={int(max_results)}"
+        if page_token:
+            list_url += f"&pageToken={urllib.parse.quote(page_token)}"
         req = urllib.request.Request(
             list_url,
             headers={
@@ -1651,26 +1714,57 @@ def _sync_gmail_api_emails(account: dict[str, Any]) -> dict[str, Any]:
         with urllib.request.urlopen(req, timeout=12) as resp:
             list_data = json.loads(resp.read().decode("utf-8"))
 
+        next_token = list_data.get("nextPageToken")
+        if page_token or acct_email not in _GMAIL_PAGE_TOKENS:
+            _GMAIL_PAGE_TOKENS[acct_email] = next_token
+
         msg_stubs = list_data.get("messages", [])
         if not msg_stubs:
-            return {"success": True, "count": 0, "messages": []}
+            return {"success": True, "count": 0, "messages": [], "has_more_remote": bool(next_token)}
+
+        # Skip messages already stored in email_inbox to keep sync fast and preserve read/deleted state
+        existing_ids: set[str] = set()
+        conn_check = _get_db_connection()
+        try:
+            cur_chk = conn_check.cursor()
+            cur_chk.execute("SELECT id FROM email_inbox WHERE id LIKE 'gmail-%'")
+            existing_ids = {row["id"] for row in cur_chk.fetchall()}
+        finally:
+            conn_check.close()
+
+        pending_ids = [
+            stub.get("id")
+            for stub in msg_stubs
+            if stub.get("id") and f"gmail-{stub.get('id')}" not in existing_ids
+        ]
+
+        detail_results: dict[str, dict[str, Any]] = {}
+        if pending_ids:
+            import concurrent.futures
+            import httpx
+
+            auth_headers = {
+                "Authorization": f"Bearer {access_token}",
+                "Accept": "application/json",
+            }
+            with httpx.Client(headers=auth_headers, timeout=12.0) as client:
+                def _fetch_detail(mid: str) -> tuple[str, Optional[dict[str, Any]]]:
+                    url = f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{mid}?format=full"
+                    r = client.get(url)
+                    if r.status_code == 200:
+                        return mid, r.json()
+                    return mid, None
+
+                with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
+                    for mid, payload_json in pool.map(_fetch_detail, pending_ids):
+                        if payload_json is not None:
+                            detail_results[mid] = payload_json
 
         new_messages = []
-        for stub in msg_stubs:
-            msg_id = stub.get("id")
-            if not msg_id:
+        for msg_id in pending_ids:
+            msg_detail = detail_results.get(msg_id)
+            if not msg_detail:
                 continue
-
-            detail_url = f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{msg_id}?format=full"
-            detail_req = urllib.request.Request(
-                detail_url,
-                headers={
-                    "Authorization": f"Bearer {access_token}",
-                    "Accept": "application/json",
-                },
-            )
-            with urllib.request.urlopen(detail_req, timeout=12) as d_resp:
-                msg_detail = json.loads(d_resp.read().decode("utf-8"))
 
             payload = msg_detail.get("payload", {})
             headers_list = payload.get("headers", [])
@@ -1708,12 +1802,14 @@ def _sync_gmail_api_emails(account: dict[str, Any]) -> dict[str, Any]:
             clean_id = f"gmail-{msg_id}"
             thread_id = f"gmail-thread-{msg_detail.get('threadId', msg_id)}"
             label_ids = msg_detail.get("labelIds", [])
+            is_read_val = 0 if "UNREAD" in label_ids else 1
             is_starred = 1 if "STARRED" in label_ids else 0
             has_attachments = 1 if any(
                 p.get("filename") and p.get("body", {}).get("attachmentId")
                 for p in payload.get("parts", [])
             ) else 0
             headers_json = json.dumps(header_map)
+            size_estimate = int(msg_detail.get("sizeEstimate") or 0)
 
             new_messages.append((
                 clean_id,
@@ -1723,12 +1819,13 @@ def _sync_gmail_api_emails(account: dict[str, Any]) -> dict[str, Any]:
                 date_str,
                 category,
                 priority,
-                0,
+                is_read_val,
                 sanitized_html,
                 thread_id,
                 headers_json,
                 is_starred,
                 has_attachments,
+                size_estimate,
             ))
 
         if new_messages:
@@ -1740,19 +1837,21 @@ def _sync_gmail_api_emails(account: dict[str, Any]) -> dict[str, Any]:
                         conn.execute(
                             """
                             INSERT OR REPLACE INTO email_inbox
-                            (id, sender, subject, body, received_at, category, priority, is_read, raw_html, thread_id, headers_json, is_starred, has_attachments)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            (id, sender, subject, body, received_at, category, priority, is_read, raw_html, thread_id, headers_json, is_starred, has_attachments, size_bytes)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                             """,
                             msg,
                         )
             finally:
                 conn.close()
 
-            # Automatically run AI classification on newly fetched live Gmail messages
-            try:
-                email_classify_all(force=False, limit=len(new_messages))
-            except Exception:
-                pass
+            # Automatically run AI classification in background so inbox scroll/sync stays fast
+            import threading
+            threading.Thread(
+                target=email_classify_all,
+                kwargs={"force": False, "limit": len(new_messages)},
+                daemon=True,
+            ).start()
 
         return {"success": True, "count": len(new_messages), "fetched": len(new_messages)}
     except urllib.error.HTTPError as err:
@@ -1988,7 +2087,7 @@ def email_link_account(
         conn.close()
 
 
-def email_sync() -> dict[str, Any]:
+def email_sync(next_page: bool = False) -> dict[str, Any]:
     """Sync emails and return updated message count."""
     _ensure_email_tables()
     conn = _get_db_connection()
@@ -2007,11 +2106,25 @@ def email_sync() -> dict[str, Any]:
         now_str = datetime.now().isoformat()
         warning = None
 
+        has_more_remote = False
         if account and account.get("account_type") in ("google_oauth", "google"):
-            sync_res = _sync_gmail_api_emails(account)
+            acct_email = (account.get("email") or "").strip().lower()
+            if next_page:
+                sync_res = {"success": True, "count": 0, "fetched": 0}
+                # Advance past already-cached pages (up to 10 pages) until we fetch new older emails
+                for _ in range(10):
+                    if acct_email in _GMAIL_PAGE_TOKENS and not _GMAIL_PAGE_TOKENS.get(acct_email):
+                        break
+                    tok = _GMAIL_PAGE_TOKENS.get(acct_email)
+                    sync_res = _sync_gmail_api_emails(account, page_token=tok, max_results=20)
+                    if not sync_res.get("success") or sync_res.get("fetched", 0) > 0:
+                        break
+            else:
+                sync_res = _sync_gmail_api_emails(account, page_token=None, max_results=20)
             if not sync_res.get("success"):
                 warning = sync_res.get("error")
                 _seed_demo_emails_if_empty(force=False)
+            has_more_remote = bool(_GMAIL_PAGE_TOKENS.get(acct_email))
         elif account and account.get("account_type") == "imap":
             sync_res = _sync_imap_emails(account)
             if not sync_res.get("success"):
@@ -2035,6 +2148,7 @@ def email_sync() -> dict[str, Any]:
         resp: dict[str, Any] = {
             "success": True,
             "count": count,
+            "has_more_remote": has_more_remote,
             "synced_at": now_str,
         }
         if warning:
@@ -2175,6 +2289,7 @@ EMAIL_CATEGORIES: dict[str, str] = {
     "work": "Important / Work",
     "college": "College / Education",
     "personal": "Personal",
+    "transactions": "Transactions & Banking",
     "promotions": "Promotions / Advertisements",
     "spam": "Spam / Suspicious",
     "unnecessary": "Unnecessary / Irrelevant",
@@ -2393,6 +2508,7 @@ def classify_email_content(
         "work": 0.0,
         "college": 0.0,
         "personal": 0.0,
+        "transactions": 0.0,
         "promotions": 0.0,
         "spam": 0.0,
         "unnecessary": 0.0,
@@ -2417,20 +2533,30 @@ def classify_email_content(
         if term in text_lower:
             scores["college"] += 1.8
 
-    # Work & Financial Transaction signals
+    # Work signals
     work_terms = [
         "sla", "post-mortem", "outage", "budget", "purchase order", "milestone", "sprint", "pr review",
         "pull request", "staging sandbox", "production incident", "deploy", "client", "contract",
         "meeting", "deadline", "job offer", "internship", "interview", "candidate", "director of operations",
         "financial controller", "benchmark results", "annual review", "q4", "q1", "sev-1", "allocation",
-        "technical interview", "salary credited", "bank alert", "account credited", "transaction alert",
-        "payment received", "tax invoice", "billing receipt", "wire transfer received",
-        "account debited", "debited from", "has been credited", "available balance",
-        "upi/", "ref: upi", "txn ref", "inr ", "neft", "imps", "utr:",
+        "technical interview", "salary credited",
     ]
     for term in work_terms:
         if term in text_lower:
             scores["work"] += 1.6
+
+    # UPI & Banking Transaction signals
+    transaction_terms = [
+        "upi", "upi/", "imps", "neft", "rtgs", "utr", "txn", "transaction alert", "bank alert",
+        "account credited", "account debited", "debited from", "has been credited", "available balance",
+        "payment received", "payment successful", "payment for", "tax invoice", "billing receipt",
+        "wire transfer", "canarabank", "canara bank", "phonepe", "gpay", "google pay", "paytm",
+        "razorpay", "hdfc bank", "icici bank", "sbi", "axis bank", "kotak", "inr ", "₹",
+    ]
+    sender_and_text = f"{clean_sender} {sender_name.lower()} {text_lower}"
+    for term in transaction_terms:
+        if term in sender_and_text:
+            scores["transactions"] += 2.2
 
     # Personal signals
     personal_terms = [
@@ -2702,6 +2828,7 @@ def email_get_intelligence_stats() -> dict[str, Any]:
             "work": 0,
             "college": 0,
             "personal": 0,
+            "transactions": 0,
             "promotions": 0,
             "spam": 0,
             "unnecessary": 0,
@@ -3546,4 +3673,934 @@ def email_generate_context_aware_reply(
         "auto_sent": False,
         "context_used": context,
     }
+
+
+def _format_bytes(num_bytes: int) -> str:
+    """Format byte count into human-readable B / KB / MB / GB string."""
+    b = max(0, int(num_bytes or 0))
+    if b < 1024:
+        return f"{b} B"
+    if b < 1024 * 1024:
+        return f"{b / 1024:.1f} KB"
+    if b < 1024 * 1024 * 1024:
+        return f"{b / (1024 * 1024):.2f} MB"
+    return f"{b / (1024 * 1024 * 1024):.2f} GB"
+
+
+def _estimate_email_size_bytes(row: dict[str, Any]) -> int:
+    """Return Gmail sizeEstimate if stored, else compute accurate byte estimate from payload."""
+    stored = int(row.get("size_bytes") or 0)
+    if stored > 0:
+        return stored
+    body_len = len((row.get("body") or "").encode("utf-8", errors="ignore"))
+    html_len = len((row.get("raw_html") or "").encode("utf-8", errors="ignore"))
+    hdr_len = len((row.get("headers_json") or "").encode("utf-8", errors="ignore"))
+    attach_pad = 153600 if row.get("has_attachments") else 1024
+    return max(1024, body_len + html_len + hdr_len + attach_pad)
+
+
+def email_storage_summary(
+    sort_by: str = "oldest",
+    filter_mode: str = "all",
+    min_age_days: int = 0,
+    limit: int = 150,
+    offset: int = 0,
+    query: str = "",
+    date_from: str = "",
+    date_to: str = "",
+) -> dict[str, Any]:
+    """
+    Analyze inbox storage consumption, age distribution, and unused/clutter emails.
+    Supports sorting by oldest, newest, largest, or unused_first, and filtering by
+    unused status and minimum age in days.
+    """
+    _ensure_email_tables()
+    _seed_demo_emails_if_empty(force=False)
+    conn = _get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            SELECT id, sender, subject, body, raw_html, headers_json, received_at,
+                   category, classification_category, classification_confidence,
+                   is_read, is_starred, has_attachments, size_bytes
+            FROM email_inbox
+            WHERE is_deleted = 0
+            """
+        )
+        all_rows = [dict(r) for r in cur.fetchall()]
+
+        now = datetime.now()
+        total_bytes = 0
+        unused_count = 0
+        unused_bytes = 0
+        old_30_count = 0
+        old_30_bytes = 0
+        old_90_count = 0
+        old_90_bytes = 0
+        old_180_count = 0
+        old_180_bytes = 0
+
+        cat_stats: dict[str, dict[str, Any]] = {}
+        sender_stats: dict[str, dict[str, Any]] = {}
+        enriched: list[dict[str, Any]] = []
+
+        unused_cats = {"unnecessary", "promotions", "spam"}
+
+        for r in all_rows:
+            sz = _estimate_email_size_bytes(r)
+            total_bytes += sz
+
+            cat = (r.get("classification_category") or r.get("category") or "unclassified").lower()
+            if cat in ("", "inbox", "none"):
+                cat = "unclassified"
+
+            is_read = bool(r.get("is_read"))
+            is_unused = (not is_read) or (cat in unused_cats)
+
+            # Parse received_at to compute age_days
+            age_days = 0
+            rec_str = str(r.get("received_at") or "")
+            parsed_dt: Optional[datetime] = None
+            if rec_str:
+                try:
+                    parsed_dt = datetime.fromisoformat(rec_str.replace("Z", "+00:00"))
+                    if parsed_dt.tzinfo is not None:
+                        parsed_dt = parsed_dt.astimezone().replace(tzinfo=None)
+                    age_days = max(0, (now - parsed_dt).days)
+                except Exception:
+                    age_days = 0
+
+            if is_unused:
+                unused_count += 1
+                unused_bytes += sz
+            if age_days >= 30:
+                old_30_count += 1
+                old_30_bytes += sz
+            if age_days >= 90:
+                old_90_count += 1
+                old_90_bytes += sz
+            if age_days >= 180:
+                old_180_count += 1
+                old_180_bytes += sz
+
+            # Category breakdown
+            if cat not in cat_stats:
+                cat_stats[cat] = {"category": cat, "count": 0, "bytes": 0}
+            cat_stats[cat]["count"] += 1
+            cat_stats[cat]["bytes"] += sz
+
+            # Sender breakdown
+            raw_sender = (r.get("sender") or "Unknown").strip()
+            clean_sender = raw_sender.split("<")[0].strip().strip('"') or raw_sender
+            if clean_sender not in sender_stats:
+                sender_stats[clean_sender] = {"sender": clean_sender, "count": 0, "bytes": 0}
+            sender_stats[clean_sender]["count"] += 1
+            sender_stats[clean_sender]["bytes"] += sz
+
+            enriched.append({
+                "id": r["id"],
+                "sender": raw_sender,
+                "sender_name": clean_sender,
+                "subject": r.get("subject") or "(No Subject)",
+                "body_preview": (r.get("body") or "")[:300],
+                "received_at": rec_str,
+                "received_date": parsed_dt.date().isoformat() if parsed_dt else rec_str[:10],
+                "age_days": age_days,
+                "category": cat,
+                "is_read": is_read,
+                "is_starred": bool(r.get("is_starred")),
+                "has_attachments": bool(r.get("has_attachments")),
+                "is_unused": is_unused,
+                "size_bytes": sz,
+                "size_formatted": _format_bytes(sz),
+            })
+
+        # Category breakdown sorted by storage descending
+        cat_labels = {
+            "work": "Work",
+            "college": "College",
+            "personal": "Personal",
+            "transactions": "Transactions",
+            "promotions": "Promotions",
+            "unnecessary": "Unnecessary",
+            "spam": "Spam",
+            "review_required": "Review Required",
+            "unclassified": "General / Unclassified",
+        }
+        category_breakdown = []
+        for c_item in sorted(cat_stats.values(), key=lambda x: x["bytes"], reverse=True):
+            pct = round((c_item["bytes"] / total_bytes) * 100, 1) if total_bytes > 0 else 0.0
+            category_breakdown.append({
+                "category": c_item["category"],
+                "label": cat_labels.get(c_item["category"], c_item["category"].title()),
+                "count": c_item["count"],
+                "bytes": c_item["bytes"],
+                "size_formatted": _format_bytes(c_item["bytes"]),
+                "pct": pct,
+            })
+
+        top_senders = []
+        for s_item in sorted(sender_stats.values(), key=lambda x: x["bytes"], reverse=True)[:6]:
+            top_senders.append({
+                "sender": s_item["sender"],
+                "count": s_item["count"],
+                "bytes": s_item["bytes"],
+                "size_formatted": _format_bytes(s_item["bytes"]),
+            })
+
+        # Filter rows
+        filtered = enriched
+        if filter_mode == "unused":
+            filtered = [e for e in filtered if e["is_unused"]]
+        elif filter_mode == "unnecessary_promo":
+            filtered = [e for e in filtered if e["category"] in unused_cats]
+        elif filter_mode == "unread":
+            filtered = [e for e in filtered if not e["is_read"]]
+
+        if min_age_days > 0:
+            filtered = [e for e in filtered if e["age_days"] >= min_age_days]
+
+        if date_from and date_from.strip():
+            df = date_from.strip()[:10]
+            filtered = [e for e in filtered if (e.get("received_date") or "") >= df]
+        if date_to and date_to.strip():
+            dt = date_to.strip()[:10]
+            filtered = [e for e in filtered if (e.get("received_date") or "") <= dt]
+
+        if query and query.strip():
+            q_low = query.strip().lower()
+            filtered = [
+                e for e in filtered
+                if q_low in (e["sender"] or "").lower()
+                or q_low in (e["sender_name"] or "").lower()
+                or q_low in (e["subject"] or "").lower()
+                or q_low in (e.get("body_preview") or "").lower()
+            ]
+
+        # Sort rows
+        if sort_by == "newest":
+            filtered.sort(key=lambda x: x["received_at"], reverse=True)
+        elif sort_by == "largest":
+            filtered.sort(key=lambda x: x["size_bytes"], reverse=True)
+        elif sort_by == "unused_first":
+            filtered.sort(key=lambda x: (not x["is_unused"], x["received_at"]))
+        else:  # "oldest" default
+            filtered.sort(key=lambda x: x["received_at"])
+
+        unused_pct = round((unused_bytes / total_bytes) * 100) if total_bytes > 0 else 0
+        summary_text = (
+            f"Analyzed {len(all_rows)} emails consuming {_format_bytes(total_bytes)} total. "
+            f"{unused_count} emails ({_format_bytes(unused_bytes)}, {unused_pct}%) are unread or "
+            f"promotional/unnecessary clutter. {old_30_count} emails ({_format_bytes(old_30_bytes)}) "
+            f"are older than 30 days."
+        )
+
+        filtered_bytes = sum(e["size_bytes"] for e in filtered)
+        filtered_unread = sum(1 for e in filtered if not e["is_read"])
+        filtered_unread_bytes = sum(e["size_bytes"] for e in filtered if not e["is_read"])
+        filtered_oldest_days = max((e["age_days"] for e in filtered), default=0)
+        filtered_newest_days = min((e["age_days"] for e in filtered), default=0)
+
+        return {
+            "success": True,
+            "summary": {
+                "total_emails": len(all_rows),
+                "total_bytes": total_bytes,
+                "total_size_formatted": _format_bytes(total_bytes),
+                "unused_count": unused_count,
+                "unused_bytes": unused_bytes,
+                "unused_size_formatted": _format_bytes(unused_bytes),
+                "old_30_count": old_30_count,
+                "old_30_bytes": old_30_bytes,
+                "old_30_size_formatted": _format_bytes(old_30_bytes),
+                "old_90_count": old_90_count,
+                "old_90_size_formatted": _format_bytes(old_90_bytes),
+                "old_180_count": old_180_count,
+                "old_180_size_formatted": _format_bytes(old_180_bytes),
+                "summary_text": summary_text,
+                "category_breakdown": category_breakdown,
+                "top_senders": top_senders,
+            },
+            "filtered_count": len(filtered),
+            "filtered_bytes": filtered_bytes,
+            "filtered_size_formatted": _format_bytes(filtered_bytes),
+            "filtered_unread_count": filtered_unread,
+            "filtered_unread_size_formatted": _format_bytes(filtered_unread_bytes),
+            "filtered_oldest_days": filtered_oldest_days,
+            "filtered_newest_days": filtered_newest_days,
+            "has_more": (max(0, int(offset)) + int(limit)) < len(filtered),
+            "emails": filtered[max(0, int(offset)) : max(0, int(offset)) + max(1, int(limit))],
+        }
+    finally:
+        conn.close()
+
+
+def email_storage_delete(message_ids: list[str], confirm: bool = True) -> dict[str, Any]:
+    """
+    Safely move user-selected old/unused emails to Trash (Gmail Trash via batchModify + local soft delete)
+    and report total storage freed.
+    """
+    _ensure_email_tables()
+    if not confirm:
+        return {"success": False, "error": "Explicit confirmation required."}
+    if not message_ids:
+        return {"success": True, "deleted_count": 0, "freed_bytes": 0, "freed_formatted": "0 B", "failed_ids": []}
+
+    unique_ids = list(dict.fromkeys(str(m) for m in message_ids if m))
+    conn = _get_db_connection()
+    deleted_ids: list[str] = []
+    failed_ids: list[str] = []
+    freed_bytes = 0
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT * FROM email_accounts WHERE account_type IN ('google_oauth', 'google') AND is_connected = 1 ORDER BY id DESC LIMIT 1"
+        )
+        acct_row = cur.fetchone()
+        google_account = dict(acct_row) if acct_row else None
+
+        rows_to_delete: list[dict[str, Any]] = []
+        # Fetch rows in chunks of 500 to avoid SQLite parameter limits
+        for i in range(0, len(unique_ids), 500):
+            chunk = unique_ids[i : i + 500]
+            placeholders = ",".join("?" for _ in chunk)
+            cur.execute(
+                f"SELECT * FROM email_inbox WHERE id IN ({placeholders}) AND is_deleted = 0",
+                tuple(chunk),
+            )
+            found = {r["id"]: dict(r) for r in cur.fetchall()}
+            for mid in chunk:
+                if mid in found:
+                    rows_to_delete.append(found[mid])
+                else:
+                    failed_ids.append(mid)
+
+        # Move Gmail messages to Trash in chunks of 900 using Gmail batchModify API
+        gmail_raw_ids = [
+            str(r["id"])[len("gmail-"):] for r in rows_to_delete if str(r["id"]).startswith("gmail-")
+        ]
+        if gmail_raw_ids and google_account:
+            tok = _refresh_google_token_if_needed(google_account)
+            if tok:
+                import httpx
+                with httpx.Client(
+                    headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
+                    timeout=15.0,
+                ) as client:
+                    for i in range(0, len(gmail_raw_ids), 900):
+                        id_chunk = gmail_raw_ids[i : i + 900]
+                        try:
+                            client.post(
+                                "https://gmail.googleapis.com/gmail/v1/users/me/messages/batchModify",
+                                json={"ids": id_chunk, "addLabelIds": ["TRASH"], "removeLabelIds": ["INBOX"]},
+                            )
+                        except Exception:
+                            pass
+
+        trash_rows = []
+        for r_dict in rows_to_delete:
+            mid = r_dict["id"]
+            freed_bytes += _estimate_email_size_bytes(r_dict)
+            deleted_ids.append(mid)
+            trash_rows.append((
+                mid,
+                r_dict.get("sender"),
+                r_dict.get("subject"),
+                r_dict.get("body"),
+                r_dict.get("classification_category") or r_dict.get("category"),
+                "Storage & Unused Mail Cleanup",
+            ))
+
+        if deleted_ids:
+            with conn:
+                for i in range(0, len(deleted_ids), 500):
+                    chunk = deleted_ids[i : i + 500]
+                    placeholders = ",".join("?" for _ in chunk)
+                    conn.execute(
+                        f"UPDATE email_inbox SET is_deleted = 1 WHERE id IN ({placeholders})",
+                        tuple(chunk),
+                    )
+                conn.executemany(
+                    """
+                    INSERT INTO email_trash (message_id, sender, subject, body, original_category, reason)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    trash_rows,
+                )
+
+        try:
+            db.log_audit(
+                command="email_storage_delete",
+                action="move_to_trash",
+                status="SUCCESS",
+                details=f"Moved {len(deleted_ids)} emails to Trash, freed {_format_bytes(freed_bytes)}",
+            )
+        except Exception:
+            pass
+
+        return {
+            "success": True,
+            "deleted_count": len(deleted_ids),
+            "deleted_ids": deleted_ids,
+            "failed_ids": failed_ids,
+            "freed_bytes": freed_bytes,
+            "freed_formatted": _format_bytes(freed_bytes),
+        }
+    finally:
+        conn.close()
+
+
+def email_storage_delete_filtered(
+    filter_mode: str = "all",
+    min_age_days: int = 0,
+    query: str = "",
+    confirm: bool = True,
+    date_from: str = "",
+    date_to: str = "",
+) -> dict[str, Any]:
+    """Bulk-delete all emails matching the active Storage & Cleanup filter/search."""
+    if not confirm:
+        return {"success": False, "error": "Explicit confirmation required."}
+    res = email_storage_summary(
+        sort_by="oldest",
+        filter_mode=filter_mode,
+        min_age_days=min_age_days,
+        limit=100000,
+        offset=0,
+        query=query,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    ids = [e["id"] for e in res.get("emails", [])]
+    return email_storage_delete(ids, confirm=True)
+
+
+_FULL_SYNC_STATE: dict[str, Any] = {
+    "running": False,
+    "fetched": 0,
+    "skipped_cached": 0,
+    "pages_done": 0,
+    "done": False,
+    "error": None,
+    "elapsed_sec": 0.0,
+    "resume_token": None,
+}
+
+
+def _classify_fast_from_labels_and_text(
+    label_ids: list[str], sender: str, subject: str, snippet: str
+) -> tuple[str, float, str]:
+    """Instant rule/label-based classification for high-speed bulk mailbox sync."""
+    lbls = set(label_ids or [])
+    text = f"{sender} {subject} {snippet}".lower()
+    if "SPAM" in lbls:
+        return "spam", 0.96, "Gmail SPAM label"
+    if "CATEGORY_PROMOTIONS" in lbls:
+        return "promotions", 0.92, "Gmail Promotions category"
+    if any(k in text for k in ["unsubscribe", "% off", "sale", "offer", "discount", "newsletter", "promo", "deal"]):
+        return "promotions", 0.85, "Promotional/newsletter pattern"
+    if "CATEGORY_SOCIAL" in lbls or "CATEGORY_FORUMS" in lbls:
+        return "unnecessary", 0.84, "Gmail Social/Forums notification"
+    if any(k in text for k in ["upi", "imps", "neft", "rtgs", "txn", "transaction alert", "phonepe", "paytm", "gpay", "canarabank", "debited", "credited", "payment successful", "utr"]):
+        return "transactions", 0.94, "UPI / banking transaction alert"
+    if any(k in text for k in ["university", "college", "campus", "semester", "exam", "assignment", "lecture"]):
+        return "college", 0.85, "Academic/college keyword match"
+    if any(k in text for k in ["invoice", "meeting", "deadline", "project", "jira", "github", "pull request", "urgent", "interview"]):
+        return "work", 0.85, "Work/engineering keyword match"
+    return "unclassified", 0.5, "Pending detailed classification"
+
+
+def _run_full_gmail_sync() -> None:
+    """Background worker that fetches all Gmail messages from the beginning using 500-item pages and 20 parallel metadata workers."""
+    import concurrent.futures
+    import time
+    import httpx
+
+    start_ts = time.time()
+    _FULL_SYNC_STATE.update({
+        "running": True,
+        "fetched": 0,
+        "skipped_cached": 0,
+        "pages_done": 0,
+        "done": False,
+        "error": None,
+        "elapsed_sec": 0.0,
+    })
+
+    try:
+        conn = _get_db_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT * FROM email_accounts WHERE account_type IN ('google_oauth', 'google') AND is_connected = 1 ORDER BY id DESC LIMIT 1"
+            )
+            acct_row = cur.fetchone()
+            account = dict(acct_row) if acct_row else None
+            cur.execute("SELECT id FROM email_inbox WHERE id LIKE 'gmail-%'")
+            existing_ids = {r["id"] for r in cur.fetchall()}
+        finally:
+            conn.close()
+
+        if not account:
+            _FULL_SYNC_STATE.update({"running": False, "error": "No connected Google account found.", "done": True})
+            return
+
+        access_token = _refresh_google_token_if_needed(account)
+        if not access_token:
+            _FULL_SYNC_STATE.update({"running": False, "error": "Google OAuth token missing or expired.", "done": True})
+            return
+
+        headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/json",
+        }
+
+        page_token: Optional[str] = _FULL_SYNC_STATE.get("resume_token")
+        if not page_token:
+            conn_tok = _get_db_connection()
+            try:
+                r_tok = conn_tok.execute("SELECT value FROM email_settings WHERE key = 'full_sync_resume_token'").fetchone()
+                if r_tok and r_tok["value"]:
+                    page_token = r_tok["value"]
+            finally:
+                conn_tok.close()
+        limits = httpx.Limits(max_connections=20, max_keepalive_connections=10)
+        with httpx.Client(headers=headers, timeout=25.0, limits=limits) as client:
+            def _gmail_get_with_retry(url: str) -> Optional[httpx.Response]:
+                for attempt in range(5):
+                    try:
+                        r = client.get(url)
+                        if r.status_code == 200:
+                            return r
+                        if r.status_code == 401:
+                            new_tok = _refresh_google_token_if_needed(account) or ""
+                            if new_tok:
+                                client.headers["Authorization"] = f"Bearer {new_tok}"
+                            continue
+                        if r.status_code in (403, 429, 500, 502, 503):
+                            time.sleep(0.6 * (2 ** attempt))
+                            continue
+                        return r
+                    except Exception:
+                        time.sleep(0.5 * (2 ** attempt))
+                return None
+
+            while True:
+                list_url = "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=500"
+                if page_token:
+                    list_url += f"&pageToken={urllib.parse.quote(page_token)}"
+                list_resp = _gmail_get_with_retry(list_url)
+                if not list_resp or list_resp.status_code != 200:
+                    code = list_resp.status_code if list_resp else "Network"
+                    _FULL_SYNC_STATE["error"] = f"Gmail API HTTP {code}"
+                    break
+
+                list_data = list_resp.json()
+                stubs = list_data.get("messages", []) or []
+                next_token = list_data.get("nextPageToken")
+
+                pending_ids = [
+                    s["id"] for s in stubs if s.get("id") and f"gmail-{s['id']}" not in existing_ids
+                ]
+                _FULL_SYNC_STATE["skipped_cached"] += max(0, len(stubs) - len(pending_ids))
+
+                if pending_ids:
+                    def _fetch_batch_metadata(chunk_ids: list[str]) -> list[dict[str, Any]]:
+                        """Fetch up to 45 message metadata payloads in a single Gmail Batch HTTP POST."""
+                        boundary = "batch_local_agent_sync"
+                        parts = []
+                        for idx, mid in enumerate(chunk_ids):
+                            sub_req = (
+                                f"GET /gmail/v1/users/me/messages/{mid}"
+                                "?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date HTTP/1.1\r\n"
+                            )
+                            parts.append(
+                                f"--{boundary}\r\n"
+                                f"Content-Type: application/http\r\n"
+                                f"Content-ID: <item-{idx}>\r\n\r\n"
+                                f"{sub_req}\r\n"
+                            )
+                        body_bytes = ("".join(parts) + f"--{boundary}--\r\n").encode("utf-8")
+
+                        for attempt in range(4):
+                            resp = client.post(
+                                "https://www.googleapis.com/batch/gmail/v1",
+                                content=body_bytes,
+                                headers={"Content-Type": f"multipart/mixed; boundary={boundary}"},
+                            )
+                            if resp.status_code == 401:
+                                new_tok = _refresh_google_token_if_needed(account) or ""
+                                if new_tok:
+                                    client.headers["Authorization"] = f"Bearer {new_tok}"
+                                continue
+                            if resp.status_code in (403, 429, 500, 502, 503):
+                                time.sleep(0.5 * (2 ** attempt))
+                                continue
+                            if resp.status_code != 200:
+                                return []
+
+                            # Parse multipart/mixed response
+                            ctype = resp.headers.get("content-type", "")
+                            m_bound = re.search(r"boundary=([^\s;]+)", ctype)
+                            if not m_bound:
+                                return []
+                            resp_boundary = m_bound.group(1).strip('"')
+                            parsed_msgs: list[dict[str, Any]] = []
+                            for part in resp.text.split(f"--{resp_boundary}"):
+                                json_start = part.find("{")
+                                if json_start == -1:
+                                    continue
+                                try:
+                                    obj = json.loads(part[json_start:].strip())
+                                    if isinstance(obj, dict) and obj.get("id"):
+                                        parsed_msgs.append(obj)
+                                except Exception:
+                                    continue
+                            return parsed_msgs
+                        return []
+
+                    chunks = [pending_ids[i : i + 45] for i in range(0, len(pending_ids), 45)]
+                    batch_rows = []
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                        for parsed_list in pool.map(_fetch_batch_metadata, chunks):
+                            for msg_detail in parsed_list:
+                                mid = msg_detail.get("id")
+                                if not mid:
+                                    continue
+                                clean_id = f"gmail-{mid}"
+                                existing_ids.add(clean_id)
+
+                                payload = msg_detail.get("payload", {})
+                                hdrs = payload.get("headers", [])
+                                hmap = {h.get("name", "").lower(): h.get("value", "") for h in hdrs}
+                                sender = hmap.get("from") or "Unknown Sender"
+                                subject = hmap.get("subject") or "(No Subject)"
+                                date_raw = hmap.get("date")
+                                date_str = datetime.now().isoformat()
+                                if date_raw:
+                                    try:
+                                        date_str = email.utils.parsedate_to_datetime(date_raw).isoformat()
+                                    except Exception:
+                                        pass
+
+                                snippet = _sanitize_email_body(msg_detail.get("snippet", ""))
+                                label_ids = msg_detail.get("labelIds", [])
+                                is_read_val = 0 if "UNREAD" in label_ids else 1
+                                is_starred = 1 if "STARRED" in label_ids else 0
+                                size_est = int(msg_detail.get("sizeEstimate") or 0)
+                                thread_id = f"gmail-thread-{msg_detail.get('threadId', mid)}"
+                                cls_cat, cls_conf, cls_reason = _classify_fast_from_labels_and_text(
+                                    label_ids, sender, subject, snippet
+                                )
+
+                                batch_rows.append((
+                                    clean_id,
+                                    sender,
+                                    subject,
+                                    snippet,
+                                    date_str,
+                                    cls_cat if cls_cat != "unclassified" else "inbox",
+                                    "normal",
+                                    is_read_val,
+                                    "",
+                                    thread_id,
+                                    json.dumps(hmap),
+                                    is_starred,
+                                    0,
+                                    size_est,
+                                    cls_cat,
+                                    cls_conf,
+                                    cls_reason,
+                                ))
+
+                    if batch_rows:
+                        db_conn = _get_db_connection()
+                        try:
+                            with db_conn:
+                                db_conn.execute("DELETE FROM email_inbox WHERE id LIKE 'msg-%'")
+                                db_conn.executemany(
+                                    """
+                                    INSERT OR IGNORE INTO email_inbox
+                                    (id, sender, subject, body, received_at, category, priority, is_read,
+                                     raw_html, thread_id, headers_json, is_starred, has_attachments, size_bytes,
+                                     classification_category, classification_confidence, classification_reason)
+                                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                    """,
+                                    batch_rows,
+                                )
+                        finally:
+                            db_conn.close()
+                        _FULL_SYNC_STATE["fetched"] += len(batch_rows)
+
+                _FULL_SYNC_STATE["pages_done"] += 1
+                _FULL_SYNC_STATE["elapsed_sec"] = round(time.time() - start_ts, 2)
+                _FULL_SYNC_STATE["resume_token"] = next_token
+
+                conn_tok = _get_db_connection()
+                try:
+                    with conn_tok:
+                        conn_tok.execute(
+                            "INSERT INTO email_settings (key, value, updated_at) VALUES ('full_sync_resume_token', ?, CURRENT_TIMESTAMP) "
+                            "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP",
+                            (next_token or "",),
+                        )
+                finally:
+                    conn_tok.close()
+
+                if not next_token:
+                    _FULL_SYNC_STATE["resume_token"] = None
+                    break
+                page_token = next_token
+
+        _FULL_SYNC_STATE["done"] = True
+    except Exception as exc:
+        _FULL_SYNC_STATE["error"] = str(exc)
+        _FULL_SYNC_STATE["done"] = True
+    finally:
+        _FULL_SYNC_STATE["running"] = False
+        _FULL_SYNC_STATE["elapsed_sec"] = round(time.time() - start_ts, 2)
+
+
+def email_sync_all_start() -> dict[str, Any]:
+    """Start full-mailbox background sync from Gmail if not already running."""
+    _ensure_email_tables()
+    if not _FULL_SYNC_STATE.get("running"):
+        import threading
+        threading.Thread(target=_run_full_gmail_sync, daemon=True).start()
+    return {"success": True, **_FULL_SYNC_STATE}
+
+
+def email_sync_all_status() -> dict[str, Any]:
+    """Return live progress of full-mailbox Gmail sync."""
+    return {"success": True, **_FULL_SYNC_STATE}
+
+
+def email_sync_date_range(
+    date_from: str = "",
+    date_to: str = "",
+    query: str = "",
+) -> dict[str, Any]:
+    """
+    Fast-fetch any missing emails from Gmail within an exact date range (even 10-15+ years old)
+    using Gmail's `after:YYYY/MM/DD before:YYYY/MM/DD` search + Batch API.
+    """
+    import concurrent.futures
+    import time
+    import httpx
+
+    _ensure_email_tables()
+    t0 = time.time()
+    d_from_val = None
+    d_to_val = None
+    if date_from and date_from.strip():
+        try:
+            d_from_val = datetime.strptime(date_from.strip()[:10], "%Y-%m-%d").date()
+        except Exception:
+            pass
+    if date_to and date_to.strip():
+        try:
+            d_to_val = datetime.strptime(date_to.strip()[:10], "%Y-%m-%d").date()
+        except Exception:
+            pass
+    if d_from_val and d_to_val and d_from_val > d_to_val:
+        d_from_val, d_to_val = d_to_val, d_from_val
+
+    q_parts: list[str] = []
+    if d_from_val:
+        q_parts.append(f"after:{d_from_val.strftime('%Y/%m/%d')}")
+    if d_to_val:
+        q_parts.append(f"before:{(d_to_val + timedelta(days=1)).strftime('%Y/%m/%d')}")
+    if query and query.strip():
+        q_parts.append(query.strip())
+
+    if not q_parts:
+        return {"success": True, "fetched": 0, "skipped_cached": 0, "elapsed_sec": 0.0}
+
+    gmail_query = " ".join(q_parts)
+
+    conn = _get_db_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT * FROM email_accounts WHERE account_type IN ('google_oauth', 'google') AND is_connected = 1 ORDER BY id DESC LIMIT 1"
+        )
+        acct_row = cur.fetchone()
+        account = dict(acct_row) if acct_row else None
+        cur.execute("SELECT id FROM email_inbox WHERE id LIKE 'gmail-%'")
+        existing_ids = {r["id"] for r in cur.fetchall()}
+    finally:
+        conn.close()
+
+    if not account:
+        return {"success": False, "error": "No connected Google account found."}
+
+    access_token = _refresh_google_token_if_needed(account)
+    if not access_token:
+        return {"success": False, "error": "Google OAuth token missing or expired."}
+
+    headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
+    fetched_total = 0
+    skipped_total = 0
+    page_token: Optional[str] = None
+    limits = httpx.Limits(max_connections=20, max_keepalive_connections=10)
+
+    with httpx.Client(headers=headers, timeout=25.0, limits=limits) as client:
+        for _ in range(15):  # Up to 7,500 emails in a single range gap query
+            list_url = (
+                "https://gmail.googleapis.com/gmail/v1/users/me/messages"
+                f"?maxResults=500&q={urllib.parse.quote(gmail_query)}"
+            )
+            if page_token:
+                list_url += f"&pageToken={urllib.parse.quote(page_token)}"
+
+            list_resp = None
+            for attempt in range(4):
+                try:
+                    list_resp = client.get(list_url)
+                    if list_resp.status_code == 200:
+                        break
+                    if list_resp.status_code == 401:
+                        access_token = _refresh_google_token_if_needed(account) or ""
+                        if access_token:
+                            client.headers["Authorization"] = f"Bearer {access_token}"
+                        continue
+                    if list_resp.status_code in (403, 429, 500, 502, 503):
+                        time.sleep(0.5 * (2 ** attempt))
+                        continue
+                    break
+                except Exception:
+                    time.sleep(0.5 * (2 ** attempt))
+            if not list_resp or list_resp.status_code != 200:
+                code = list_resp.status_code if list_resp else "Network"
+                return {
+                    "success": False,
+                    "error": f"Gmail API HTTP {code}",
+                    "fetched": fetched_total,
+                    "skipped_cached": skipped_total,
+                }
+
+            list_data = list_resp.json()
+            stubs = list_data.get("messages", []) or []
+            next_token = list_data.get("nextPageToken")
+
+            pending_ids = [
+                s["id"] for s in stubs if s.get("id") and f"gmail-{s['id']}" not in existing_ids
+            ]
+            skipped_total += max(0, len(stubs) - len(pending_ids))
+
+            if pending_ids:
+                def _fetch_batch_meta(chunk_ids: list[str]) -> list[dict[str, Any]]:
+                    boundary = "batch_range_sync"
+                    parts = []
+                    for idx, mid in enumerate(chunk_ids):
+                        sub_req = (
+                            f"GET /gmail/v1/users/me/messages/{mid}"
+                            "?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date HTTP/1.1\r\n"
+                        )
+                        parts.append(
+                            f"--{boundary}\r\nContent-Type: application/http\r\n"
+                            f"Content-ID: <item-{idx}>\r\n\r\n{sub_req}\r\n"
+                        )
+                    body_bytes = ("".join(parts) + f"--{boundary}--\r\n").encode("utf-8")
+                    for attempt in range(4):
+                        resp = client.post(
+                            "https://www.googleapis.com/batch/gmail/v1",
+                            content=body_bytes,
+                            headers={"Content-Type": f"multipart/mixed; boundary={boundary}"},
+                        )
+                        if resp.status_code in (403, 429, 500, 502, 503):
+                            time.sleep(0.5 * (2 ** attempt))
+                            continue
+                        if resp.status_code != 200:
+                            return []
+                        ctype = resp.headers.get("content-type", "")
+                        m_bound = re.search(r"boundary=([^\s;]+)", ctype)
+                        if not m_bound:
+                            return []
+                        resp_boundary = m_bound.group(1).strip('"')
+                        parsed_msgs: list[dict[str, Any]] = []
+                        for part in resp.text.split(f"--{resp_boundary}"):
+                            js = part.find("{")
+                            if js == -1:
+                                continue
+                            try:
+                                obj = json.loads(part[js:].strip())
+                                if isinstance(obj, dict) and obj.get("id"):
+                                    parsed_msgs.append(obj)
+                            except Exception:
+                                continue
+                        return parsed_msgs
+                    return []
+
+                chunks = [pending_ids[i : i + 45] for i in range(0, len(pending_ids), 45)]
+                batch_rows = []
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                    for parsed_list in pool.map(_fetch_batch_meta, chunks):
+                        for msg_detail in parsed_list:
+                            mid = msg_detail.get("id")
+                            if not mid:
+                                continue
+                            clean_id = f"gmail-{mid}"
+                            existing_ids.add(clean_id)
+                            payload = msg_detail.get("payload", {})
+                            hmap = {h.get("name", "").lower(): h.get("value", "") for h in payload.get("headers", [])}
+                            sender = hmap.get("from") or "Unknown Sender"
+                            subject = hmap.get("subject") or "(No Subject)"
+                            date_raw = hmap.get("date")
+                            date_str = datetime.now().isoformat()
+                            if date_raw:
+                                try:
+                                    date_str = email.utils.parsedate_to_datetime(date_raw).isoformat()
+                                except Exception:
+                                    pass
+                            snippet = _sanitize_email_body(msg_detail.get("snippet", ""))
+                            label_ids = msg_detail.get("labelIds", [])
+                            is_read_val = 0 if "UNREAD" in label_ids else 1
+                            is_starred = 1 if "STARRED" in label_ids else 0
+                            size_est = int(msg_detail.get("sizeEstimate") or 0)
+                            thread_id = f"gmail-thread-{msg_detail.get('threadId', mid)}"
+                            cls_cat, cls_conf, cls_reason = _classify_fast_from_labels_and_text(
+                                label_ids, sender, subject, snippet
+                            )
+                            batch_rows.append((
+                                clean_id, sender, subject, snippet, date_str,
+                                cls_cat if cls_cat != "unclassified" else "inbox",
+                                "normal", is_read_val, "", thread_id, json.dumps(hmap),
+                                is_starred, 0, size_est, cls_cat, cls_conf, cls_reason,
+                            ))
+
+                if batch_rows:
+                    db_conn = _get_db_connection()
+                    try:
+                        with db_conn:
+                            db_conn.execute("DELETE FROM email_inbox WHERE id LIKE 'msg-%'")
+                            db_conn.executemany(
+                                """
+                                INSERT OR IGNORE INTO email_inbox
+                                (id, sender, subject, body, received_at, category, priority, is_read,
+                                 raw_html, thread_id, headers_json, is_starred, has_attachments, size_bytes,
+                                 classification_category, classification_confidence, classification_reason)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                """,
+                                batch_rows,
+                            )
+                    finally:
+                        db_conn.close()
+                    fetched_total += len(batch_rows)
+
+            if not next_token:
+                break
+            page_token = next_token
+
+    return {
+        "success": True,
+        "query": gmail_query,
+        "fetched": fetched_total,
+        "skipped_cached": skipped_total,
+        "elapsed_sec": round(time.time() - t0, 2),
+    }
+
+
+
 
