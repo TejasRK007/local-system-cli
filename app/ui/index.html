@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/index.css?v=31">
+  <link rel="stylesheet" href="/static/index.css?v=32">
 </head>
 <body>
   <div class="layout-container">
@@ -1034,21 +1034,82 @@
 
       <!-- TAB 4: TASKS -->
       <section class="view-pane" id="tab-leads">
-        <div class="view-header-bar">
-          <h1 class="view-title">Manage Tasks & Automations</h1>
+        <div class="tasks-view-header">
+          <div>
+            <h1 class="view-title" style="margin-bottom: 4px;">Manage Tasks &amp; Automations</h1>
+            <p class="panel-desc" style="margin: 0; font-size: 13px; color: #64748b;">
+              Monitor multi-step agent executions, inspect step logs, and manage task records.
+            </p>
+          </div>
+          <div class="tasks-header-actions">
+            <button class="pill-btn pill-btn-outline" id="btn-refresh-tasks" title="Refresh Tasks">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+              <span>Refresh</span>
+            </button>
+            <button class="pill-btn pill-btn-dark" id="btn-focus-new-task">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>New Task</span>
+            </button>
+          </div>
         </div>
+
+        <div class="tasks-stats-grid" id="tasks-stats-grid">
+          <div class="tasks-stat-card">
+            <span class="tasks-stat-label">TOTAL TASKS</span>
+            <span class="tasks-stat-value" id="tasks-stat-total">0</span>
+          </div>
+          <div class="tasks-stat-card">
+            <span class="tasks-stat-label">COMPLETED</span>
+            <span class="tasks-stat-value tasks-stat-green" id="tasks-stat-completed">0</span>
+          </div>
+          <div class="tasks-stat-card">
+            <span class="tasks-stat-label">PENDING / RUNNING</span>
+            <span class="tasks-stat-value tasks-stat-amber" id="tasks-stat-pending">0</span>
+          </div>
+          <div class="tasks-stat-card">
+            <span class="tasks-stat-label">FAILED</span>
+            <span class="tasks-stat-value tasks-stat-red" id="tasks-stat-failed">0</span>
+          </div>
+        </div>
+
+        <div class="tasks-goal-card">
+          <input type="text" id="task-goal-input" placeholder="Enter a task or automation goal (e.g. Finish report, Inspect workspace files)...">
+          <button class="pill-btn pill-btn-outline" id="btn-add-task-record">+ Add Task</button>
+          <button class="pill-btn pill-btn-dark" id="btn-plan-run-task">Plan &amp; Run Task</button>
+        </div>
+
         <div class="tasks-table-card">
+          <div class="tasks-toolbar">
+            <div class="tasks-filter-pills">
+              <button type="button" class="tasks-pill active" data-task-filter="all">All Tasks</button>
+              <button type="button" class="tasks-pill" data-task-filter="completed">Completed</button>
+              <button type="button" class="tasks-pill" data-task-filter="pending">Pending / Running</button>
+              <button type="button" class="tasks-pill" data-task-filter="failed">Failed</button>
+            </div>
+            <div class="tasks-search-box">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input type="text" id="tasks-search-input" placeholder="Search tasks by ID or goal...">
+            </div>
+          </div>
           <table class="modern-table" id="tasks-records-table">
             <thead>
               <tr>
                 <th>Task ID</th>
                 <th>Goal</th>
+                <th>Steps</th>
                 <th>Status</th>
                 <th>Created At</th>
+                <th style="text-align: right;">Actions</th>
               </tr>
             </thead>
             <tbody id="tasks-table-body">
-              <tr><td colspan="4" class="text-center">Loading recent tasks...</td></tr>
+              <tr><td colspan="6" class="text-center">Loading recent tasks...</td></tr>
             </tbody>
           </table>
         </div>
@@ -1084,6 +1145,25 @@
               </svg>
               <span>Schedule Event</span>
             </button>
+          </div>
+        </div>
+
+        <div class="cal-stats-grid" id="cal-stats-grid">
+          <div class="cal-stat-card">
+            <span class="cal-stat-label">TOTAL EVENTS</span>
+            <span class="cal-stat-value" id="cal-stat-total">0</span>
+          </div>
+          <div class="cal-stat-card">
+            <span class="cal-stat-label">TODAY</span>
+            <span class="cal-stat-value cal-stat-blue" id="cal-stat-today">0</span>
+          </div>
+          <div class="cal-stat-card">
+            <span class="cal-stat-label">UPCOMING (7 DAYS)</span>
+            <span class="cal-stat-value cal-stat-green" id="cal-stat-upcoming-7d">0</span>
+          </div>
+          <div class="cal-stat-card">
+            <span class="cal-stat-label">GOOGLE / LOCAL</span>
+            <span class="cal-stat-value" id="cal-stat-source-split">0 / 0</span>
           </div>
         </div>
 
@@ -1139,6 +1219,31 @@
             <div class="form-group">
               <label for="cal-end">End Time</label>
               <input type="datetime-local" id="cal-end">
+            </div>
+
+            <div class="form-group">
+              <label for="cal-recurrence">Repeat / Frequency</label>
+              <select id="cal-recurrence" class="cal-select-input">
+                <option value="none">Does not repeat</option>
+                <option value="daily">Daily</option>
+                <option value="weekdays">Weekdays (Mon – Fri)</option>
+                <option value="weekends">Weekends (Sat – Sun)</option>
+                <option value="weekly">Weekly (Select Days)</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </div>
+
+            <div class="form-group hidden" id="cal-weekly-days-group">
+              <label>Select Repeat Days</label>
+              <div class="cal-weekdays-picker" id="cal-weekly-days-picker">
+                <button type="button" class="cal-weekday-chip" data-day="0">Mon</button>
+                <button type="button" class="cal-weekday-chip" data-day="1">Tue</button>
+                <button type="button" class="cal-weekday-chip" data-day="2">Wed</button>
+                <button type="button" class="cal-weekday-chip" data-day="3">Thu</button>
+                <button type="button" class="cal-weekday-chip" data-day="4">Fri</button>
+                <button type="button" class="cal-weekday-chip" data-day="5">Sat</button>
+                <button type="button" class="cal-weekday-chip" data-day="6">Sun</button>
+              </div>
             </div>
 
             <div class="form-group">
@@ -2738,6 +2843,27 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=51"></script>
+  <!-- TASK STEP INSPECTION MODAL -->
+  <div class="modal-backdrop hidden" id="task-inspect-modal">
+    <div class="modern-modal-card" style="max-width: 640px; max-height: calc(100vh - 48px); overflow-y: auto;">
+      <div style="display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 12px;">
+        <div>
+          <div class="modal-badge-row" style="margin-bottom: 6px;">
+            <span class="risk-badge risk-low" id="task-inspect-status-badge">TASK RECORD</span>
+            <span style="font-family: var(--font-mono); font-size: 11.5px; color: #64748b;" id="task-inspect-id"></span>
+          </div>
+          <h3 class="modal-title" id="task-inspect-goal" style="margin-bottom: 4px;">Task Execution Details</h3>
+          <p class="modal-desc" id="task-inspect-meta" style="margin-bottom: 0; font-size: 12px;"></p>
+        </div>
+        <button class="modal-close-icon-btn" id="btn-close-task-inspect" title="Close modal" style="background: transparent; border: 1px solid var(--border-subtle); border-radius: 8px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text-muted); flex-shrink: 0;">&times;</button>
+      </div>
+      <div id="task-inspect-steps-container" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px;"></div>
+      <div class="modal-actions-row">
+        <button class="pill-btn pill-btn-dark" id="btn-ok-task-inspect">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=52"></script>
 </body>
 </html>

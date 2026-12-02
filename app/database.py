@@ -473,6 +473,22 @@ def list_task_records(
         conn.close()
 
 
+def delete_task_record(
+    task_id: str,
+    db_path: Optional[Path] = None,
+) -> bool:
+    """Delete a task and its associated steps from the database."""
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        with conn:
+            conn.execute("DELETE FROM task_steps WHERE task_id = ?;", (task_id,))
+            cursor = conn.execute("DELETE FROM tasks WHERE task_id = ?;", (task_id,))
+            return cursor.rowcount > 0
+    finally:
+        conn.close()
+
+
 def create_workspace_record(
     workspace_id: str,
     name: str,

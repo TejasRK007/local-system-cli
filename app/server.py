@@ -37,7 +37,9 @@ from app.tools.attendance_tools import (
 from app.tools.browser_tools import browser_fetch_page
 from app.tools.calendar_tools import (
     calendar_create_event,
+    calendar_create_recurring_events,
     calendar_delete_event,
+    calendar_delete_series,
     calendar_list_events,
     calendar_sync_google,
 )
@@ -247,6 +249,11 @@ class ExecutePlanRequest(BaseModel):
     approved: bool = True
 
 
+class TaskCreateRequest(BaseModel):
+    goal: str
+    auto_plan: bool = False
+
+
 class ReadDocRequest(BaseModel):
     path: str
     max_chars: int = 4000
@@ -409,6 +416,8 @@ class CalendarEventRequest(BaseModel):
     start_time: str
     end_time: str
     description: str = ""
+    recurrence: str = "none"
+    custom_days: Optional[List[int]] = None
     sync_to_google: bool = False
     calendar_id: Optional[str] = "primary"
     access_token: Optional[str] = None
@@ -1172,15 +1181,102 @@ def get_audit(limit: int = 25) -> List[Dict[str, Any]]:
 
 
 @server_app.get("/api/tasks")
-def get_recent_tasks(limit: int = 15) -> List[Dict[str, Any]]:
+def get_recent_tasks(limit: int = 50) -> List[Dict[str, Any]]:
     """Return recent tasks and their step states."""
     tasks = db.list_task_records(limit=limit)
     out = []
     for t in tasks:
         t_obj = Task.from_dict(t)
         steps = db.get_task_steps_records(t_obj.task_id)
-        out.append({**t_obj.to_dict(), "steps": steps})
+        out.append({**t_obj.to_dict(), "goal": t_obj.user_request, "steps": steps})
     return out
+
+
+@server_app.post("/api/tasks/create")
+def create_pending_task(req: TaskCreateRequest) -> Dict[str, Any]:
+    """Create and persist a pending task record without immediately executing it."""
+    clean_goal = (req.goal or "").strip()
+    if not clean_goal:
+        return {"success": False, "error": "Task goal cannot be empty."}
+
+    steps_spec: List[Dict[str, Any]] = []
+    if req.auto_plan:
+        try:
+            plan = GoalPlanner.plan_goal(clean_goal)
+            for i, s in enumerate(plan.steps):
+                steps_spec.append(
+                    {
+                        "step_order": s.get("step_order", i + 1),
+                        "action": s.get("action"),
+                        "arguments": s.get("arguments", {}),
+                    }
+                )
+        except Exception:
+            steps_spec = []
+
+    task = TaskManager.create_task(clean_goal, steps_spec)
+    return {
+        "success": True,
+        "task_id": task.task_id,
+        "task": {**task.to_dict(), "goal": task.user_request},
+    }
+
+
+@server_app.post("/api/tasks/{task_id}/run")
+def run_existing_task(
+    task_id: str, payload: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
+    """Plan (if needed) and execute an existing persistent task record."""
+    task = TaskManager.get_task(task_id)
+    if not task:
+        return {"success": False, "error": f"Task '{task_id}' not found."}
+
+    if not task.steps:
+        try:
+            plan = GoalPlanner.plan_goal(task.user_request)
+            if not plan.steps:
+                return {
+                    "success": False,
+                    "error": plan.summary
+                    or "No executable automation steps could be planned for this goal.",
+                }
+            for i, s in enumerate(plan.steps):
+                order = s.get("step_order", i + 1)
+                db.create_step_record(
+                    step_id=f"{task.task_id}_s{order}",
+                    task_id=task.task_id,
+                    step_order=order,
+                    action=str(s.get("action", "")).lower().strip(),
+                    arguments=dict(s.get("arguments", {})),
+                    status="PENDING",
+                )
+            task = TaskManager.get_task(task_id)
+            if not task or not task.steps:
+                return {"success": False, "error": "Failed to persist planned steps."}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    approved = True if payload is None else bool(payload.get("approved", True))
+    executed = StepExecutor.execute_task(
+        task,
+        confirm_callback=lambda a, p, d: approved,
+    )
+    return {
+        "success": executed.status in (TaskStatus.COMPLETED, TaskStatus.PARTIAL_FAILURE),
+        "task_id": task_id,
+        "status": executed.status.value,
+        "error_summary": executed.error_summary,
+        "steps": [s.to_dict() for s in executed.steps],
+    }
+
+
+@server_app.delete("/api/tasks/{task_id}")
+def delete_existing_task(task_id: str) -> Dict[str, Any]:
+    """Delete a task record and its step history."""
+    deleted = db.delete_task_record(task_id)
+    if not deleted:
+        return {"success": False, "error": f"Task '{task_id}' not found.", "task_id": task_id}
+    return {"success": True, "task_id": task_id}
 
 
 def _analyze_attached_document(
@@ -2810,6 +2906,19 @@ def api_calendar_events() -> Dict[str, Any]:
 
 @server_app.post("/api/calendar/create")
 def api_calendar_create(req: CalendarEventRequest) -> Dict[str, Any]:
+    rule = (req.recurrence or "none").strip().lower()
+    if rule not in ("", "none", "once"):
+        return calendar_create_recurring_events(
+            title=req.title,
+            start_time=req.start_time,
+            end_time=req.end_time,
+            description=req.description,
+            recurrence=rule,
+            custom_days=req.custom_days,
+            sync_to_google=req.sync_to_google,
+            calendar_id=req.calendar_id or "primary",
+            access_token=req.access_token,
+        )
     if req.sync_to_google:
         from app.tools.calendar_tools import calendar_create_google_event
         return calendar_create_google_event(
@@ -2826,6 +2935,11 @@ def api_calendar_create(req: CalendarEventRequest) -> Dict[str, Any]:
 @server_app.delete("/api/calendar/events/{event_id}")
 def api_calendar_delete(event_id: int) -> Dict[str, Any]:
     return calendar_delete_event(event_id)
+
+
+@server_app.delete("/api/calendar/series/{series_id}")
+def api_calendar_delete_series(series_id: str) -> Dict[str, Any]:
+    return calendar_delete_series(series_id)
 
 
 @server_app.post("/api/calendar/google/sync")
