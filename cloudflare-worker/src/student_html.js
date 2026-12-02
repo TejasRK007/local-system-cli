@@ -632,6 +632,38 @@ export function getStudentHtml() {
       to { opacity: 1; transform: scale(1); }
     }
 
+    @keyframes iosStepPulse {
+      0%, 100% { transform: scale(1); }
+      50%      { transform: scale(1.08); }
+    }
+
+    .ios-guide-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .ios-guide-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: #2563eb;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .ios-guide-icon.active {
+      animation: iosStepPulse 1.4s ease-in-out infinite;
+      border-color: #2563eb;
+    }
+
     /* Full-Screen Success Overlay */
     .success-screen-overlay {
       position: fixed;
@@ -808,13 +840,13 @@ export function getStudentHtml() {
         </svg>
       </div>
 
-      <h2 style="font-family: var(--font-heading); font-size: 19px; font-weight: 800; color: #0f172a; margin-bottom: 6px;">App Installation Required</h2>
-      <p style="font-size: 13px; color: #64748b; line-height: 1.5; margin-bottom: 18px;">
-        To prevent proxy attendance, check-in cannot be completed from a web browser tab. Please install and open the official Attendance App.
+      <h2 style="font-family: var(--font-heading); font-size: 19px; font-weight: 800; color: #0f172a; margin-bottom: 6px;">Install Attendance App</h2>
+      <p style="font-size: 13px; color: #64748b; line-height: 1.45; margin-bottom: 16px;">
+        Install and open the app to mark attendance.
       </p>
 
       <!-- 1-Tap Install Button -->
-      <button class="btn-primary" id="btn-pwa-install" style="margin-bottom: 16px; display: flex; align-items: center; justify-content: center; gap: 8px;">
+      <button class="btn-primary" id="btn-pwa-install" style="margin-bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
           <polyline points="7 10 12 15 17 10"></polyline>
@@ -823,15 +855,60 @@ export function getStudentHtml() {
         <span>Install App to Home Screen</span>
       </button>
 
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; text-align: left; font-size: 12.5px; color: #334155; line-height: 1.6;">
-        <div style="font-weight: 700; margin-bottom: 8px; color: #0f172a;">
-          How to install on your mobile device:
+      <!-- Fallback Direct APK Download for Android / Samsung -->
+      <div id="android-apk-wrap" style="margin-bottom: 14px;">
+        <a href="/download/attendance.apk" download="attendance.apk" style="display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; width: 100%; box-sizing: border-box; font-size: 13.5px; padding: 11px 16px; border-radius: 10px; background: #ffffff; border: 1.5px solid #cbd5e1; color: #1e293b; font-weight: 600; cursor: pointer;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2">
+            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+            <line x1="12" y1="18" x2="12.01" y2="18"></line>
+          </svg>
+          <span>Download Android App (.apk)</span>
+        </a>
+        <div style="font-size: 11.5px; color: #64748b; margin-top: 6px; text-align: center;">
+          If Install doesn't appear, download .apk (tap Download/Install anyway).
         </div>
-        <div style="margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px dashed #e2e8f0;">
-          <strong>Android (Chrome):</strong> Tap the <strong>⋮</strong> menu in the top-right &rarr; Tap <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.
+      </div>
+
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; text-align: left; font-size: 12px; color: #334155; line-height: 1.5;">
+        <div id="android-guide-row" style="margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px dashed #e2e8f0;">
+          <strong>Android:</strong> Tap <strong>Install App</strong> above, or <strong>⋮</strong> (top-right) &rarr; <strong>Install app</strong> / <strong>Add to Home screen</strong>.
         </div>
-        <div>
-          <strong>iPhone (Safari):</strong> Tap the <strong>Share</strong> button (⎋) at the bottom &rarr; Scroll down and tap <strong>"Add to Home Screen"</strong> (⊞).
+        <div id="ios-guide-wrap">
+          <div style="font-weight: 700; color: #0f172a; margin-bottom: 4px;">iPhone:</div>
+          <div id="ios-guide-steps" style="display: flex; flex-direction: column; gap: 3px;">
+            <div class="ios-guide-row" data-ios-step="0">
+              <div class="ios-guide-icon active" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v12"/><path d="M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>
+                </svg>
+              </div>
+              <span style="font-size: 12px; color: #1e293b; line-height: 1.4;">Tap <strong>Share</strong> (or <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="vertical-align: -2px;" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg> if hidden).</span>
+            </div>
+            <div class="ios-guide-row" data-ios-step="1" style="opacity: 0.65;">
+              <div class="ios-guide-icon" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>
+                </svg>
+              </div>
+              <span style="font-size: 12px; color: #1e293b; line-height: 1.4;">Check <strong>Add to Home Screen</strong> or inside <strong>More</strong>. Still not there? Open in <strong>Safari</strong>: <button type="button" id="btn-copy-ios-url" style="display: inline-flex; align-items: center; gap: 4px; margin-left: 2px; padding: 2px 8px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #2563eb; font-size: 11.5px; font-weight: 700; cursor: pointer; vertical-align: baseline;">Copy URL</button></span>
+            </div>
+            <div class="ios-guide-row" data-ios-step="2" style="opacity: 0.65;">
+              <div class="ios-guide-icon" aria-hidden="true">
+                <span style="width: 24px; height: 14px; border-radius: 9999px; background: #16a34a; padding: 2px; display: inline-flex; justify-content: flex-end; align-items: center;">
+                  <span style="width: 10px; height: 10px; border-radius: 50%; background: #ffffff;"></span>
+                </span>
+              </div>
+              <span style="font-size: 12px; color: #1e293b; line-height: 1.4;">Keep <strong>Open as Web App ON</strong> &rarr; tap <strong>Add</strong>.</span>
+            </div>
+            <div class="ios-guide-row" data-ios-step="3" style="opacity: 0.65;">
+              <div class="ios-guide-icon" style="background: #2563eb; border-color: #2563eb; color: #ffffff;" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+              </div>
+              <span style="font-size: 12px; color: #1e293b; line-height: 1.4;">Open <strong>Attendance</strong> from Home Screen.</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -984,6 +1061,9 @@ export function getStudentHtml() {
       </div>
       <h2 class="modal-title" id="result-modal-title">Attendance Recorded</h2>
       <div class="modal-desc" id="result-modal-desc">You are verified present.</div>
+      <div id="result-modal-hint" style="display: none; font-size: 12px; color: #64748b; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; margin: -8px 0 18px; line-height: 1.45;">
+        Seeing an unexpected error? Close the app completely and open it again.
+      </div>
       <button type="button" class="btn-primary" id="btn-result-close">Done</button>
     </div>
   </div>
@@ -1057,6 +1137,8 @@ export function getStudentHtml() {
 
   <script>
     const STORAGE_KEY = 'attendance_student_profile';
+    const DRAFT_STORAGE_KEY = 'attendance_student_draft';
+    const CONFIRMED_STORAGE_KEY = 'attendance_student_profile_confirmed';
     let activeStream = null;
     let scanAnimationId = null;
     let currentFacingMode = 'environment';
@@ -1075,6 +1157,7 @@ export function getStudentHtml() {
     // WebAuthn state
     let currentAssertion = null;
     let isDeviceBound = false;
+    let lastVerifiedServerName = null;
 
     // DOM Elements
     const profileForm = document.getElementById('profile-form');
@@ -1112,6 +1195,7 @@ export function getStudentHtml() {
     const resultModalIcon = document.getElementById('result-modal-icon');
     const resultModalTitle = document.getElementById('result-modal-title');
     const resultModalDesc = document.getElementById('result-modal-desc');
+    const resultModalHint = document.getElementById('result-modal-hint');
     const btnResultClose = document.getElementById('btn-result-close');
 
     const modalConfirmRegistration = document.getElementById('modal-confirm-registration');
@@ -1196,7 +1280,6 @@ export function getStudentHtml() {
       clearFieldErrors();
       inputId.value = inputId.value.toUpperCase().split(' ').join('');
       currentAssertion = null; // Clear cached biometric assertion on USN edit
-      try { localStorage.removeItem('attendance_student_profile_confirmed'); } catch (e) {}
       persistDraft();
     });
     inputName.addEventListener('input', () => {
@@ -1208,10 +1291,31 @@ export function getStudentHtml() {
     function persistDraft() {
       const id = inputId.value.trim().toUpperCase();
       const name = inputName.value.trim();
-      if (id || name) {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ id, name }));
-        } catch (e) {}
+      try {
+        localStorage.removeItem(CONFIRMED_STORAGE_KEY);
+        if (id || name) {
+          localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ id, name }));
+        } else {
+          localStorage.removeItem(DRAFT_STORAGE_KEY);
+        }
+      } catch (e) {}
+    }
+
+    function readConfirmedProfile() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return null;
+        const profile = JSON.parse(raw);
+        if (!profile || !profile.id || !profile.name) return null;
+        const cleanId = (profile.id || '').trim().toUpperCase();
+        if (cleanId.length !== 10 || !/^[0-9A-Z]{10}$/.test(cleanId) || !/[0-9]/.test(cleanId) || !/[A-Z]/.test(cleanId)) {
+          return null;
+        }
+        const confirmedUsn = localStorage.getItem(CONFIRMED_STORAGE_KEY);
+        if (confirmedUsn !== cleanId) return null;
+        return { id: cleanId, name: profile.name.trim() };
+      } catch (e) {
+        return null;
       }
     }
 
@@ -1226,31 +1330,48 @@ export function getStudentHtml() {
             // Automatically reset locally saved profile if it does not meet the 10-char USN rule
             if (cleanId.length !== 10 || !/^[0-9A-Z]{10}$/.test(cleanId) || !/[0-9]/.test(cleanId) || !/[A-Z]/.test(cleanId)) {
               localStorage.removeItem(STORAGE_KEY);
-              localStorage.removeItem('attendance_student_profile_confirmed');
+              localStorage.removeItem(CONFIRMED_STORAGE_KEY);
               updateActionButtonMode(false);
               return null;
             }
-            displayProfileName.textContent = profile.name;
-            displayProfileId.textContent = cleanId;
-            avatarInitials.textContent = profile.name.charAt(0).toUpperCase() || 'S';
-            inputId.value = cleanId;
-            inputName.value = profile.name;
-            savedProfileView.style.display = 'flex';
-            profileForm.style.display = 'none';
-            if (btnEditProfile) btnEditProfile.style.display = 'none';
-
-            const confirmedUsn = localStorage.getItem('attendance_student_profile_confirmed');
+            const confirmedUsn = localStorage.getItem(CONFIRMED_STORAGE_KEY);
             if (confirmedUsn === cleanId) {
+              displayProfileName.textContent = profile.name;
+              displayProfileId.textContent = cleanId;
+              avatarInitials.textContent = profile.name.charAt(0).toUpperCase() || 'S';
+              inputId.value = cleanId;
+              inputName.value = profile.name;
+              savedProfileView.style.display = 'flex';
+              profileForm.style.display = 'none';
+              if (btnEditProfile) btnEditProfile.style.display = 'none';
               updateActionButtonMode(true);
+              checkServerBindingStatus(profile);
+              return { id: cleanId, name: profile.name };
             } else {
+              // Unconfirmed draft / stale profile must never appear as Device Bound or pull another user's server name
+              localStorage.removeItem(STORAGE_KEY);
+              localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ id: cleanId, name: profile.name }));
+              inputId.value = cleanId;
+              inputName.value = profile.name;
+              if (savedProfileView) savedProfileView.style.display = 'none';
+              if (profileForm) profileForm.style.display = 'block';
+              if (btnEditProfile) btnEditProfile.style.display = 'none';
               updateActionButtonMode(false);
+              return null;
             }
-
-            checkServerBindingStatus(profile);
-            return profile;
+          }
+        }
+        const draftRaw = localStorage.getItem(DRAFT_STORAGE_KEY);
+        if (draftRaw) {
+          const draft = JSON.parse(draftRaw);
+          if (draft) {
+            if (draft.id) inputId.value = String(draft.id).trim().toUpperCase();
+            if (draft.name) inputName.value = String(draft.name).trim();
           }
         }
       } catch (e) {}
+      if (savedProfileView) savedProfileView.style.display = 'none';
+      if (profileForm) profileForm.style.display = 'block';
       updateActionButtonMode(false);
       return null;
     }
@@ -1277,7 +1398,7 @@ export function getStudentHtml() {
               displayProfileId.textContent = profile.id;
               if (inputId) inputId.value = profile.id;
               try {
-                localStorage.setItem('attendance_student_profile_confirmed', profile.id);
+                localStorage.setItem(CONFIRMED_STORAGE_KEY, profile.id);
               } catch (e) {}
               changed = true;
             }
@@ -1294,7 +1415,8 @@ export function getStudentHtml() {
             // Automatically unlock the phone so the student can re-register
             try {
               localStorage.removeItem(STORAGE_KEY);
-              localStorage.removeItem('attendance_student_profile_confirmed');
+              localStorage.removeItem(DRAFT_STORAGE_KEY);
+              localStorage.removeItem(CONFIRMED_STORAGE_KEY);
             } catch (e) {}
             currentAssertion = null;
             savedProfileView.style.display = 'none';
@@ -1312,6 +1434,7 @@ export function getStudentHtml() {
       const profile = { id: id.trim().toUpperCase(), name: name.trim() };
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+        localStorage.removeItem(DRAFT_STORAGE_KEY);
       } catch (e) {}
       displayProfileName.textContent = profile.name;
       displayProfileId.textContent = profile.id;
@@ -1323,14 +1446,7 @@ export function getStudentHtml() {
     }
 
     function getActiveProfile() {
-      const id = inputId.value.trim().toUpperCase();
-      const name = inputName.value.trim();
-      if (id && name) {
-        return saveAndDisplayProfile(id, name);
-      }
-      const saved = loadSavedProfile();
-      if (saved) return saved;
-      return null;
+      return readConfirmedProfile();
     }
 
     btnEditProfile.addEventListener('click', () => {
@@ -1338,7 +1454,7 @@ export function getStudentHtml() {
       profileForm.style.display = 'block';
       btnEditProfile.style.display = 'none';
       currentAssertion = null; // Clear cached biometric assertion so editing USN requires fresh verification
-      try { localStorage.removeItem('attendance_student_profile_confirmed'); } catch (e) {}
+      try { localStorage.removeItem(CONFIRMED_STORAGE_KEY); } catch (e) {}
       inputId.focus();
     });
 
@@ -1393,6 +1509,9 @@ export function getStudentHtml() {
       btnProceedScan.disabled = true;
       btnProceedScanText.textContent = 'Verifying Screen Lock...';
 
+      let attemptedReturningAuth = false;
+      lastVerifiedServerName = null;
+
       try {
         const challengeRes = await fetch('/api/attendance/student/webauthn-challenge?student_id=' + encodeURIComponent(profile.id));
         const challengeData = await challengeRes.json();
@@ -1405,12 +1524,18 @@ export function getStudentHtml() {
         const challengeBuf = base64ToBuffer(challengeData.challenge);
 
         if (!challengeData.registered) {
-          // First-time registration on phone
-          const excludeList = (challengeData.exclude_credentials || []).map(cId => ({
-            type: 'public-key',
-            id: base64ToBuffer(cId),
-            transports: ['internal']
-          }));
+          // First-time registration on phone (direct passkey creation without modal probe so OS doesn't show "No passkeys" first)
+          const excludeList = (challengeData.exclude_credentials || []).map(cId => {
+            try {
+              return {
+                type: 'public-key',
+                id: base64ToBuffer(cId),
+                transports: ['internal']
+              };
+            } catch (e) {
+              return null;
+            }
+          }).filter(Boolean);
 
           const cred = await navigator.credentials.create({
             publicKey: {
@@ -1426,6 +1551,7 @@ export function getStudentHtml() {
               ],
               authenticatorSelection: {
                 authenticatorAttachment: 'platform',
+                residentKey: 'preferred',
                 userVerification: 'required'
               },
               excludeCredentials: excludeList,
@@ -1457,6 +1583,8 @@ export function getStudentHtml() {
           };
         } else {
           // Returning student
+          attemptedReturningAuth = true;
+          lastVerifiedServerName = challengeData.student_name || null;
           const credIdBuf = base64ToBuffer(challengeData.credential_id);
 
           const assertion = await navigator.credentials.get({
@@ -1490,7 +1618,11 @@ export function getStudentHtml() {
         if (err.name === 'InvalidStateError') {
           showModal('error', 'Proxy Blocked: Device Bound', 'This physical phone is already registered to another student. To prevent proxy attendance, each phone may only be bound to one student.');
         } else if (err.name === 'NotAllowedError') {
-          showModal('warning', 'Screen Lock Required', 'Screen lock verification was not completed. Please check: 1. Your phone has a Screen Lock (PIN, Pattern, Fingerprint, or Face ID) enabled in device Settings. 2. You are not using a Private/Incognito tab or an in-app browser.');
+          if (!isDeviceBound && attemptedReturningAuth) {
+            showModal('error', 'Device Verification Failed', 'Student ' + profile.id + ' is already bound to a device, and this phone does not hold that passkey. Check your USN for typos or ask your lecturer to reset your device lock.');
+          } else {
+            showModal('warning', 'Screen Lock Required', 'Screen lock verification was not completed. Please check: 1. Your phone has a Screen Lock (PIN, Pattern, Fingerprint, or Face ID) enabled in device Settings. 2. You are not using a Private/Incognito tab or an in-app browser.');
+          }
         } else {
           showModal('error', 'Device Verification Failed', err.message || 'Screen lock verification failed.');
         }
@@ -1578,7 +1710,7 @@ export function getStudentHtml() {
         return;
       }
 
-      // Check if student entered pure letters in USN (e.g. RAMITH, TEJAS)
+      // Check if student entered pure letters in USN (e.g. ALEX, RAHUL)
       if (!/[0-9]/.test(id)) {
         setFieldError(inputId, errorStudentId, 'USN must include numbers (e.g. 1TD24CS001).');
         inputId.focus();
@@ -1665,6 +1797,20 @@ export function getStudentHtml() {
             return;
           }
 
+          if (assertion.action === 'authenticate') {
+            // Existing student passkey was cryptographically verified on this physical phone (e.g. after cache/data clear)
+            const verifiedName = lastVerifiedServerName || name;
+            try {
+              localStorage.setItem(CONFIRMED_STORAGE_KEY, id);
+            } catch (e) {}
+            saveAndDisplayProfile(id, verifiedName);
+            updateActionButtonMode(true);
+            resetProceedButton();
+            currentAssertion = null;
+            showModal('success', 'Device Verified', 'Your phone passkey for Student ID ' + id + ' is active. Tap "Proceed to Scan" to record attendance.');
+            return;
+          }
+
           // Register device binding directly on server (works outside class hours!)
           const bindRes = await fetch('/api/attendance/student/bind-device', {
             method: 'POST',
@@ -1690,12 +1836,13 @@ export function getStudentHtml() {
           }
 
           try {
-            localStorage.setItem('attendance_student_profile_confirmed', id);
+            localStorage.setItem(CONFIRMED_STORAGE_KEY, id);
           } catch (e) {}
 
           saveAndDisplayProfile(id, name);
           updateActionButtonMode(true);
           resetProceedButton();
+          currentAssertion = null; // Clear registration assertion so subsequent scan calls generate an authentication assertion (signature)
 
           showModal('success', 'Device Bound Successfully', 'Your physical phone has been securely registered to Student ID ' + id + '. When in class, tap "Proceed to Scan" to record attendance.');
         } catch (err) {
@@ -1706,8 +1853,8 @@ export function getStudentHtml() {
     }
 
     async function proceedToScanFlow(profile) {
-      // Verify Screen Lock / Fingerprint
-      if (!currentAssertion || (Date.now() - currentAssertion.timestamp > 300000)) {
+      // Verify Screen Lock / Fingerprint (must be an authentication assertion with signature)
+      if (!currentAssertion || currentAssertion.action !== 'authenticate' || (Date.now() - currentAssertion.timestamp > 300000)) {
         const assertion = await verifyDeviceLock(profile);
         if (!assertion) return;
       }
@@ -1763,21 +1910,77 @@ export function getStudentHtml() {
 
     async function startCamera() {
       stopCamera();
-      // 1080p Full HD sensor constraints: PhonePe-level optical clarity and sharp focus
-      const constraints = {
-        video: {
-          facingMode: { ideal: currentFacingMode },
-          width: { ideal: 1920, min: 1280 },
-          height: { ideal: 1080, min: 720 }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        closeFullScreenScanner();
+        showModal('error', 'Camera Not Supported', 'Your browser does not support camera access. Please open this page in Chrome or Samsung Internet.');
+        return;
+      }
+
+      // Multi-tier automatic fallback hierarchy:
+      // Tier 1: Current sharp 1080p sensor constraints (exact profile for current working users)
+      // Tier 2: Flexible portrait / ideal resolution (no rigid min, handles portrait 720x1280)
+      // Tier 3: Universal back camera with native sensor resolution
+      // Tier 4: Any available video stream
+      const tierList = [
+        {
+          video: {
+            facingMode: { ideal: currentFacingMode },
+            width: { ideal: 1920, min: 1280 },
+            height: { ideal: 1080, min: 720 }
+          },
+          audio: false
         },
-        audio: false
-      };
+        {
+          video: {
+            facingMode: { ideal: currentFacingMode },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        },
+        {
+          video: {
+            facingMode: { ideal: currentFacingMode }
+          },
+          audio: false
+        },
+        {
+          video: true,
+          audio: false
+        }
+      ];
+
+      let stream = null;
+      let lastErr = null;
+
+      for (const tierConstraints of tierList) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(tierConstraints);
+          if (stream) break;
+        } catch (tierErr) {
+          lastErr = tierErr;
+          // If permission was explicitly denied, don't loop through lower tiers
+          if (tierErr.name === 'NotAllowedError' || tierErr.name === 'PermissionDeniedError') {
+            break;
+          }
+        }
+      }
+
+      if (!stream) {
+        closeFullScreenScanner();
+        if (lastErr && (lastErr.name === 'NotAllowedError' || lastErr.name === 'PermissionDeniedError')) {
+          showModal('error', 'Camera Permission Blocked', 'Camera access was blocked. Tap the lock/tune icon in your browser address bar to Allow camera access for this site.');
+        } else if (lastErr && (lastErr.name === 'NotReadableError' || lastErr.name === 'TrackStartError')) {
+          showModal('error', 'Camera Busy', 'The camera sensor is currently locked by another app (such as your phone Camera or Google Lens). Please close background camera apps and try again.');
+        } else {
+          showModal('error', 'Camera Access Error', (lastErr && lastErr.message) || 'Unable to open camera stream. Please check camera permissions in your settings.');
+        }
+        return;
+      }
 
       try {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error('Camera not supported. You can upload a photo using the fallback option.');
-        }
-        activeStream = await navigator.mediaDevices.getUserMedia(constraints);
+        activeStream = stream;
         scannerVideo.srcObject = activeStream;
         await scannerVideo.play();
         isScanning = true;
@@ -1785,9 +1988,9 @@ export function getStudentHtml() {
         setupCameraCapabilities(activeStream);
         startHintTimer();
         scanAnimationId = requestAnimationFrame(scanTick);
-      } catch (err) {
+      } catch (playErr) {
         closeFullScreenScanner();
-        showModal('error', 'Camera Access Error', err.message || 'Unable to access camera. Please allow camera permissions in your settings.');
+        showModal('error', 'Camera Playback Error', playErr.message || 'Could not start camera feed.');
       }
     }
 
@@ -2228,8 +2431,8 @@ export function getStudentHtml() {
         return;
       }
 
-      // Ensure valid assertion
-      if (!currentAssertion || (Date.now() - currentAssertion.timestamp > 300000)) {
+      // Ensure valid authentication assertion with signature
+      if (!currentAssertion || currentAssertion.action !== 'authenticate' || (Date.now() - currentAssertion.timestamp > 300000)) {
         const assertion = await verifyDeviceLock(profile);
         if (!assertion) return;
       }
@@ -2413,6 +2616,16 @@ export function getStudentHtml() {
       }
       resultModalTitle.textContent = title;
       resultModalDesc.textContent = desc;
+      if (resultModalHint) {
+        const titleStr = String(title || '');
+        const descStr = String(desc || '');
+        const isDeviceLockBlock =
+          titleStr.includes('Proxy Blocked') ||
+          titleStr === 'Device Mismatch' ||
+          /already bound|already registered/i.test(descStr);
+        resultModalHint.style.display =
+          (type === 'error' || type === 'warning') && !isDeviceLockBlock ? 'block' : 'none';
+      }
       resultModal.style.display = 'flex';
     }
 
@@ -2443,10 +2656,50 @@ export function getStudentHtml() {
         } else {
           const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
           if (isIOS) {
-            showModal('info', 'Install on iPhone', 'Tap the Share button at the bottom of Safari (square with up arrow), scroll down, and tap "Add to Home Screen".');
+            showModal('info', 'Install on iPhone', 'Tap Share (or ...) -> Check Add to Home Screen or More. If still not there, tap Copy URL and open in Safari. Keep Open as Web App ON -> tap Add.');
           } else {
-            showModal('info', 'Install on Android / Samsung', 'To add this app to your phone: 1. Tap the 3 dots in the top-right corner of Chrome (or menu icon in Samsung Internet). 2. Tap "Install app" or "Add to Home screen".');
+            showModal('info', 'Install on Android', 'Tap the 3 dots (top-right) -> Install app or Add to Home screen.');
           }
+        }
+      });
+    }
+
+    const btnCopyIosUrl = document.getElementById('btn-copy-ios-url');
+    if (btnCopyIosUrl) {
+      btnCopyIosUrl.addEventListener('click', async () => {
+        const studentUrl = window.location.origin + (window.location.pathname || '/student');
+        let copied = false;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(studentUrl);
+            copied = true;
+          } catch (e) {}
+        }
+        if (!copied) {
+          try {
+            const tmp = document.createElement('textarea');
+            tmp.value = studentUrl;
+            tmp.setAttribute('readonly', '');
+            tmp.style.position = 'fixed';
+            tmp.style.opacity = '0';
+            document.body.appendChild(tmp);
+            tmp.select();
+            tmp.setSelectionRange(0, studentUrl.length);
+            copied = document.execCommand('copy');
+            document.body.removeChild(tmp);
+          } catch (e) {}
+        }
+        if (copied) {
+          btnCopyIosUrl.textContent = 'Copied!';
+          btnCopyIosUrl.style.color = '#059669';
+          btnCopyIosUrl.style.borderColor = '#a7f3d0';
+          setTimeout(() => {
+            btnCopyIosUrl.textContent = 'Copy URL';
+            btnCopyIosUrl.style.color = '#2563eb';
+            btnCopyIosUrl.style.borderColor = '#cbd5e1';
+          }, 2000);
+        } else {
+          showModal('info', 'Open in Safari', 'Open Safari and enter: ' + studentUrl);
         }
       });
     }
@@ -2485,6 +2738,44 @@ export function getStudentHtml() {
       }
     }
 
+    function configureInstallGateByPlatform() {
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+      const apkWrap = document.getElementById('android-apk-wrap');
+      const androidRow = document.getElementById('android-guide-row');
+      const iosWrap = document.getElementById('ios-guide-wrap');
+
+      if (isIOS) {
+        if (apkWrap) apkWrap.style.display = 'none';
+        if (androidRow) androidRow.style.display = 'none';
+      } else if (isAndroid) {
+        if (iosWrap) iosWrap.style.display = 'none';
+        if (androidRow) {
+          androidRow.style.borderBottom = 'none';
+          androidRow.style.marginBottom = '0';
+          androidRow.style.paddingBottom = '0';
+        }
+        return false;
+      }
+      return true;
+    }
+
+    let iosGuideTimer = null;
+    function startIosInstallGuideLoop() {
+      const rows = Array.from(document.querySelectorAll('#ios-guide-steps .ios-guide-row'));
+      if (!rows.length || iosGuideTimer) return;
+      let idx = 0;
+      iosGuideTimer = setInterval(() => {
+        idx = (idx + 1) % rows.length;
+        rows.forEach((row, i) => {
+          row.style.opacity = i === idx ? '1' : '0.65';
+          const icon = row.querySelector('.ios-guide-icon');
+          if (icon) icon.classList.toggle('active', i === idx);
+        });
+      }, 2200);
+    }
+
     // Initialize
     window.addEventListener('DOMContentLoaded', () => {
       if ('serviceWorker' in navigator) {
@@ -2506,6 +2797,9 @@ export function getStudentHtml() {
       if (!isPwaStandalone()) {
         if (installGateCard) installGateCard.style.display = 'block';
         if (profileCard) profileCard.style.display = 'none';
+        if (configureInstallGateByPlatform()) {
+          startIosInstallGuideLoop();
+        }
       } else {
         activateAppViews();
       }

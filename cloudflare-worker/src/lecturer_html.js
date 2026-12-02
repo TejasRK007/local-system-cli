@@ -2368,7 +2368,7 @@ function getLecturerDashboardHtml() {
         <p style="font-size: 12.5px; color: #64748b; margin-bottom: 8px;">
           Copy 2 columns from Excel, Google Sheets, or PDF (<strong>USN</strong> and <strong>Student Name</strong>) and paste below. Tabs, commas, and spaces are automatically recognized.
         </p>
-        <textarea id="bulk-paste-textarea" rows="6" class="form-input" style="width: 100%; font-family: monospace; font-size: 12.5px; padding: 10px; resize: vertical;" placeholder="Paste columns here...&#10;e.g.&#10;1TD24CS191	P Karthik&#10;1TD24CS002	Rahul Sharma&#10;1TD24CS003, Ananya Rao"></textarea>
+        <textarea id="bulk-paste-textarea" rows="6" class="form-input" style="width: 100%; font-family: monospace; font-size: 12.5px; padding: 10px; resize: vertical;" placeholder="Paste columns here...&#10;e.g.&#10;1TD24CS001	Aarav Nair&#10;1TD24CS002	Rahul Sharma&#10;1TD24CS003, Ananya Rao"></textarea>
       </div>
 
       <!-- Tab 2: Crop & Scan Photo -->
@@ -5183,7 +5183,9 @@ function getLecturerDashboardHtml() {
       });
     }
 
+    let isStartingSession = false;
     btnSessionToggle.addEventListener('click', async () => {
+      if (isStartingSession || btnSessionToggle.disabled) return;
       if (activeSession) {
         await endCurrentSession();
       } else {
@@ -5196,26 +5198,41 @@ function getLecturerDashboardHtml() {
 
         const course = registeredClasses[idx].course_name;
         const section = registeredClasses[idx].section_name;
-
         const rotationInterval = Math.max(2, parseInt(inputRotationSeconds.value) || 5);
 
-        const res = await fetch('/api/attendance/session/start', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            course_name: course,
-            section: section,
-            rotation_interval: rotationInterval
-          })
-        });
-        const data = await res.json();
-        if (data.success) {
-          activeSession = data;
-          lastCompletedSessionId = data.session_id;
-          try {
-            localStorage.setItem('last_attendance_session_id', data.session_id);
-          } catch (e) {}
-          renderActiveSession();
+        isStartingSession = true;
+        btnSessionToggle.disabled = true;
+        if (btnSessionLabel) btnSessionLabel.textContent = 'Starting Session...';
+
+        try {
+          const res = await fetch('/api/attendance/session/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              course_name: course,
+              section: section,
+              rotation_interval: rotationInterval
+            })
+          });
+          const data = await res.json();
+          if (data.success) {
+            activeSession = data;
+            lastCompletedSessionId = data.session_id;
+            try {
+              localStorage.setItem('last_attendance_session_id', data.session_id);
+            } catch (e) {}
+            renderActiveSession();
+          } else {
+            showToast((data && data.error) || 'Failed to start attendance session.', 'error');
+            if (btnSessionLabel) btnSessionLabel.textContent = 'Start Attendance Session';
+          }
+        } catch (err) {
+          console.error('Error starting session:', err);
+          showToast('Network error starting attendance session.', 'error');
+          if (btnSessionLabel) btnSessionLabel.textContent = 'Start Attendance Session';
+        } finally {
+          isStartingSession = false;
+          btnSessionToggle.disabled = false;
         }
       }
     });

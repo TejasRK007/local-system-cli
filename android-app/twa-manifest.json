@@ -1,0 +1,51 @@
+{
+  "packageId": "ci.us.mylo.attendance",
+  "host": "mylo.us.ci",
+  "name": "Live Attendance",
+  "launcherName": "Attendance",
+  "display": "standalone",
+  "themeColor": "#2563EB",
+  "themeColorDark": "#000000",
+  "navigationColor": "#000000",
+  "navigationColorDark": "#000000",
+  "navigationDividerColor": "#000000",
+  "navigationDividerColorDark": "#000000",
+  "backgroundColor": "#FFFFFF",
+  "enableNotifications": true,
+  "startUrl": "/student",
+  "iconUrl": "https://mylo.us.ci/ui/assets/icon-512.png",
+  "maskableIconUrl": "https://mylo.us.ci/ui/assets/icon-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./attendance.keystore",
+    "alias": "attendance"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "unknown",
+  "webManifestUrl": "https://mylo.us.ci/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://mylo.us.ci/",
+  "minSdkVersion": 21,
+  "orientation": "portrait",
+  "fingerprints": [
+    {
+      "value": "C3:75:28:9A:46:6A:B0:11:AF:AE:BC:DC:B1:9B:26:44:87:FE:B6:C0:A5:18:21:79:FE:9D:5C:21:23:16:B1:79"
+    }
+  ],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "fileHandlers": [],
+  "launchHandlerClientMode": "",
+  "displayOverride": [],
+  "appVersion": "1.0.0"
+}

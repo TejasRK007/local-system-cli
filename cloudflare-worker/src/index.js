@@ -474,6 +474,42 @@ export default {
     // Static PWA & Asset Routes
     // -------------------------------------------------------------------------
 
+    // Android TWA Digital Asset Links (for full-screen kiosk standalone mode)
+    if (pathname === '/.well-known/assetlinks.json' && method === 'GET') {
+      return new Response(JSON.stringify([{
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: {
+          namespace: "android_app",
+          package_name: "ci.us.mylo.attendance",
+          sha256_cert_fingerprints: [
+            "C3:75:28:9A:46:6A:B0:11:AF:AE:BC:DC:B1:9B:26:44:87:FE:B6:C0:A5:18:21:79:FE:9D:5C:21:23:16:B1:79"
+          ]
+        }
+      }]), {
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'public, max-age=86400'
+        }
+      });
+    }
+
+    // Android APK Download Fallback
+    if ((pathname === '/download/attendance.apk' || pathname === '/download/app.apk') && method === 'GET') {
+      if (env.ASSETS) {
+        const assetRes = await env.ASSETS.fetch(request);
+        if (assetRes.status === 200) {
+          const headers = new Headers(assetRes.headers);
+          headers.set('Content-Type', 'application/vnd.android.package-archive');
+          headers.set('Content-Disposition', 'attachment; filename="attendance.apk"');
+          return new Response(assetRes.body, {
+            status: 200,
+            headers
+          });
+        }
+      }
+    }
+
     if (pathname === '/manifest.json') {
       return new Response(getManifestJson(), {
         headers: { 'Content-Type': 'application/manifest+json; charset=utf-8' }
@@ -907,7 +943,22 @@ export default {
       // Default to 5 seconds, allow user to set down to 2 seconds
       const rotationInterval = Math.max(2, parseInt(body.rotation_interval) || 5);
 
-      // End existing active sessions
+      // Discard any accidental empty (0-record) active sessions before closing remaining active ones
+      await env.DB.prepare(
+        `DELETE FROM attendance_tokens
+         WHERE session_id IN (
+           SELECT id FROM attendance_sessions
+           WHERE is_active = 1
+             AND NOT EXISTS (SELECT 1 FROM attendance_records r WHERE r.session_id = attendance_sessions.id)
+         )`
+      ).run();
+      await env.DB.prepare(
+        `DELETE FROM attendance_sessions
+         WHERE is_active = 1
+           AND NOT EXISTS (SELECT 1 FROM attendance_records r WHERE r.session_id = attendance_sessions.id)`
+      ).run();
+
+      // End any remaining active sessions that have recorded attendance
       await env.DB.prepare(
         'UPDATE attendance_sessions SET is_active = 0, ended_at = CURRENT_TIMESTAMP WHERE is_active = 1'
       ).run();
@@ -1268,7 +1319,7 @@ export default {
       const challengeBytes = await createSignedChallenge(studentId, env);
       const challengeB64 = bufferToBase64(challengeBytes);
 
-      // Only exclude credentials belonging to this specific student (no global enumeration)
+      // Only exclude credentials belonging to this specific student (keeps excludeCredentials <= 1, well within the browser limit of 64)
       const excludeCredentials = credRow ? [credRow.credential_id] : [];
 
       return jsonResponse({
@@ -1281,6 +1332,31 @@ export default {
         challenge: challengeB64,
         exclude_credentials: excludeCredentials
       });
+    }
+
+    // Check credential owner (for anti-proxy resident passkey probe)
+    if (pathname === '/api/attendance/student/check-credential' && method === 'GET') {
+      const credId = (url.searchParams.get('credential_id') || '').trim();
+      if (!credId) {
+        return jsonResponse({ success: false, error: 'Credential ID is required.' }, 400);
+      }
+      const row = await env.DB.prepare(
+        `SELECT sc.student_id, cs.student_name 
+         FROM student_credentials sc 
+         LEFT JOIN course_students cs ON sc.student_id = cs.student_id 
+         WHERE sc.credential_id = ?`
+      ).bind(credId).first();
+
+      if (row) {
+        return jsonResponse({
+          success: true,
+          found: true,
+          student_id: row.student_id,
+          student_name: row.student_name || ''
+        });
+      } else {
+        return jsonResponse({ success: true, found: false });
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -2264,11 +2340,11 @@ export default {
           'CRITICAL RULE: Process the table STRICTLY row by row from top to bottom. Use the Serial/Row Number (Sl. No. or index: 1, 2, 3...) to anchor every single row.\n\n' +
           'For each horizontal row, extract:\n' +
           '1. "row_num": The integer row index or serial number (e.g. 1, 2, 3...).\n' +
-          '2. "student_id": The 10-character USN (starts with "1", e.g. "1TD24CS191", "1BY24CS001"). If the USN on this specific row is faint, missing, or obscured, set student_id to "". NEVER borrow or shift the USN from another row!\n' +
+          '2. "student_id": The 10-character USN (starts with "1", e.g. "1TD24CS001", "1BY24CS001"). If the USN on this specific row is faint, missing, or obscured, set student_id to "". NEVER borrow or shift the USN from another row!\n' +
           '3. "student_name": The student full name on that same row (only letters and spaces).\n\n' +
           'Every row in the table must preserve its exact horizontal alignment.\n' +
           'Return strictly a JSON array without markdown:\n' +
-          '[{"row_num": 1, "student_id": "1TD24CS191", "student_name": "P Karthik Mohan"}]';
+          '[{"row_num": 1, "student_id": "1TD24CS001", "student_name": "Asha Verma"}]';
 
         let aiResponse;
         try {

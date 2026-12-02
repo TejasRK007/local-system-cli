@@ -51,4 +51,10 @@ node_modules/
 .wrangler/
 cloudflare-worker/node_modules/
 
+# Android TWA build outputs & signing keystores
+android-app/.gradle/
+android-app/**/build/
+*.keystore
+*.jks
+
 
