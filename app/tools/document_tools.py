@@ -5,7 +5,6 @@ Provides safe, workspace-bounded reading and summarization of local
 text, markdown, pdf, and docx files with secret redaction and zero file mutation.
 """
 
-import re
 from pathlib import Path
 from typing import Any
 
@@ -14,20 +13,9 @@ from app.workspaces import Permission, WorkspaceManager
 
 def _redact_secrets(text: str) -> str:
     """Mask common sensitive patterns such as API keys, tokens, and passwords."""
-    # Mask JWTs
-    text = re.sub(
-        r"eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]+", "[REDACTED_JWT]", text
-    )
-    # Mask standard api keys
-    text = re.sub(
-        r"(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*['\"]?([a-zA-Z0-9_\-]{8,})['\"]?",
-        r"\1: [REDACTED]",
-        text,
-    )
-    # Mask Groq / OpenAI keys
-    text = re.sub(r"gsk_[a-zA-Z0-9]{20,}", "[REDACTED_GROQ_KEY]", text)
-    text = re.sub(r"sk-[a-zA-Z0-9]{20,}", "[REDACTED_OPENAI_KEY]", text)
-    return text
+    from app.rag.redaction import redact_to_string
+
+    return redact_to_string(text, include_pii=False)
 
 
 def _extract_text_from_file(file_path: Path, max_chars: int = 5000) -> str:
@@ -38,34 +26,16 @@ def _extract_text_from_file(file_path: Path, max_chars: int = 5000) -> str:
         content = file_path.read_text(encoding="utf-8", errors="replace")
         return content[:max_chars]
 
-    if suffix == ".docx":
+    if suffix in (".pdf", ".docx", ".doc", ".txt"):
         try:
-            import docx
+            from app.rag.extraction import ExtractionError, extract_document
 
-            doc = docx.Document(str(file_path))
-            full_text = [p.text for p in doc.paragraphs if p.text.strip()]
-            return "\n".join(full_text)[:max_chars]
-        except Exception as e:
-            return f"[Error parsing DOCX: {e}]"
-
-    if suffix == ".pdf":
-        try:
-            # Fallback text extraction for basic PDF if pypdf or PyPDF2 available
-            try:
-                import pypdf
-
-                reader = pypdf.PdfReader(str(file_path))
-                text = "\n".join([page.extract_text() or "" for page in reader.pages[:10]])
-                return text[:max_chars]
-            except ImportError:
-                # Basic binary extraction of visible streams if no pdf library
-                data = file_path.read_bytes()
-                extracted = re.findall(rb"\(([^\(\)]+)\)\s*Tj", data)
-                if extracted:
-                    return b" ".join(extracted).decode("ascii", errors="ignore")[:max_chars]
-                return "[PDF installed without pypdf; text stream extracted or empty]"
-        except Exception as e:
-            return f"[Error reading PDF: {e}]"
+            extracted = extract_document(file_path)
+            return extracted.text[:max_chars]
+        except ExtractionError as exc:
+            return f"[Error extracting {suffix}: {exc}]"
+        except Exception as exc:  # noqa: BLE001 - surface, never claim success
+            return f"[Error reading {suffix}: {exc}]"
 
     # Default fallback
     try:

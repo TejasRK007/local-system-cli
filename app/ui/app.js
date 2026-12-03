@@ -408,6 +408,7 @@ function startNewTaskSession() {
 
   document.getElementById("chat-viewport")?.scrollTo({ top: 0 });
   renderSidebarThreads();
+  refreshChatDocumentsUI();
 }
 
 function loadChatSession(sessionId) {
@@ -445,6 +446,7 @@ function loadChatSession(sessionId) {
     const vp = document.getElementById("chat-viewport");
     if (vp) vp.scrollTop = vp.scrollHeight;
   });
+  refreshChatDocumentsUI();
 }
 
 // ----------------------------------------------------------------------------
@@ -1477,6 +1479,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initDashboard();
   initSpotlightSearch();
   initAttachments();
+  initDocumentsWorkspace();
   initNotifications();
 
   // Restore sidebar state
@@ -1566,6 +1569,10 @@ function initNavigation() {
     }
     if (tabId === "tab-mail-storage") fetchMailStorageSummary();
     if (tabId === "tab-github") loadGithubStatus();
+    if (tabId === "tab-documents") {
+      refreshRagStatus();
+      refreshChatDocumentsUI();
+    }
     if (tabId === "tab-inbox") {
       fetchEmailInbox();
     }
@@ -2063,7 +2070,8 @@ function initAskAiPrompt() {
           mode: currentExecutionMode,
           attachments: encodedAttachments,
           history: recentHistory,
-          llm_enabled: isLlmEngineEnabled()
+          llm_enabled: isLlmEngineEnabled(),
+          chat_id: currentSessionId
         })
       });
       const data = await res.json();
@@ -2279,6 +2287,32 @@ function appendAssistantMessage(data, persist = true) {
   textEl.className = "assistant-message-text";
   textEl.innerHTML = formatMarkdown(data.message || "");
   contentBox.appendChild(textEl);
+
+  // Document RAG source references
+  if (Array.isArray(data.sources) && data.sources.length > 0) {
+    const srcWrap = document.createElement("div");
+    srcWrap.className = "assistant-sources";
+    const seen = new Set();
+    data.sources.forEach(src => {
+      const name = src.filename || "document";
+      const page = src.page_number ? ` p.${src.page_number}` : "";
+      const key = `${name}${page}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const chip = document.createElement("span");
+      chip.className = "source-chip";
+      chip.textContent = `📄 ${name}${page}`;
+      chip.title = src.excerpt || "";
+      srcWrap.appendChild(chip);
+    });
+    if (seen.size > 0) {
+      const label = document.createElement("div");
+      label.className = "assistant-sources-label";
+      label.textContent = "Sources";
+      contentBox.appendChild(label);
+      contentBox.appendChild(srcWrap);
+    }
+  }
 
   // Wire 1-click code block copy buttons
   contentBox.querySelectorAll(".btn-copy-code").forEach(btn => {
@@ -2687,16 +2721,420 @@ function initAttachments() {
   fileInput?.addEventListener("change", (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
+    routeAttachments(files);
+    fileInput.value = "";
+  });
 
-    files.forEach(f => {
+  // Drag & drop onto the chat composer uploads documents to the active chat.
+  const dock = document.querySelector(".floating-prompt-card");
+  if (dock) {
+    ["dragenter", "dragover"].forEach(evt =>
+      dock.addEventListener(evt, (e) => {
+        if (e.dataTransfer && e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          dock.classList.add("dock-drag-active");
+        }
+      })
+    );
+    ["dragleave", "drop"].forEach(evt =>
+      dock.addEventListener(evt, (e) => {
+        if (evt === "drop" && e.dataTransfer && e.dataTransfer.files.length) {
+          e.preventDefault();
+          routeAttachments(Array.from(e.dataTransfer.files));
+        }
+        if (evt === "dragleave" && dock.contains(e.relatedTarget)) return;
+        dock.classList.remove("dock-drag-active");
+      })
+    );
+  }
+}
+
+function routeAttachments(files) {
+  const docs = files.filter(f => isSupportedDocument(f.name));
+  const others = files.filter(f => !isSupportedDocument(f.name));
+  if (docs.length) {
+    uploadDocumentsToChat(docs);
+  }
+  if (others.length) {
+    others.forEach(f => {
       if (!pendingAttachments.some(p => p.name === f.name && p.size === f.size)) {
         pendingAttachments.push(f);
       }
     });
-
     renderAttachmentTray();
-    fileInput.value = "";
+  }
+}
+
+function isSupportedDocument(name) {
+  const lower = (name || "").toLowerCase();
+  return RAG_DOC_EXTENSIONS.some(ext => lower.endsWith(ext));
+}
+
+// ----------------------------------------------------------------------------
+// Document Intelligence & Secret Redaction (chat-scoped RAG)
+// ----------------------------------------------------------------------------
+const RAG_DOC_EXTENSIONS = [".pdf", ".doc", ".docx", ".txt"];
+const RAG_PROCESSING_STATUSES = ["uploaded", "extracting", "chunking", "embedding", "indexing"];
+let ragPollTimer = null;
+let lastRedactedDocs = {};
+
+function activeChatId() {
+  try {
+    return getCurrentSession().id;
+  } catch (e) {
+    return currentSessionId;
+  }
+}
+
+function docStatusLabel(status) {
+  const labels = {
+    uploaded: "Uploaded",
+    extracting: "Extracting text",
+    chunking: "Chunking",
+    embedding: "Generating embeddings",
+    indexing: "Indexing",
+    ready: "Ready",
+    failed: "Failed"
+  };
+  return labels[status] || status || "Unknown";
+}
+
+function formatBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function refreshRagStatus() {
+  const chip = document.getElementById("rag-status-chip");
+  try {
+    const res = await fetch("/api/rag/status");
+    const data = await res.json();
+    if (chip) {
+      if (data.embeddings_configured && data.vector_store_configured) {
+        chip.textContent = `RAG ready • ${data.embedding_model} • index ${data.index_name}`;
+        chip.classList.add("ok");
+        chip.classList.remove("warn");
+      } else {
+        chip.textContent = "RAG not configured — set GEMINI_API_KEY and PINECONE_API_KEY";
+        chip.classList.add("warn");
+        chip.classList.remove("ok");
+      }
+    }
+    return data;
+  } catch (e) {
+    if (chip) chip.textContent = "Unable to reach RAG backend";
+    return null;
+  }
+}
+
+async function fetchChatDocuments(chatId) {
+  if (!chatId) return [];
+  try {
+    const res = await fetch(`/api/rag/documents?chat_id=${encodeURIComponent(chatId)}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.documents || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function appendUploadStatus(message, isError) {
+  const box = document.getElementById("rag-upload-status");
+  if (!box) return;
+  box.classList.remove("hidden");
+  const line = document.createElement("div");
+  line.className = "rag-progress-line" + (isError ? " error" : "");
+  line.textContent = message;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+async function uploadDocumentsToChat(files) {
+  const chatId = activeChatId();
+  let uploadedAny = false;
+  for (const file of files) {
+    if (!isSupportedDocument(file.name)) {
+      appendUploadStatus(`Skipped ${file.name}: unsupported file type.`, true);
+      continue;
+    }
+    appendUploadStatus(`Uploading ${file.name}…`, false);
+    const form = new FormData();
+    form.append("chat_id", chatId);
+    form.append("file", file);
+    try {
+      const res = await fetch("/api/rag/documents", { method: "POST", body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        appendUploadStatus(`Failed ${file.name}: ${data.detail || res.status}`, true);
+      } else {
+        appendUploadStatus(`Uploaded ${file.name} — processing started.`, false);
+        uploadedAny = true;
+      }
+    } catch (e) {
+      appendUploadStatus(`Failed ${file.name}: ${e.message}`, true);
+    }
+  }
+  if (uploadedAny) startRagPolling();
+  await refreshChatDocumentsUI();
+}
+
+function startRagPolling() {
+  if (ragPollTimer) return;
+  let ticks = 0;
+  ragPollTimer = setInterval(async () => {
+    ticks += 1;
+    const docs = await refreshChatDocumentsUI();
+    const stillProcessing = docs.some(d => RAG_PROCESSING_STATUSES.includes(d.status));
+    if (!stillProcessing || ticks > 60) {
+      clearInterval(ragPollTimer);
+      ragPollTimer = null;
+    }
+  }, 3000);
+}
+
+async function refreshChatDocumentsUI() {
+  const chatId = activeChatId();
+  const docs = await fetchChatDocuments(chatId);
+  renderChatDocsBar(docs);
+  renderDocumentList(docs);
+  return docs;
+}
+
+function renderChatDocsBar(docs) {
+  const bar = document.getElementById("chat-docs-bar");
+  if (!bar) return;
+  if (!docs || docs.length === 0) {
+    bar.classList.add("hidden");
+    bar.innerHTML = "";
+    return;
+  }
+  bar.classList.remove("hidden");
+  bar.innerHTML = "";
+  docs.forEach(doc => {
+    const pill = document.createElement("span");
+    pill.className = `chat-doc-pill status-${doc.status}`;
+    pill.innerHTML = `
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <polyline points="14 2 14 8 20 8"></polyline>
+      </svg>
+      <span class="chat-doc-name">${escapeHtml(doc.filename)}</span>
+      <span class="chat-doc-status">${docStatusLabel(doc.status)}</span>
+    `;
+    pill.title = "Open Documents tab";
+    pill.addEventListener("click", () => {
+      document.getElementById("nav-btn-documents")?.click();
+    });
+    bar.appendChild(pill);
   });
+}
+
+function renderDocumentList(docs) {
+  const list = document.getElementById("doc-list");
+  if (!list) return;
+  if (!docs || docs.length === 0) {
+    list.innerHTML = `<div class="doc-list-empty">No documents in this chat yet.</div>`;
+    return;
+  }
+  list.innerHTML = "";
+  docs.forEach(doc => {
+    const row = document.createElement("div");
+    row.className = "doc-row";
+    row.innerHTML = `
+      <div class="doc-row-main">
+        <div class="doc-row-name">${escapeHtml(doc.filename)}</div>
+        <div class="doc-row-meta">${escapeHtml((doc.file_type || "").toUpperCase())} •
+          ${formatBytes(doc.size_bytes)} • ${doc.chunk_count ? doc.chunk_count + " chunks" : "pending"}</div>
+        ${doc.error ? `<div class="doc-row-error">${escapeHtml(doc.error)}</div>` : ""}
+      </div>
+      <div class="doc-row-side">
+        <span class="doc-status-badge status-${doc.status}">${docStatusLabel(doc.status)}</span>
+        <div class="doc-row-actions"></div>
+      </div>
+    `;
+    const actions = row.querySelector(".doc-row-actions");
+    actions.appendChild(makeDocButton("Analyze", doc.status === "ready", () => analyzeChatDocument(doc)));
+    actions.appendChild(makeDocButton("Redact", doc.status === "ready", () => redactChatDocument(doc)));
+    if (doc.status === "failed") {
+      actions.appendChild(makeDocButton("Retry", true, () => retryChatDocument(doc)));
+    }
+    if (lastRedactedDocs[doc.document_id]) {
+      const link = document.createElement("a");
+      link.className = "pill-btn pill-btn-outline btn-mini";
+      link.textContent = "Download";
+      link.href = lastRedactedDocs[doc.document_id];
+      link.setAttribute("download", "");
+      actions.appendChild(link);
+    }
+    actions.appendChild(makeDocButton("Remove", true, () => removeChatDocument(doc), true));
+    list.appendChild(row);
+  });
+}
+
+function makeDocButton(label, enabled, handler, danger = false) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "pill-btn btn-mini " + (danger ? "pill-btn-danger" : "pill-btn-outline");
+  btn.textContent = label;
+  btn.disabled = !enabled;
+  btn.addEventListener("click", handler);
+  return btn;
+}
+
+function showDocIntelCard(title, actionsHtml) {
+  const card = document.getElementById("doc-intel-card");
+  const titleEl = document.getElementById("doc-intel-title");
+  const actionsEl = document.getElementById("doc-intel-actions");
+  card?.classList.remove("hidden");
+  if (titleEl) titleEl.textContent = title;
+  if (actionsEl) actionsEl.innerHTML = actionsHtml || "";
+}
+
+function setDocIntelText(text) {
+  const box = document.getElementById("doc-intel-viewer");
+  const pre = document.getElementById("doc-intel-text");
+  box?.classList.remove("hidden");
+  if (pre) pre.textContent = text;
+}
+
+function renderFindings(findings, total) {
+  const box = document.getElementById("doc-findings");
+  if (!box) return;
+  const keys = Object.keys(findings || {});
+  if (keys.length === 0) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  box.classList.remove("hidden");
+  box.innerHTML = `<strong>${total} sensitive item(s) redacted:</strong> ` +
+    keys.map(k => `<span class="finding-chip">${escapeHtml(k)}: ${findings[k]}</span>`).join(" ");
+}
+
+async function analyzeChatDocument(doc) {
+  const chatId = activeChatId();
+  showDocIntelCard(`Analyzing: ${doc.filename}`, "");
+  setDocIntelText("Running grounded analysis…");
+  renderFindings({}, 0);
+  try {
+    const res = await fetch(`/api/rag/documents/${encodeURIComponent(doc.document_id)}/analyze`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, document_id: doc.document_id })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      setDocIntelText(`Analysis failed: ${data.detail || data.error || res.status}`);
+      return;
+    }
+    const srcList = (data.sources || [])
+      .map(s => `- ${s.filename}${s.page_number ? " p." + s.page_number : ""}`)
+      .slice(0, 8)
+      .join("\n");
+    setDocIntelText(`${data.answer}\n\nSources:\n${srcList || "-"}`);
+  } catch (e) {
+    setDocIntelText(`Analysis error: ${e.message}`);
+  }
+}
+
+async function redactChatDocument(doc) {
+  const chatId = activeChatId();
+  showDocIntelCard(`Redaction: ${doc.filename}`, "");
+  setDocIntelText("Scanning for secrets and sensitive information…");
+  renderFindings({}, 0);
+  try {
+    const res = await fetch(`/api/rag/documents/${encodeURIComponent(doc.document_id)}/redact`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, document_id: doc.document_id })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      setDocIntelText(`Redaction failed: ${data.detail || data.error || res.status}`);
+      return;
+    }
+    renderFindings(data.findings, data.total_redactions);
+    lastRedactedDocs[doc.document_id] = data.download_url;
+    const note = data.original_preserved
+      ? "Original file was preserved; redacted output saved separately.\n\n"
+      : "";
+    setDocIntelText(note + (data.redacted_text || "(no text)") +
+      (data.truncated ? "\n\n… (truncated — download the full redacted file)" : ""));
+    const actionsEl = document.getElementById("doc-intel-actions");
+    if (actionsEl) {
+      actionsEl.innerHTML = `<a class="pill-btn pill-btn-dark btn-mini" href="${data.download_url}" download>Download redacted (${data.redacted_filename})</a>`;
+    }
+    renderDocumentList(await fetchChatDocuments(chatId));
+  } catch (e) {
+    setDocIntelText(`Redaction error: ${e.message}`);
+  }
+}
+
+async function retryChatDocument(doc) {
+  const chatId = activeChatId();
+  try {
+    await fetch(`/api/rag/documents/${encodeURIComponent(doc.document_id)}/retry?chat_id=${encodeURIComponent(chatId)}`, {
+      method: "POST"
+    });
+    startRagPolling();
+    await refreshChatDocumentsUI();
+  } catch (e) {
+    appendUploadStatus(`Retry failed: ${e.message}`, true);
+  }
+}
+
+async function removeChatDocument(doc) {
+  const chatId = activeChatId();
+  if (!confirm(`Remove "${doc.filename}" from this chat? Its embeddings will be deleted.`)) return;
+  try {
+    await fetch(`/api/rag/documents/${encodeURIComponent(doc.document_id)}?chat_id=${encodeURIComponent(chatId)}`, {
+      method: "DELETE"
+    });
+    delete lastRedactedDocs[doc.document_id];
+    await refreshChatDocumentsUI();
+  } catch (e) {
+    appendUploadStatus(`Remove failed: ${e.message}`, true);
+  }
+}
+
+function initDocumentsWorkspace() {
+  refreshRagStatus();
+  document.getElementById("btn-rag-refresh")?.addEventListener("click", () => {
+    refreshRagStatus();
+    refreshChatDocumentsUI();
+  });
+
+  const browseBtn = document.getElementById("btn-doc-browse");
+  const uploadInput = document.getElementById("doc-upload-input");
+  browseBtn?.addEventListener("click", () => uploadInput?.click());
+  uploadInput?.addEventListener("change", (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length) uploadDocumentsToChat(files);
+    uploadInput.value = "";
+  });
+
+  const dropzone = document.getElementById("doc-dropzone");
+  if (dropzone) {
+    ["dragenter", "dragover"].forEach(evt =>
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dropzone-active");
+      })
+    );
+    ["dragleave", "drop"].forEach(evt =>
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        if (evt === "dragleave" && dropzone.contains(e.relatedTarget)) return;
+        dropzone.classList.remove("dropzone-active");
+        if (evt === "drop" && e.dataTransfer && e.dataTransfer.files.length) {
+          uploadDocumentsToChat(Array.from(e.dataTransfer.files));
+        }
+      })
+    );
+  }
 }
 
 function scrollToBottom(instant = false) {

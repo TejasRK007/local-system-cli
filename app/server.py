@@ -18,7 +18,7 @@ try:
 except ImportError:
     pass
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -624,6 +624,25 @@ class ChatRequest(BaseModel):
     attachments: Optional[List[ChatAttachment]] = None
     history: Optional[List[Dict[str, Any]]] = None
     llm_enabled: Optional[bool] = True
+    chat_id: Optional[str] = None
+
+
+class RAGQueryRequest(BaseModel):
+    chat_id: str
+    message: str
+    history: Optional[List[Dict[str, Any]]] = None
+    top_k: Optional[int] = None
+
+
+class RAGRedactRequest(BaseModel):
+    chat_id: str
+    document_id: str
+
+
+class RAGAnalyzeRequest(BaseModel):
+    chat_id: str
+    document_id: str
+    question: Optional[str] = None
 
 
 class GoalPlanRequest(BaseModel):
@@ -1732,7 +1751,8 @@ def _analyze_attached_document(
             "Include: Document title, high-level summary of what it is, "
             "core topics/milestones covered, and key takeaways."
         )
-        res = llm.generate(prompt)
+        response = llm.invoke(prompt)
+        res = str(getattr(response, "content", response) or "")
         if res and len(res.strip()) > 40 and "canned" not in res.lower():
             return res.strip()
     except Exception:
@@ -1805,6 +1825,70 @@ def _analyze_attached_document(
     return "\n".join(result)
 
 
+_ACTION_VERBS = (
+    "organize",
+    "move",
+    "rename",
+    "delete",
+    "copy",
+    "sort",
+    "create folder",
+    "create directory",
+    "compress",
+    "extract archive",
+    "clean up",
+    "cleanup",
+)
+
+
+def _looks_like_file_automation(message: str) -> bool:
+    """Detect filesystem-automation intent so RAG does not hijack such requests."""
+    lower = message.lower()
+    has_verb = any(verb in lower for verb in _ACTION_VERBS)
+    has_file_word = any(
+        word in lower for word in ("file", "files", "folder", "folders", "directory", "disk")
+    )
+    return has_verb and has_file_word
+
+
+def _try_rag_answer(req: "ChatRequest") -> Optional[Dict[str, Any]]:
+    """
+    Attempt to answer a chat message using the chat-isolated RAG pipeline.
+
+    Returns a response dict when the chat has ready documents and RAG is
+    configured, otherwise returns None so the normal pipeline can handle it.
+    """
+    if not req.chat_id or not req.message.strip():
+        return None
+    try:
+        from app.rag import records as rag_records
+        from app.rag.config import rag_configured
+        from app.rag.pipeline import answer_query as rag_answer_query
+
+        if not rag_configured():
+            return None
+        chat_id = rag_records.validate_chat_id(req.chat_id)
+        if not rag_records.has_ready_documents(chat_id):
+            return None
+        if _looks_like_file_automation(req.message):
+            return None
+
+        result = rag_answer_query(chat_id, req.message, history=req.history)
+        if not result.get("success"):
+            return None
+        return {
+            "success": True,
+            "type": "conversation",
+            "message": result.get("answer", ""),
+            "sources": result.get("sources", []),
+            "llm_provider": result.get("llm_provider", ""),
+            "rag": True,
+        }
+    except Exception:
+        # Never break the normal chat pipeline due to a RAG failure.
+        return None
+
+
 @server_app.post("/api/chat")
 def handle_chat_message(req: ChatRequest) -> Dict[str, Any]:
     """Unified conversational and agentic planning handler."""
@@ -1852,6 +1936,11 @@ def handle_chat_message(req: ChatRequest) -> Dict[str, Any]:
                 "message": analysis,
                 "file_analyzed": safe_name,
             }
+
+    # 0b. Retrieval-Augmented Generation over this chat's uploaded documents.
+    rag_response = _try_rag_answer(req)
+    if rag_response is not None:
+        return rag_response
 
     msg_lower = msg.lower()
 
@@ -3022,6 +3111,200 @@ def api_read_doc(req: ReadDocRequest) -> Dict[str, Any]:
 @server_app.post("/api/docs/summarize")
 def api_summarize_doc(req: ReadDocRequest) -> Dict[str, Any]:
     return summarize_document(req.path, max_chars=req.max_chars)
+
+
+# -----------------------------------------------------------------------------
+# Document Intelligence & Secret Redaction — RAG Endpoints
+# -----------------------------------------------------------------------------
+def _require_rag_config() -> None:
+    from app.rag.config import RAGConfig
+
+    cfg = RAGConfig.from_env()
+    missing = cfg.missing_embedding() + cfg.missing_vector()
+    if missing:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "RAG is not configured. Missing: "
+                + ", ".join(missing)
+                + ". Set the values in your .env file and restart."
+            ),
+        )
+
+
+@server_app.get("/api/rag/status")
+def api_rag_status() -> Dict[str, Any]:
+    """Report RAG readiness without exposing any secret values."""
+    from app.rag.config import RAGConfig
+
+    cfg = RAGConfig.from_env()
+    return {
+        "success": True,
+        "embeddings_configured": bool(cfg.gemini_api_key),
+        "vector_store_configured": bool(cfg.pinecone_api_key),
+        "llm_configured": bool(cfg.groq_api_key),
+        "embedding_model": cfg.gemini_embedding_model,
+        "index_name": cfg.pinecone_index_name,
+        "top_k": cfg.top_k,
+        "chunk_size": cfg.chunk_size,
+        "chunk_overlap": cfg.chunk_overlap,
+        "max_file_size_mb": cfg.max_file_size_mb,
+    }
+
+
+@server_app.post("/api/rag/documents")
+def api_rag_upload_document(
+    chat_id: str = Form(...),
+    file: UploadFile = File(...),
+) -> Dict[str, Any]:
+    """Upload a document into a chat and start background ingestion."""
+    _require_rag_config()
+    from app.rag import service as rag_service
+    from app.rag.processing import start_processing
+
+    data = file.file.read()
+    try:
+        doc = rag_service.save_upload(chat_id, file.filename or "", data)
+    except rag_service.UploadError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Upload failed: {exc}")
+
+    started = start_processing(doc["document_id"])
+    return {
+        "success": True,
+        "document": doc,
+        "processing_started": bool(started),
+    }
+
+
+@server_app.get("/api/rag/documents")
+def api_rag_list_documents(chat_id: str) -> Dict[str, Any]:
+    from app.rag import records as rag_records
+
+    try:
+        namespace = rag_records.validate_chat_id(chat_id)
+    except rag_records.ChatIdError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"success": True, "documents": rag_records.list_documents(namespace)}
+
+
+@server_app.get("/api/rag/documents/{document_id}")
+def api_rag_get_document(document_id: str, chat_id: str) -> Dict[str, Any]:
+    from app.rag import records as rag_records
+
+    try:
+        namespace = rag_records.validate_chat_id(chat_id)
+    except rag_records.ChatIdError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    doc = rag_records.get_document_for_chat(document_id, namespace)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found for this chat.")
+    return {"success": True, "document": doc}
+
+
+@server_app.delete("/api/rag/documents/{document_id}")
+def api_rag_delete_document(document_id: str, chat_id: str) -> Dict[str, Any]:
+    from app.rag import records as rag_records
+    from app.rag import service as rag_service
+
+    try:
+        namespace = rag_records.validate_chat_id(chat_id)
+    except rag_records.ChatIdError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    result = rag_service.delete_document(namespace, document_id)
+    if not result.get("success"):
+        raise HTTPException(status_code=404, detail=result.get("error", "Delete failed."))
+    return result
+
+
+@server_app.post("/api/rag/documents/{document_id}/retry")
+def api_rag_retry_document(document_id: str, chat_id: str) -> Dict[str, Any]:
+    _require_rag_config()
+    from app.rag import records as rag_records
+    from app.rag.processing import retry_document
+
+    try:
+        namespace = rag_records.validate_chat_id(chat_id)
+    except rag_records.ChatIdError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not rag_records.get_document_for_chat(document_id, namespace):
+        raise HTTPException(status_code=404, detail="Document not found for this chat.")
+    started = retry_document(document_id)
+    return {"success": True, "document_id": document_id, "processing_started": bool(started)}
+
+
+@server_app.post("/api/rag/documents/{document_id}/analyze")
+def api_rag_analyze_document(document_id: str, req: RAGAnalyzeRequest) -> Dict[str, Any]:
+    from app.rag import records as rag_records
+    from app.rag.pipeline import analyze_document
+
+    try:
+        namespace = rag_records.validate_chat_id(req.chat_id)
+    except rag_records.ChatIdError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    result = analyze_document(namespace, document_id, question=req.question)
+    if not result.get("success"):
+        raise HTTPException(status_code=400, detail=result.get("error", "Analysis failed."))
+    return result
+
+
+@server_app.post("/api/rag/documents/{document_id}/redact")
+def api_rag_redact_document(document_id: str, req: RAGRedactRequest) -> Dict[str, Any]:
+    from app.rag import records as rag_records
+    from app.rag import service as rag_service
+
+    try:
+        namespace = rag_records.validate_chat_id(req.chat_id)
+    except rag_records.ChatIdError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    result = rag_service.redact_document(namespace, document_id)
+    if not result.get("success"):
+        raise HTTPException(status_code=400, detail=result.get("error", "Redaction failed."))
+    return result
+
+
+@server_app.get("/api/rag/documents/{document_id}/redacted")
+def api_rag_download_redacted(document_id: str, chat_id: str) -> Response:
+    from app.rag import records as rag_records
+    from app.rag import service as rag_service
+
+    try:
+        namespace = rag_records.validate_chat_id(chat_id)
+    except rag_records.ChatIdError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    path = rag_service.get_redacted_file(namespace, document_id)
+    if not path:
+        raise HTTPException(
+            status_code=404, detail="No redacted output exists. Run redaction first."
+        )
+    return FileResponse(
+        str(path),
+        media_type="text/plain",
+        filename=f"{document_id}.redacted.txt",
+    )
+
+
+@server_app.post("/api/rag/query")
+def api_rag_query(req: RAGQueryRequest) -> Dict[str, Any]:
+    """Answer a question grounded in the current chat's documents."""
+    _require_rag_config()
+    from app.rag import records as rag_records
+    from app.rag.pipeline import answer_query
+
+    try:
+        namespace = rag_records.validate_chat_id(req.chat_id)
+    except rag_records.ChatIdError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    try:
+        result = answer_query(
+            namespace, req.message, history=req.history, top_k=req.top_k
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"RAG query failed: {exc}")
+    return result
 
 
 @server_app.get("/api/email/inbox")
@@ -4365,5 +4648,11 @@ def serve_service_worker(request: Request) -> Response:
 def serve_ui():
     index_file = UI_DIR / "index.html"
     if index_file.exists():
-        return FileResponse(str(index_file))
+        # The shell HTML references versioned assets (e.g. app.js?v=N). Serve it
+        # un-cached so browsers always revalidate and pick up new asset versions
+        # instead of running a stale cached bundle.
+        return FileResponse(
+            str(index_file),
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
     return HTMLResponse("<h1>UI files under construction. Please check back in a moment.</h1>")

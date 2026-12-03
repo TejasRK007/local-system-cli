@@ -334,6 +334,8 @@
           <div class="floating-prompt-card">
             <!-- Attachment preview tray -->
             <div class="attachment-tray hidden" id="attachment-tray"></div>
+            <!-- Chat-scoped document (RAG) status strip -->
+            <div class="chat-docs-bar hidden" id="chat-docs-bar"></div>
             <input type="file" id="file-picker-input" style="display:none;" multiple>
 
             <div class="prompt-text-area-wrapper">
@@ -1346,10 +1348,44 @@
       <section class="view-pane" id="tab-documents">
         <div class="view-header-bar">
           <h1 class="view-title">Document Intelligence & Secret Redaction</h1>
+          <div class="view-header-actions">
+            <span class="rag-status-chip" id="rag-status-chip">Checking RAG configuration…</span>
+            <button class="pill-btn pill-btn-outline btn-sm" id="btn-rag-refresh">Refresh</button>
+          </div>
         </div>
+
         <div class="panel-card">
-          <p class="panel-desc">Reads and extracts text from .txt, .md, .docx, and .pdf files with automatic secret masking.</p>
-          <div class="form-inline">
+          <p class="panel-desc">
+            Documents uploaded here belong to the <strong>active chat</strong> and are indexed for
+            grounded question answering. Upload files below or drop them into the chat dock.
+            Supported: PDF, DOC, DOCX, TXT.
+          </p>
+          <div class="doc-dropzone" id="doc-dropzone">
+            <div class="doc-dropzone-inner">
+              <strong>Drag &amp; drop</strong> files here
+              <span>or</span>
+              <button class="pill-btn pill-btn-dark btn-sm" id="btn-doc-browse" type="button">Browse files</button>
+              <input type="file" id="doc-upload-input" accept=".pdf,.doc,.docx,.txt" multiple style="display:none;">
+            </div>
+          </div>
+          <div class="rag-progress hidden" id="rag-upload-status"></div>
+          <div class="doc-list" id="doc-list"></div>
+        </div>
+
+        <div class="panel-card hidden" id="doc-intel-card">
+          <div class="doc-intel-header">
+            <h4 id="doc-intel-title">Document Intelligence</h4>
+            <div class="doc-intel-actions" id="doc-intel-actions"></div>
+          </div>
+          <div class="doc-findings hidden" id="doc-findings"></div>
+          <div class="doc-viewer-box" id="doc-intel-viewer">
+            <pre id="doc-intel-text">Choose Analyze or Redact on a document to view results here.</pre>
+          </div>
+        </div>
+
+        <details class="panel-card">
+          <summary class="panel-desc" style="cursor:pointer;">Safe read by filesystem path (workspace-bounded)</summary>
+          <div class="form-inline" style="margin-top:12px;">
             <input type="text" id="doc-file-path" placeholder="Path to document (e.g. README.md or notes.pdf)">
             <button class="pill-btn pill-btn-outline" id="btn-doc-read">Safe Read</button>
             <button class="pill-btn pill-btn-dark" id="btn-doc-summarize">Summarize</button>
@@ -1358,7 +1394,7 @@
             <h4 id="doc-viewer-filename">Document Content</h4>
             <pre id="doc-viewer-text"></pre>
           </div>
-        </div>
+        </details>
       </section>
 
       <!-- TAB 7: WEB BROWSER -->
@@ -2990,6 +3026,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=79"></script>
+  <script src="/static/app.js?v=80"></script>
 </body>
 </html>

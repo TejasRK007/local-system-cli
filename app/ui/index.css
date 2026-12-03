@@ -7829,6 +7829,146 @@ html, body {
   border-radius: 12px;
 }
 
+/* ----------------------------------------------------------------------------
+   Document Intelligence & Secret Redaction (chat-scoped RAG)
+   ---------------------------------------------------------------------------- */
+.rag-status-chip {
+  font-size: 11.5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+.rag-status-chip.ok { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.rag-status-chip.warn { background: #fff7ed; color: #b45309; border-color: #fed7aa; }
+
+.doc-dropzone {
+  border: 2px dashed #cbd5e1;
+  border-radius: 12px;
+  padding: 22px;
+  text-align: center;
+  color: #64748b;
+  transition: border-color .15s, background .15s;
+}
+.doc-dropzone.dropzone-active { border-color: #2563eb; background: #eff6ff; }
+.doc-dropzone-inner { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; }
+.doc-dropzone-inner span { color: #94a3b8; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+
+.rag-progress {
+  margin-top: 10px;
+  max-height: 120px;
+  overflow-y: auto;
+  font-size: 12px;
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.rag-progress-line { padding: 1px 0; }
+.rag-progress-line.error { color: #dc2626; }
+
+.doc-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.doc-list-empty { color: #94a3b8; font-size: 13px; padding: 8px 2px; }
+.doc-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+}
+.doc-row-name { font-weight: 600; font-size: 13.5px; color: #1e293b; }
+.doc-row-meta { font-size: 11.5px; color: #64748b; margin-top: 2px; }
+.doc-row-error { font-size: 11.5px; color: #dc2626; margin-top: 4px; }
+.doc-row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.doc-row-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+.doc-status-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: #f1f5f9;
+  color: #475569;
+}
+.doc-status-badge.status-ready, .chat-doc-pill.status-ready { background: #ecfdf5; color: #047857; }
+.doc-status-badge.status-failed, .chat-doc-pill.status-failed { background: #fef2f2; color: #b91c1c; }
+.doc-status-badge.status-extracting, .doc-status-badge.status-chunking,
+.doc-status-badge.status-embedding, .doc-status-badge.status-indexing,
+.chat-doc-pill.status-extracting, .chat-doc-pill.status-chunking,
+.chat-doc-pill.status-embedding, .chat-doc-pill.status-indexing {
+  background: #eff6ff; color: #1d4ed8;
+}
+
+.chat-docs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 4px 8px;
+}
+.chat-doc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+  cursor: pointer;
+  border: 1px solid #e2e8f0;
+}
+.chat-doc-pill .chat-doc-status { color: #64748b; font-weight: 600; }
+.chat-doc-pill.status-ready .chat-doc-status { color: #047857; }
+.chat-doc-pill.status-failed .chat-doc-status { color: #b91c1c; }
+
+.dock-drag-active { outline: 2px dashed #2563eb; outline-offset: 4px; border-radius: 14px; }
+
+.btn-mini { font-size: 11px !important; padding: 3px 9px !important; }
+.pill-btn-danger { background: #dc2626 !important; color: #fff !important; border-color: #dc2626 !important; }
+.pill-btn-danger:hover { background: #b91c1c !important; }
+
+.doc-intel-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.doc-intel-actions { display: flex; gap: 6px; }
+.doc-findings {
+  font-size: 12px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.finding-chip {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.assistant-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.assistant-sources-label {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: #94a3b8;
+  margin-top: 10px;
+}
+.source-chip {
+  font-size: 11px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #dbeafe;
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
 
 
 
