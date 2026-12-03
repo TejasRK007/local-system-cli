@@ -3778,6 +3778,40 @@ def _estimate_email_size_bytes(row: dict[str, Any]) -> int:
     return max(1024, body_len + html_len + hdr_len + attach_pad)
 
 
+def _parse_storage_date_range(date_from: str = "", date_to: str = "") -> tuple[Optional[str], Optional[str], Optional[str]]:
+    """Validate optional YYYY-MM-DD date bounds (no future dates, from <= to). Returns (df, dt, error)."""
+    today_date = datetime.now().date()
+    d_from_val = None
+    d_to_val = None
+
+    if date_from and date_from.strip():
+        raw_f = date_from.strip()[:10]
+        try:
+            d_from_val = datetime.strptime(raw_f, "%Y-%m-%d").date()
+        except ValueError:
+            return None, None, f"Invalid From date '{raw_f}'. Expected YYYY-MM-DD."
+        if d_from_val > today_date:
+            return None, None, "From date cannot be in the future."
+
+    if date_to and date_to.strip():
+        raw_t = date_to.strip()[:10]
+        try:
+            d_to_val = datetime.strptime(raw_t, "%Y-%m-%d").date()
+        except ValueError:
+            return None, None, f"Invalid To date '{raw_t}'. Expected YYYY-MM-DD."
+        if d_to_val > today_date:
+            return None, None, "To date cannot be in the future."
+
+    if d_from_val and d_to_val and d_from_val > d_to_val:
+        return None, None, "From date must be earlier than or equal to To date."
+
+    return (
+        d_from_val.isoformat() if d_from_val else None,
+        d_to_val.isoformat() if d_to_val else None,
+        None,
+    )
+
+
 def email_storage_summary(
     sort_by: str = "oldest",
     filter_mode: str = "all",
@@ -3794,6 +3828,9 @@ def email_storage_summary(
     unused status and minimum age in days.
     """
     _ensure_email_tables()
+    df_iso, dt_iso, date_err = _parse_storage_date_range(date_from, date_to)
+    if date_err:
+        return {"success": False, "error": date_err, "status": "VALIDATION_FAILURE"}
     _seed_demo_emails_if_empty(force=False)
     conn = _get_db_connection()
     try:
@@ -3810,29 +3847,19 @@ def email_storage_summary(
         all_rows = [dict(r) for r in cur.fetchall()]
 
         now = datetime.now()
-        total_bytes = 0
-        unused_count = 0
-        unused_bytes = 0
-        old_30_count = 0
-        old_30_bytes = 0
-        old_90_count = 0
-        old_90_bytes = 0
-        old_180_count = 0
-        old_180_bytes = 0
-
-        cat_stats: dict[str, dict[str, Any]] = {}
-        sender_stats: dict[str, dict[str, Any]] = {}
         enriched: list[dict[str, Any]] = []
-
         unused_cats = {"unnecessary", "promotions", "spam"}
 
         for r in all_rows:
             sz = _estimate_email_size_bytes(r)
-            total_bytes += sz
 
-            cat = (r.get("classification_category") or r.get("category") or "unclassified").lower()
-            if cat in ("", "inbox", "none"):
-                cat = "unclassified"
+            cls_cat = (r.get("classification_category") or "").strip().lower()
+            raw_cat = (r.get("category") or "").strip().lower()
+            cat = (
+                cls_cat
+                if cls_cat not in ("", "unclassified", "inbox", "none")
+                else (raw_cat if raw_cat not in ("", "inbox", "none") else "unclassified")
+            )
 
             is_read = bool(r.get("is_read"))
             is_unused = (not is_read) or (cat in unused_cats)
@@ -3850,32 +3877,8 @@ def email_storage_summary(
                 except Exception:
                     age_days = 0
 
-            if is_unused:
-                unused_count += 1
-                unused_bytes += sz
-            if age_days >= 30:
-                old_30_count += 1
-                old_30_bytes += sz
-            if age_days >= 90:
-                old_90_count += 1
-                old_90_bytes += sz
-            if age_days >= 180:
-                old_180_count += 1
-                old_180_bytes += sz
-
-            # Category breakdown
-            if cat not in cat_stats:
-                cat_stats[cat] = {"category": cat, "count": 0, "bytes": 0}
-            cat_stats[cat]["count"] += 1
-            cat_stats[cat]["bytes"] += sz
-
-            # Sender breakdown
             raw_sender = (r.get("sender") or "Unknown").strip()
             clean_sender = raw_sender.split("<")[0].strip().strip('"') or raw_sender
-            if clean_sender not in sender_stats:
-                sender_stats[clean_sender] = {"sender": clean_sender, "count": 0, "bytes": 0}
-            sender_stats[clean_sender]["count"] += 1
-            sender_stats[clean_sender]["bytes"] += sz
 
             enriched.append({
                 "id": r["id"],
@@ -3894,6 +3897,90 @@ def email_storage_summary(
                 "size_bytes": sz,
                 "size_formatted": _format_bytes(sz),
             })
+
+        # Base-filter rows (age, date range, search) first so KPIs, charts, senders & counts reflect active range
+        base_filtered = enriched
+        if min_age_days > 0:
+            base_filtered = [e for e in base_filtered if e["age_days"] >= min_age_days]
+
+        if df_iso:
+            base_filtered = [e for e in base_filtered if (e.get("received_date") or "") >= df_iso]
+        if dt_iso:
+            base_filtered = [e for e in base_filtered if (e.get("received_date") or "") <= dt_iso]
+
+        if query and query.strip():
+            q_low = query.strip().lower()
+            base_filtered = [
+                e for e in base_filtered
+                if q_low in (e["sender"] or "").lower()
+                or q_low in (e["sender_name"] or "").lower()
+                or q_low in (e["subject"] or "").lower()
+                or q_low in (e.get("body_preview") or "").lower()
+            ]
+
+        total_bytes = 0
+        unused_count = 0
+        unused_bytes = 0
+        old_30_count = 0
+        old_30_bytes = 0
+        old_90_count = 0
+        old_90_bytes = 0
+        old_180_count = 0
+        old_180_bytes = 0
+        cat_stats: dict[str, dict[str, Any]] = {}
+        sender_stats: dict[str, dict[str, Any]] = {}
+        category_counts: dict[str, int] = {
+            "all": len(base_filtered),
+            "unused": 0,
+            "unread": 0,
+            "unnecessary_promo": 0,
+            "work": 0,
+            "college": 0,
+            "personal": 0,
+            "transactions": 0,
+            "promotions": 0,
+            "spam": 0,
+            "unnecessary": 0,
+            "review_required": 0,
+        }
+
+        for e in base_filtered:
+            sz = e["size_bytes"]
+            total_bytes += sz
+            cat = e["category"]
+            age_days = e["age_days"]
+
+            if e["is_unused"]:
+                unused_count += 1
+                unused_bytes += sz
+                category_counts["unused"] += 1
+            if not e["is_read"]:
+                category_counts["unread"] += 1
+            if cat in unused_cats:
+                category_counts["unnecessary_promo"] += 1
+            if cat in category_counts:
+                category_counts[cat] += 1
+
+            if age_days >= 30:
+                old_30_count += 1
+                old_30_bytes += sz
+            if age_days >= 90:
+                old_90_count += 1
+                old_90_bytes += sz
+            if age_days >= 180:
+                old_180_count += 1
+                old_180_bytes += sz
+
+            if cat not in cat_stats:
+                cat_stats[cat] = {"category": cat, "count": 0, "bytes": 0}
+            cat_stats[cat]["count"] += 1
+            cat_stats[cat]["bytes"] += sz
+
+            clean_sender = e["sender_name"]
+            if clean_sender not in sender_stats:
+                sender_stats[clean_sender] = {"sender": clean_sender, "count": 0, "bytes": 0}
+            sender_stats[clean_sender]["count"] += 1
+            sender_stats[clean_sender]["bytes"] += sz
 
         # Category breakdown sorted by storage descending
         cat_labels = {
@@ -3928,34 +4015,20 @@ def email_storage_summary(
                 "size_formatted": _format_bytes(s_item["bytes"]),
             })
 
-        # Filter rows
-        filtered = enriched
+        # Apply pill/category filter mode
+        cat_filter_modes = {
+            "work", "college", "personal", "transactions",
+            "promotions", "spam", "unnecessary", "review_required",
+        }
+        filtered = base_filtered
         if filter_mode == "unused":
             filtered = [e for e in filtered if e["is_unused"]]
         elif filter_mode == "unnecessary_promo":
             filtered = [e for e in filtered if e["category"] in unused_cats]
         elif filter_mode == "unread":
             filtered = [e for e in filtered if not e["is_read"]]
-
-        if min_age_days > 0:
-            filtered = [e for e in filtered if e["age_days"] >= min_age_days]
-
-        if date_from and date_from.strip():
-            df = date_from.strip()[:10]
-            filtered = [e for e in filtered if (e.get("received_date") or "") >= df]
-        if date_to and date_to.strip():
-            dt = date_to.strip()[:10]
-            filtered = [e for e in filtered if (e.get("received_date") or "") <= dt]
-
-        if query and query.strip():
-            q_low = query.strip().lower()
-            filtered = [
-                e for e in filtered
-                if q_low in (e["sender"] or "").lower()
-                or q_low in (e["sender_name"] or "").lower()
-                or q_low in (e["subject"] or "").lower()
-                or q_low in (e.get("body_preview") or "").lower()
-            ]
+        elif filter_mode in cat_filter_modes:
+            filtered = [e for e in filtered if e["category"] == filter_mode]
 
         # Sort rows
         if sort_by == "newest":
@@ -3968,8 +4041,15 @@ def email_storage_summary(
             filtered.sort(key=lambda x: x["received_at"])
 
         unused_pct = round((unused_bytes / total_bytes) * 100) if total_bytes > 0 else 0
+        scope_note = ""
+        if df_iso and dt_iso:
+            scope_note = f" ({df_iso} to {dt_iso})"
+        elif df_iso:
+            scope_note = f" (from {df_iso})"
+        elif dt_iso:
+            scope_note = f" (up to {dt_iso})"
         summary_text = (
-            f"Analyzed {len(all_rows)} emails consuming {_format_bytes(total_bytes)} total. "
+            f"Analyzed {len(base_filtered)} emails{scope_note} consuming {_format_bytes(total_bytes)} total. "
             f"{unused_count} emails ({_format_bytes(unused_bytes)}, {unused_pct}%) are unread or "
             f"promotional/unnecessary clutter. {old_30_count} emails ({_format_bytes(old_30_bytes)}) "
             f"are older than 30 days."
@@ -3984,7 +4064,7 @@ def email_storage_summary(
         return {
             "success": True,
             "summary": {
-                "total_emails": len(all_rows),
+                "total_emails": len(base_filtered),
                 "total_bytes": total_bytes,
                 "total_size_formatted": _format_bytes(total_bytes),
                 "unused_count": unused_count,
@@ -4008,6 +4088,7 @@ def email_storage_summary(
             "filtered_unread_size_formatted": _format_bytes(filtered_unread_bytes),
             "filtered_oldest_days": filtered_oldest_days,
             "filtered_newest_days": filtered_newest_days,
+            "category_counts": category_counts,
             "has_more": (max(0, int(offset)) + int(limit)) < len(filtered),
             "emails": filtered[max(0, int(offset)):max(0, int(offset)) + max(1, int(limit))],
         }
@@ -4154,6 +4235,8 @@ def email_storage_delete_filtered(
         date_from=date_from,
         date_to=date_to,
     )
+    if not res.get("success"):
+        return res
     ids = [e["id"] for e in res.get("emails", [])]
     return email_storage_delete(ids, confirm=True)
 
@@ -4473,20 +4556,12 @@ def email_sync_date_range(
 
     _ensure_email_tables()
     t0 = time.time()
-    d_from_val = None
-    d_to_val = None
-    if date_from and date_from.strip():
-        try:
-            d_from_val = datetime.strptime(date_from.strip()[:10], "%Y-%m-%d").date()
-        except Exception:
-            pass
-    if date_to and date_to.strip():
-        try:
-            d_to_val = datetime.strptime(date_to.strip()[:10], "%Y-%m-%d").date()
-        except Exception:
-            pass
-    if d_from_val and d_to_val and d_from_val > d_to_val:
-        d_from_val, d_to_val = d_to_val, d_from_val
+    df_iso, dt_iso, date_err = _parse_storage_date_range(date_from, date_to)
+    if date_err:
+        return {"success": False, "error": date_err, "fetched": 0, "skipped_cached": 0, "elapsed_sec": 0.0}
+
+    d_from_val = datetime.strptime(df_iso, "%Y-%m-%d").date() if df_iso else None
+    d_to_val = datetime.strptime(dt_iso, "%Y-%m-%d").date() if dt_iso else None
 
     q_parts: list[str] = []
     if d_from_val:

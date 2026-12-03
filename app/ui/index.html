@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/index.css?v=43">
+  <link rel="stylesheet" href="/static/index.css?v=46">
 </head>
 <body>
   <div class="layout-container">
@@ -996,6 +996,12 @@
           </div>
           <div style="display:flex; gap:10px; align-items:center;">
             <button class="pill-btn pill-btn-primary" id="btn-storage-sync-all" title="Fast-fetch all emails from Gmail from the beginning">Fetch All Mails</button>
+            <button class="pill-btn pill-btn-outline" id="btn-storage-classify" title="Classify emails into Work, College, Transactions, Promotions, Spam &amp; Unnecessary" style="display:inline-flex; align-items:center; gap:6px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"></path>
+              </svg>
+              <span>Classify Emails</span>
+            </button>
             <button class="pill-btn pill-btn-outline" id="btn-storage-refresh">Refresh Analysis</button>
           </div>
         </div>
@@ -1059,15 +1065,15 @@
             <button class="storage-pill" data-filter="unread">Unread Only</button>
             <button class="storage-pill" data-filter="unnecessary_promo">Promotions / Spam / Unnecessary</button>
           </div>
-          <div class="storage-sort-controls">
+          <div class="storage-sort-controls" style="width:100%;">
             <input type="text" id="storage-search-input" class="storage-select" placeholder="Filter sender or subject..." style="min-width:170px; cursor:text;">
             <label style="font-size:11.5px; color:#64748b; font-weight:600; display:inline-flex; align-items:center; gap:4px;">
               From:
-              <input type="date" id="storage-date-from" class="storage-select" title="Start date (supports 10-15+ years ago)">
+              <input type="date" id="storage-date-from" class="storage-select" title="Start date (must be on or before To date)">
             </label>
             <label style="font-size:11.5px; color:#64748b; font-weight:600; display:inline-flex; align-items:center; gap:4px;">
               To:
-              <input type="date" id="storage-date-to" class="storage-select" title="End date">
+              <input type="date" id="storage-date-to" class="storage-select" title="End date (cannot be in the future)">
             </label>
             <button class="pill-btn pill-btn-outline btn-sm" id="btn-storage-fetch-range" title="Fetch any missing mails from Gmail in this date range">Fetch Range</button>
             <button class="pill-btn pill-btn-outline btn-sm" id="btn-storage-clear-filters" title="Reset search, date range, and filters">Clear</button>
@@ -1085,8 +1091,51 @@
               <option value="unused_first">Sort: Unused &amp; Oldest First</option>
             </select>
             <button class="pill-btn pill-btn-outline btn-sm" id="btn-storage-select-unused">Select All Unused</button>
-            <button class="pill-btn pill-btn-danger btn-sm" id="btn-storage-delete-selected" disabled>Move Selected to Trash</button>
+            <button class="pill-btn pill-btn-danger btn-sm" id="btn-storage-delete-selected" style="margin-left:auto;" disabled>Move Selected to Trash</button>
           </div>
+          <div class="inbox-category-tabs storage-category-pills" id="storage-category-pills">
+            <button type="button" class="inbox-cat-tab" data-filter="work" title="Important / Work emails">
+              <span class="cat-dot cat-dot-work"></span>
+              <span>Work</span>
+              <span class="tab-badge badge-work" id="storage-cat-badge-work">0</span>
+            </button>
+            <button type="button" class="inbox-cat-tab" data-filter="college" title="College / Education emails">
+              <span class="cat-dot cat-dot-college"></span>
+              <span>College</span>
+              <span class="tab-badge badge-college" id="storage-cat-badge-college">0</span>
+            </button>
+            <button type="button" class="inbox-cat-tab" data-filter="personal" title="Personal emails">
+              <span class="cat-dot cat-dot-personal"></span>
+              <span>Personal</span>
+              <span class="tab-badge badge-personal" id="storage-cat-badge-personal">0</span>
+            </button>
+            <button type="button" class="inbox-cat-tab" data-filter="transactions" title="Bank alerts, UPI, receipts & orders">
+              <span class="cat-dot cat-dot-transactions"></span>
+              <span>Transactions</span>
+              <span class="tab-badge badge-transactions" id="storage-cat-badge-transactions">0</span>
+            </button>
+            <button type="button" class="inbox-cat-tab" data-filter="promotions" title="Promotions & marketing">
+              <span class="cat-dot cat-dot-promotions"></span>
+              <span>Promotions</span>
+              <span class="tab-badge badge-promotions" id="storage-cat-badge-promotions">0</span>
+            </button>
+            <button type="button" class="inbox-cat-tab" data-filter="spam" title="Spam / Suspicious emails">
+              <span class="cat-dot cat-dot-spam"></span>
+              <span>Spam / Suspicious</span>
+              <span class="tab-badge badge-spam" id="storage-cat-badge-spam">0</span>
+            </button>
+            <button type="button" class="inbox-cat-tab" data-filter="unnecessary" title="Unnecessary / clutter">
+              <span class="cat-dot cat-dot-unnecessary"></span>
+              <span>Unnecessary</span>
+              <span class="tab-badge badge-unnecessary" id="storage-cat-badge-unnecessary">0</span>
+            </button>
+            <button type="button" class="inbox-cat-tab" data-filter="review_required" title="Flagged for review">
+              <span class="cat-dot cat-dot-review"></span>
+              <span>Review Required</span>
+              <span class="tab-badge badge-review" id="storage-cat-badge-review_required">0</span>
+            </button>
+          </div>
+          <div id="storage-date-error" style="display:none; color:#dc2626; font-size:12px; font-weight:600; width:100%;"></div>
         </div>
 
         <!-- Filtered / Search Results Summary & 1-Click Bulk Delete Bar -->
@@ -3026,6 +3075,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=80"></script>
+  <script src="/static/app.js?v=85"></script>
 </body>
 </html>

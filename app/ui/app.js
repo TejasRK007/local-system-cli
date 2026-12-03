@@ -4312,10 +4312,10 @@ function initEmailCopilot() {
     closeEmailDetailView();
   });
 
-  // Category Tabs (Primary, Unread, Urgent, Action Needed)
-  document.querySelectorAll(".inbox-cat-tab").forEach(tab => {
+  // Category Tabs (Inbox only — do not bind Storage & Cleanup pills)
+  document.querySelectorAll("#tab-inbox .inbox-cat-tab").forEach(tab => {
     tab.addEventListener("click", () => {
-      document.querySelectorAll(".inbox-cat-tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll("#tab-inbox .inbox-cat-tab").forEach(t => t.classList.remove("active"));
       tab.classList.add("active");
       activeEmailCategory = tab.dataset.category || "all";
       fetchEmailInbox();
@@ -10239,20 +10239,92 @@ function _updateStorageSelectedKPI() {
   if (selectAll) {
     selectAll.checked = allBoxes.length > 0 && checked.length === allBoxes.length;
   }
+  const unusedBtn = document.getElementById("btn-storage-select-unused");
+  if (unusedBtn) {
+    const unusedBoxes = Array.from(allBoxes).filter((cb) => cb.dataset.unused === "1");
+    const allUnusedSelected = unusedBoxes.length > 0 && unusedBoxes.every((cb) => cb.checked);
+    unusedBtn.textContent = allUnusedSelected ? "Deselect All" : "Select All Unused";
+    unusedBtn.dataset.selectedAll = allUnusedSelected ? "1" : "0";
+  }
 }
 
 function initMailStorageControls() {
   if (storageControlsInitialized) return;
   storageControlsInitialized = true;
 
+  const clearAllFilterPills = () => {
+    document.querySelectorAll("#storage-filter-pills .storage-pill, #storage-category-pills .inbox-cat-tab").forEach((b) => {
+      b.classList.remove("active");
+    });
+  };
+
   document.querySelectorAll("#storage-filter-pills .storage-pill").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("#storage-filter-pills .storage-pill").forEach((b) => b.classList.remove("active"));
+      clearAllFilterPills();
       btn.classList.add("active");
       storageFilterMode = btn.dataset.filter || "all";
-      fetchMailStorageSummary();
+      fetchMailStorageSummary(false);
     });
   });
+
+  document.querySelectorAll("#storage-category-pills .inbox-cat-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetFilter = btn.dataset.filter || "all";
+      if (btn.classList.contains("active")) {
+        clearAllFilterPills();
+        document.querySelector('#storage-filter-pills .storage-pill[data-filter="all"]')?.classList.add("active");
+        storageFilterMode = "all";
+      } else {
+        clearAllFilterPills();
+        btn.classList.add("active");
+        storageFilterMode = targetFilter;
+      }
+      fetchMailStorageSummary(false);
+    });
+  });
+
+  const dfInput = document.getElementById("storage-date-from");
+  const dtInput = document.getElementById("storage-date-to");
+  const dateErrEl = document.getElementById("storage-date-error");
+  const getTodayIso = () => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+
+  const validateStorageDates = () => {
+    const todayStr = getTodayIso();
+    const fVal = (dfInput?.value || "").trim();
+    const tVal = (dtInput?.value || "").trim();
+    if (dfInput) dfInput.max = tVal && tVal <= todayStr ? tVal : todayStr;
+    if (dtInput) {
+      dtInput.max = todayStr;
+      dtInput.min = fVal || "";
+    }
+    let errMsg = "";
+    const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+    if (fVal && !isoRe.test(fVal)) {
+      errMsg = "Please enter a valid From date.";
+    } else if (tVal && !isoRe.test(tVal)) {
+      errMsg = "Please enter a valid To date.";
+    } else if (fVal && fVal > todayStr) {
+      errMsg = "From date cannot be in the future.";
+    } else if (tVal && tVal > todayStr) {
+      errMsg = "To date cannot be in the future.";
+    } else if (fVal && tVal && fVal > tVal) {
+      errMsg = "From date must be earlier than or equal to To date.";
+    }
+    if (dateErrEl) {
+      dateErrEl.textContent = errMsg;
+      dateErrEl.style.display = errMsg ? "block" : "none";
+    }
+    if (dfInput) dfInput.style.borderColor = errMsg ? "#dc2626" : "";
+    if (dtInput) dtInput.style.borderColor = errMsg ? "#dc2626" : "";
+    return !errMsg;
+  };
+  validateStorageDates();
 
   document.getElementById("storage-age-select")?.addEventListener("change", (e) => {
     storageMinAgeDays = Number(e.target.value || 0);
@@ -10274,7 +10346,13 @@ function initMailStorageControls() {
   let storageRangeSyncing = false;
   const syncGapForRange = async () => {
     if (storageRangeSyncing) return;
-    if (!storageDateFrom && !storageDateTo && !storageSearchQuery.trim()) return;
+    if (!validateStorageDates()) return;
+    if (!storageDateFrom && !storageDateTo && !storageSearchQuery.trim()) {
+      if (typeof showSystemToast === "function") {
+        showSystemToast("Select a From/To date or enter a search keyword first.");
+      }
+      return;
+    }
     storageRangeSyncing = true;
     const btn = document.getElementById("btn-storage-fetch-range");
     const progWrap = document.getElementById("storage-sync-progress-wrap");
@@ -10323,12 +10401,14 @@ function initMailStorageControls() {
 
   document.getElementById("storage-date-from")?.addEventListener("change", (e) => {
     storageDateFrom = e.target.value || "";
+    if (!validateStorageDates()) return;
     fetchMailStorageSummary(false);
     if (storageDateFrom || storageDateTo) syncGapForRange();
   });
 
   document.getElementById("storage-date-to")?.addEventListener("change", (e) => {
     storageDateTo = e.target.value || "";
+    if (!validateStorageDates()) return;
     fetchMailStorageSummary(false);
     if (storageDateFrom || storageDateTo) syncGapForRange();
   });
@@ -10352,14 +10432,46 @@ function initMailStorageControls() {
     if (dtIn) dtIn.value = "";
     if (ageSel) ageSel.value = "0";
     if (sortSel) sortSel.value = "oldest";
-    document.querySelectorAll("#storage-filter-pills .storage-pill").forEach((b) => {
-      b.classList.toggle("active", b.dataset.filter === "all");
-    });
+    validateStorageDates();
+    clearAllFilterPills();
+    document.querySelector('#storage-filter-pills .storage-pill[data-filter="all"]')?.classList.add("active");
     fetchMailStorageSummary(false);
   });
 
-  document.getElementById("btn-storage-refresh")?.addEventListener("click", fetchMailStorageSummary);
+  document.getElementById("btn-storage-refresh")?.addEventListener("click", () => fetchMailStorageSummary(false));
   document.getElementById("btn-storage-sync-all")?.addEventListener("click", startFullMailboxSync);
+
+  document.getElementById("btn-storage-classify")?.addEventListener("click", async () => {
+    const btn = document.getElementById("btn-storage-classify");
+    const origText = btn?.textContent || "Classify Emails";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Classifying...";
+    }
+    try {
+      const res = await fetch("/api/email/classify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force: true }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (typeof showSystemToast === "function") {
+          showSystemToast(`Classified ${data.processed_count || 0} emails.`);
+        }
+        await fetchMailStorageSummary(false);
+      } else {
+        alert("Classification warning: " + (data.error || "Failed"));
+      }
+    } catch (e) {
+      alert("Classification error: " + e.message);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
+  });
 
   document.getElementById("storage-select-all-check")?.addEventListener("change", (e) => {
     const isChecked = e.target.checked;
@@ -10369,11 +10481,30 @@ function initMailStorageControls() {
     _updateStorageSelectedKPI();
   });
 
-  document.getElementById("btn-storage-select-unused")?.addEventListener("click", () => {
-    document.querySelectorAll("#storage-mails-tbody .storage-row-check").forEach((cb) => {
-      cb.checked = cb.dataset.unused === "1";
+  document.getElementById("btn-storage-select-unused")?.addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    const boxes = Array.from(document.querySelectorAll("#storage-mails-tbody .storage-row-check"));
+    const unusedBoxes = boxes.filter((cb) => cb.dataset.unused === "1");
+    const allUnusedSelected = unusedBoxes.length > 0 && unusedBoxes.every((cb) => cb.checked);
+
+    if (allUnusedSelected || btn?.dataset.selectedAll === "1") {
+      boxes.forEach((cb) => {
+        cb.checked = false;
+      });
+      _updateStorageSelectedKPI();
+      return;
+    }
+
+    let matched = 0;
+    boxes.forEach((cb) => {
+      const isUnused = cb.dataset.unused === "1";
+      cb.checked = isUnused;
+      if (isUnused) matched++;
     });
     _updateStorageSelectedKPI();
+    if (matched === 0 && typeof showSystemToast === "function") {
+      showSystemToast("No unused emails in the current view to select.");
+    }
   });
 
   document.getElementById("btn-storage-delete-selected")?.addEventListener("click", async () => {
@@ -10481,6 +10612,11 @@ async function fetchMailStorageSummary(append = false) {
     setEl("storage-kpi-unused-count", `${s.unused_count || 0} unread / promo / spam`);
     setEl("storage-kpi-old-size", s.old_30_size_formatted || "0 B");
     setEl("storage-kpi-old-count", `${s.old_30_count || 0} emails > 30 days`);
+
+    const catCounts = data.category_counts || {};
+    ["work", "college", "personal", "transactions", "promotions", "spam", "unnecessary", "review_required"].forEach((cKey) => {
+      setEl(`storage-cat-badge-${cKey}`, String(catCounts[cKey] ?? 0));
+    });
 
     // Update Filtered / Search Summary Bar
     const filtBar = document.getElementById("storage-filtered-summary-bar");
